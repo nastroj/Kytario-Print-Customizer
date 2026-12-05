@@ -1491,6 +1491,7 @@ export function computeSongFitDebug(
       isBalanced: true,
       orphanPrevented: colPlan.orphanPrevented,
       strategy: colPlan.strategy,
+      sections: colPlan.sections,
     },
   };
 }

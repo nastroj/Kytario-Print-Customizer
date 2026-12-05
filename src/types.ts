@@ -187,6 +187,7 @@ export interface SongFitDebugInfo {
     isBalanced: boolean;
     orphanPrevented: boolean;
     strategy: string;
+    sections?: SectionBalancePlan[];
   };
 }
 

@@ -58,7 +58,7 @@ export const SongFitDebugHud: React.FC<SongFitDebugHudProps> = ({
       `- **SmartFit Enabled:** ${debugInfo.smartFitEnabled ? 'Yes' : 'No'}`,
       `- **SmartFit Active:** ${debugInfo.smartFitEnabled ? 'Yes' : 'No'}`,
       debugInfo.columnBalancing
-        ? `- **Smart Column Balancing:** Strategy: "${debugInfo.columnBalancing.strategy}", Orphan Protection: ${debugInfo.columnBalancing.hasOrphanProtection ? 'Active' : 'None'}, Max Col Est: ~${debugInfo.columnBalancing.estimatedMaxColumnHeight}px`
+        ? `- **Smart Column Balancing:** Strategy: "${debugInfo.columnBalancing.strategy}", Orphan Protection: ${debugInfo.columnBalancing.orphanPrevented ? 'Active' : 'None'}`
         : '',
       debugInfo.sectionsDetail.length > 0
         ? `\n#### Sections:\n` +
@@ -388,7 +388,7 @@ export const SongFitDebugHud: React.FC<SongFitDebugHudProps> = ({
               <span className="text-zinc-400">Column Balancing:</span>
               <span className="font-semibold text-teal-400 flex items-center gap-1">
                 <span className="inline-block w-1.5 h-1.5 rounded-full bg-teal-400"></span>
-                {debugInfo.columnBalancing.strategy === 'clean-breaks'
+                {debugInfo.columnBalancing.strategy === 'inter-section-clean'
                   ? 'Clean Breaks'
                   : debugInfo.columnBalancing.strategy === 'protected-split'
                     ? 'Orphan-Guarded'

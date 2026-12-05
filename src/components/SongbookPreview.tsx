@@ -21,7 +21,6 @@ import {
   Maximize2,
   RotateCcw,
   BookOpen,
-  ChevronUp,
   ChevronLeft,
   ChevronRight,
   Check,
@@ -40,6 +39,7 @@ interface SongbookPreviewProps {
   isUpdatingLayout?: boolean;
   onOpenSettings?: () => void;
   onDownloadStatusChange?: (isDownloading: boolean) => void;
+  onScrollToTopActionChange?: (action: (() => void) | null) => void;
   zoomMode?: ZoomMode;
   setZoomMode?: (mode: ZoomMode) => void;
   customZoom?: number;
@@ -567,8 +567,6 @@ const SongPagesList = memo(function SongPagesList({
             <VirtualPage
               key="back-cover"
               id="back-cover-page"
-              width={cssWidth}
-              height={cssHeight}
               isScaled={isScaled}
               scaledWidth={scaledWidth}
               scaledHeight={scaledHeight}
@@ -846,6 +844,9 @@ const songbookPreviewComparator = (
   if (prevProps.isSongNavOpen !== nextProps.isSongNavOpen) {
     return false;
   }
+  if (prevProps.onScrollToTopActionChange !== nextProps.onScrollToTopActionChange) {
+    return false;
+  }
 
   // Compare songbook data content
   if (!areSongbookDataEquivalent(prevProps.data, nextProps.data)) {
@@ -1057,6 +1058,7 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
   isUpdatingLayout = false,
   onOpenSettings,
   onDownloadStatusChange,
+  onScrollToTopActionChange,
   zoomMode: propsZoomMode,
   setZoomMode: propsSetZoomMode,
   customZoom: propsCustomZoom,
@@ -1465,6 +1467,11 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
       el.scrollTop = 0;
     }
   }, []);
+
+  useEffect(() => {
+    onScrollToTopActionChange?.(showScrollTop ? scrollToTop : null);
+    return () => onScrollToTopActionChange?.(null);
+  }, [onScrollToTopActionChange, scrollToTop, showScrollTop]);
 
   // Calculate dynamic pagination for Table of Contents (Memoized for high performance)
   const tocPages = useMemo(() => {
@@ -1918,7 +1925,13 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
   // Global browser print event listeners (handles Direct Print, Ctrl+P, and Download as PDF)
   useEffect(() => {
     const handleBeforePrint = () => {
-      syncHeadPrintPageSetup(settings.pageFormat, settings.orientation, cssWidth, cssHeight);
+      syncHeadPrintPageSetup(
+        settings.pageFormat,
+        settings.orientation,
+        cssWidth,
+        cssHeight,
+        settings,
+      );
       setIsPreparingPdf(true);
       setIsPrinting(true);
       try {
@@ -2082,26 +2095,6 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
         {/* Spacer so bottom floating toolbar does not cover bottom of last page */}
         <div className="h-28 sm:h-24 print:hidden" />
       </div>
-
-      {/* FLOATING QUICK ACTIONS GROUP - Cleanly positioned at bottom right baseline */}
-      {showScrollTop && (
-        <button
-          type="button"
-          onClick={scrollToTop}
-          className="fixed z-40 w-11 sm:w-12 h-12 sm:h-14 bg-white/95 backdrop-blur-md hover:bg-zinc-100 active:bg-zinc-200 text-zinc-700 hover:text-zinc-950 rounded-2xl shadow-xl border border-zinc-200/80 flex flex-col items-center justify-center transition-all cursor-pointer select-none print:hidden shrink-0 group"
-          style={{
-            bottom: 'max(5.5rem, calc(5rem + env(safe-area-inset-bottom, 0px)))',
-            right: 'max(0.75rem, calc(0.75rem + env(safe-area-inset-right, 0px)))',
-          }}
-          title="Scroll to Top"
-          aria-label="Scroll to Top"
-        >
-          <ChevronUp className="w-4.5 h-4.5 sm:w-5 sm:h-5 group-hover:-translate-y-0.5 transition-transform" />
-          <span className="text-[8px] sm:text-[9px] font-bold mt-0.5 tracking-tight leading-none text-zinc-600 group-hover:text-zinc-950">
-            Top
-          </span>
-        </button>
-      )}
 
       {/* Quick Song Navigator Popover */}
       <QuickSongNavigator
