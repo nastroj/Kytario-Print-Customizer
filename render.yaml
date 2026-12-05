@@ -3,6 +3,7 @@ services:
     name: kytario-print-customizer
     runtime: node
     plan: free
+    autoDeploy: true
     buildCommand: npm ci --include=dev && npm run build
     startCommand: npm start
     healthCheckPath: /health

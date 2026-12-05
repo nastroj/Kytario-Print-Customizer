@@ -2,11 +2,11 @@
 
 **Version:** 1.9.6  
 **License:** MIT  
-**Live Application:** [GitHub Pages](https://nastroj.github.io/Kytario-Print-Customizer/)
+**Deployment:** [Render](https://render.com)
 
 A modern, high-performance web application designed to transform Kytario songbooks into clean, beautifully formatted, print-ready PDF collections. Features intelligent auto-scaling, customizable multi-column layouts, automatic Table of Contents generation, custom front and back covers, and background vector PDF compilation.
 
-> **Release Status:** Version 1.9.6 is ready for sync and GitHub Pages deployment. Pushing to the `main` branch automatically triggers the `.github/workflows/deploy.yml` workflow to build and publish the production site.
+> **Deployment:** Render automatically builds and deploys changes pushed to the connected branch. GitHub Pages deployment is not used.
 
 ---
 
@@ -146,54 +146,12 @@ A modern, high-performance web application designed to transform Kytario songboo
 
 ---
 
-## 🌐 GitHub Pages Deployment
-
-The repository includes a continuous deployment workflow in `.github/workflows/deploy.yml`.
-
-### Kytario URL Imports on GitHub Pages
-
-GitHub Pages is static hosting, so it cannot run the Express proxy used by local development. Public CORS relays are best-effort and can be slow or unavailable. For reliable one-click URL imports (including `?playlist=` and `/playlists/` links), deploy the included `cloudflare-worker.js` and configure the GitHub Actions variable `VITE_KYTARIO_PROXY_URL` to the Worker endpoint, for example `https://<worker>.<account>.workers.dev/api/proxy/kytario`, then rerun the Pages deployment. The Worker resolves project URLs and playlists, fetches the canonical songbook data and title, and only allows the configured site origins. Without a hosted proxy, use the JSON paste/import option when browser CORS blocks direct access.
-
-The Worker allows the project's GitHub Pages origin and localhost by default. If you use a custom site domain, set its origin in the Worker environment variable `ALLOWED_ORIGINS` (comma-separated).
-
-### Deployment Steps
-
-1. **Commit and push changes to `main`:**
-
-   ```bash
-   git add .
-   git commit -m "chore: release v1.9.6"
-   git push origin main
-   ```
-
-2. **Verify GitHub Pages configuration:**
-   - In your repository, navigate to **Settings** > **Pages**.
-   - Under **Build and deployment** > **Source**, ensure **GitHub Actions** is selected.
-   - The workflow will build the project and publish the `dist` artifact to GitHub Pages automatically.
-
-3. **Configure Optional Cloudflare Worker Proxy (for 1-click Kytario URL imports):**
-   - GitHub Pages is a purely static host with no Node.js backend. Because `kytario.com` does not send `Access-Control-Allow-Origin: *` headers, browser security (CORS) blocks direct client-side fetch requests to Kytario's API.
-   - To enable seamless 1-click URL imports on your GitHub Pages site, deploy the free, ready-made Cloudflare Worker script located in [`cloudflare-worker.js`](cloudflare-worker.js):
-     1. Log in to [Cloudflare Dashboard](https://dash.cloudflare.com) and go to **Workers & Pages** > **Create application** > **Create Worker**.
-     2. Name it (e.g. `kytario-proxy`) and click **Deploy**.
-     3. Click **Edit code**, copy and paste the contents of `cloudflare-worker.js`, and click **Deploy**.
-     4. Copy your worker URL (e.g., `https://kytario-proxy.<your-subdomain>.workers.dev`).
-     5. In your GitHub repository:
-        - Navigate to **Settings** > **Secrets and variables** > **Actions** > **Variables** tab.
-        - Click **New repository variable**.
-        - Name: `VITE_KYTARIO_PROXY_URL`
-        - Value: `https://kytario-proxy.<your-subdomain>.workers.dev`
-     6. Re-run or trigger the **Deploy to GitHub Pages** workflow.
-   - Alternatively, you can paste the proxy URL directly into the app UI under **Optional: Configure Cloudflare Worker Proxy** without needing to re-deploy!
-
----
-
-## ☁️ Render Full-Stack Deployment (No Cloudflare Worker Needed)
+## ☁️ Render Deployment (No Cloudflare Worker Needed)
 
 Because this project includes `server.ts` (Express serving both the built app and `/api/proxy/kytario`), you can deploy the entire app to [Render](https://render.com) using the included [`render.yaml`](render.yaml) Blueprint:
 
-1. Push your repository to GitHub (`render.yaml` and `engines.node >= 22.18.0` in `package.json` are ready out of the box).
-2. In the [Render Dashboard](https://dashboard.render.com), click **New +** > **Blueprint** (or **Web Service**), connect your GitHub repository, and deploy.
+1. In the [Render Dashboard](https://dashboard.render.com), create a Blueprint from this repository and deploy the included [`render.yaml`](render.yaml).
+2. Render automatically builds and deploys pushes to the connected branch (`autoDeploy: true`).
 3. If configuring a **Web Service** manually instead of using the Blueprint:
    - **Runtime:** `Node`
    - **Build Command:** `npm ci --include=dev && npm run build`
@@ -208,7 +166,7 @@ Because this project includes `server.ts` (Express serving both the built app an
 ## 📖 How to Use
 
 1. **Import Songbook:**
-   - **Kytario URL:** Paste your songbook link (e.g., `https://kytario.com/cs/bodg`). On GitHub Pages, use your configured Cloudflare Worker or the quick 2-step JSON copy if CORS relays are unavailable.
+   - **Kytario URL:** Paste your songbook link (e.g., `https://kytario.com/cs/bodg`).
    - **ZIP Archive Export:** Drag and drop your Kytario `.zip` export file directly onto the upload zone. Preserves custom songbook order and authentic titles automatically!
    - **JSON Upload / Paste:** Paste your songbook JSON payload or select exported `.json` files.
 2. **Configure Layout:** Use the sidebar to configure page size, orientation, columns, margins, font sizing, and double-sided book printing mode.
