@@ -1,0 +1,11 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "vite",
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist",
+  "rewrites": [
+    { "source": "/api/proxy/kytario", "destination": "/api/proxy" },
+    { "source": "/api/proxy/kytario/:path*", "destination": "/api/proxy" },
+    { "source": "/((?!api/).*)", "destination": "/index.html" }
+  ]
+}
