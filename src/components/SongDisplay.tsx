@@ -31,7 +31,6 @@ interface UseSmartFitParams {
   settings: PrintSettings;
   hasTitle: boolean;
   hasArtist: boolean;
-  containerRef: React.RefObject<HTMLDivElement | null>;
 }
 
 export interface UseSmartFitResult {
@@ -56,38 +55,11 @@ export function useSmartFit({
   settings,
   hasTitle,
   hasArtist,
-  containerRef,
 }: UseSmartFitParams): UseSmartFitResult {
   // Compute analytical scale by summing line heights, chords, empty line buffers, and section margins
   const scale = useMemo(() => {
     return computeSmartFitScale(sections, settings, hasTitle, hasArtist);
-  }, [
-    sections,
-    settings.smartFit,
-    settings.pageFormat,
-    settings.orientation,
-    settings.columns,
-    settings.titleFontSize,
-    settings.artistFontSize,
-    settings.lyricsFontSize,
-    settings.chordsFontSize,
-    settings.showChords,
-    settings.pageMargin,
-    settings.pageMarginTopBottom,
-    settings.pageMarginLeftRight,
-    settings.pageMarginTop,
-    settings.pageMarginBottom,
-    settings.pageMarginLeft,
-    settings.pageMarginRight,
-    settings.pageMarginInner,
-    settings.pageMarginOuter,
-    settings.bookMode,
-    settings.maxFontSizePx,
-    settings.maxLineHeight,
-    settings.sectionMarginCap,
-    hasTitle,
-    hasArtist,
-  ]);
+  }, [sections, settings, hasTitle, hasArtist]);
 
   // Compute available column height for smart balancing
   const availColH = useMemo(() => {
@@ -112,24 +84,8 @@ export function useSmartFit({
     const titleBlockH =
       (hasTitle ? titleSize * 1.25 : 0) + (hasArtist ? artistSize * 1.25 : 0) + 18;
     return Math.max(100, totalPxHeight - paddingY - titleBlockH - 24);
-  }, [
-    settings.orientation,
-    settings.pageFormat,
-    settings.pageMargin,
-    settings.pageMarginTopBottom,
-    settings.pageMarginLeftRight,
-    settings.pageMarginTop,
-    settings.pageMarginBottom,
-    settings.pageMarginLeft,
-    settings.pageMarginRight,
-    settings.pageMarginInner,
-    settings.pageMarginOuter,
-    settings.bookMode,
-    settings.titleFontSize,
-    settings.artistFontSize,
-    hasTitle,
-    hasArtist,
-  ]);
+  }, [settings, hasTitle, hasArtist]);
+
   // Smart Column Balancing: prevents lone lines / orphans at top of new column
   const columnPlan = useMemo(() => {
     return computeSmartColumnBalance(sections, settings, availColH, scale);
@@ -268,18 +224,21 @@ const WordChordGroupView = memo(function WordChordGroupView({
   useEffect(() => {
     if (chordItems.length === 0 || typeof ResizeObserver === 'undefined') return;
     const textEl = textSpanRef.current;
-    const chordRowEl = chordRowRef.current;
-    if (!textEl || !chordRowEl) return;
+    if (!textEl) return;
     const observer = new ResizeObserver(() => {
       measureAndAlign();
     });
     observer.observe(textEl);
-    observer.observe(chordRowEl);
     return () => observer.disconnect();
   }, [measureAndAlign, chordItems.length]);
 
   useEffect(() => {
-    if (chordItems.length === 0 || typeof document === 'undefined' || !document.fonts?.ready) {
+    if (
+      chordItems.length === 0 ||
+      typeof document === 'undefined' ||
+      !document.fonts?.ready ||
+      document.fonts.status === 'loaded'
+    ) {
       return;
     }
     let cancelled = false;
@@ -390,8 +349,20 @@ export const SongDisplay = memo(function SongDisplay({
 
   const [highlightedSectionIndex, setHighlightedSectionIndex] = useState<number | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const highlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (highlightTimerRef.current) {
+        clearTimeout(highlightTimerRef.current);
+      }
+    };
+  }, []);
 
   const handleRefClick = useCallback((targetIndex: number) => {
+    if (highlightTimerRef.current) {
+      clearTimeout(highlightTimerRef.current);
+    }
     setHighlightedSectionIndex(targetIndex);
 
     const element = containerRef.current?.querySelector(`[data-section-index="${targetIndex}"]`);
@@ -399,7 +370,8 @@ export const SongDisplay = memo(function SongDisplay({
       element.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
 
-    setTimeout(() => {
+    highlightTimerRef.current = setTimeout(() => {
+      highlightTimerRef.current = null;
       setHighlightedSectionIndex(null);
     }, 2000);
   }, []);
@@ -418,7 +390,6 @@ export const SongDisplay = memo(function SongDisplay({
     settings,
     hasTitle: Boolean(title),
     hasArtist: hasSubtitle,
-    containerRef,
   });
 
   const debugStats = useMemo(() => {
@@ -501,6 +472,15 @@ export const SongDisplay = memo(function SongDisplay({
     fontFamily: 'var(--songbook-font-family)',
   } as React.CSSProperties;
 
+  const {
+    showChords,
+    lyricsFontSize,
+    chordsFontSize,
+    fontFamily,
+    lyricsItalic,
+    chordsItalic,
+  } = settings;
+
   const renderSongLine = useCallback(
     (lineData: ParsedLine, i: number, firstNonEmptyIndex: number, secMarker: string) => {
       if (lineData.isEmpty) return <div key={i} className="h-3"></div>;
@@ -511,14 +491,14 @@ export const SongDisplay = memo(function SongDisplay({
       const isChordsOnly =
         isRep ||
         !chunks ||
-        !chunks.some((c: any) => c.text && c.text.trim().length > 0 && !c.isSectionRef);
+        !chunks.some((c) => c.text && c.text.trim().length > 0 && !c.isSectionRef);
 
       const lineStyle = {
         gridTemplateColumns: hasAnyMarkers ? 'var(--marker-width) 1fr' : '1fr',
         fontSize: 'calc(var(--song-scale, 1) * var(--lyrics-size))',
         minHeight: isRep
           ? 'calc(var(--song-scale, 1) * (var(--chords-size) + 4px))'
-          : hasChords && settings.showChords
+          : hasChords && showChords
             ? 'calc(var(--song-scale, 1) * (var(--chords-size) + var(--lyrics-size) + 4px))'
             : 'calc(var(--song-scale, 1) * (var(--lyrics-size) + 4px))',
       } as React.CSSProperties;
@@ -550,7 +530,7 @@ export const SongDisplay = memo(function SongDisplay({
             {isRep
               ? chunks.map((chunk, j) => {
                   const isSectionRef = chunk.isSectionRef;
-                  const hasChord = Boolean(chunk.chord && settings.showChords);
+                  const hasChord = Boolean(chunk.chord && showChords);
                   const isLast = j === chunks.length - 1;
                   const hasText = Boolean(chunk.text && chunk.text.trim());
                   const shouldRenderLyric = hasText;
@@ -617,20 +597,20 @@ export const SongDisplay = memo(function SongDisplay({
                         key={gIdx}
                         chunks={group.chunks}
                         isLastInLine={isLastGroup}
-                        showChords={settings.showChords}
+                        showChords={showChords}
                         computedScale={computedScale}
-                        lyricsFontSize={settings.lyricsFontSize}
-                        chordsFontSize={settings.chordsFontSize}
-                        fontFamily={settings.fontFamily}
-                        lyricsItalic={settings.lyricsItalic}
-                        chordsItalic={settings.chordsItalic}
+                        lyricsFontSize={lyricsFontSize}
+                        chordsFontSize={chordsFontSize}
+                        fontFamily={fontFamily}
+                        lyricsItalic={lyricsItalic}
+                        chordsItalic={chordsItalic}
                       />
                     );
                   }
 
                   const chunk = group.chunks[0];
                   const isSectionRef = chunk.isSectionRef;
-                  const hasChord = Boolean(chunk.chord && settings.showChords);
+                  const hasChord = Boolean(chunk.chord && showChords);
                   const hasText = Boolean(chunk.text);
                   // In chorded lines, if a chunk has a chord, it MUST have a lyric slot so the chord aligns on the top track
                   const shouldRenderLyric = hasText || hasChord || isSectionRef;
@@ -717,7 +697,17 @@ export const SongDisplay = memo(function SongDisplay({
         </div>
       );
     },
-    [settings, computedScale, hasAnyMarkers, markerColWidth, lineMargin],
+    [
+      showChords,
+      lyricsFontSize,
+      chordsFontSize,
+      fontFamily,
+      lyricsItalic,
+      chordsItalic,
+      computedScale,
+      hasAnyMarkers,
+      handleRefClick,
+    ],
   );
 
   // Determine physical page index in document to accurately position outer page numbers on facing pages

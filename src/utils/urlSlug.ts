@@ -3,7 +3,6 @@
  */
 import {
   asRecord,
-  isRecord,
   type JsonValue,
   type RawLike,
 } from '../types/rawSongbook';

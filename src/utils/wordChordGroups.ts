@@ -81,12 +81,17 @@ function splitBoundaryMultiWordChunks(chunks: ChordChunk[]): ChordChunk[] {
   return result;
 }
 
+const wordChordGroupCache = new WeakMap<ChordChunk[], WordChordGroup[]>();
+
 /**
  * Groups consecutive chord/lyric chunks that share a single unbroken word
  * (no whitespace between them) so renderers never split a word across chord boxes.
  */
 export function groupWordChordChunks(chunks: ChordChunk[]): WordChordGroup[] {
   if (!chunks || chunks.length === 0) return [];
+
+  const cached = wordChordGroupCache.get(chunks);
+  if (cached) return cached;
 
   const normalized = splitBoundaryMultiWordChunks(chunks);
   const groups: WordChordGroup[] = [];
@@ -117,6 +122,7 @@ export function groupWordChordChunks(chunks: ChordChunk[]): WordChordGroup[] {
     }
   }
 
+  wordChordGroupCache.set(chunks, groups);
   return groups;
 }
 

@@ -6,8 +6,6 @@ import {
   Settings2,
   FileDown,
   FolderOpen,
-  ChevronLeft,
-  ChevronRight,
   X,
   Loader2,
   RefreshCw,
@@ -321,12 +319,9 @@ export const Sidebar = memo(function Sidebar({
   onMobileClose,
   isUpdatingLayout = false,
   isLoadingJson = false,
-  isCollapsed: controlledCollapsed,
-  onToggleCollapse,
+  isCollapsed: _controlledCollapsed,
+  onToggleCollapse: _onToggleCollapse,
 }: SidebarProps) {
-  const [internalCollapsed, setInternalCollapsed] = useState(false);
-  const isCollapsed = controlledCollapsed !== undefined ? controlledCollapsed : internalCollapsed;
-
   const [internalDraftSettings, setInternalDraftSettings] = useState<PrintSettings>(settings);
 
   // Swipe-down to dismiss gesture tracking for the entire top part of the bottom sheet
@@ -502,17 +497,6 @@ export const Sidebar = memo(function Sidebar({
   const hasTypographyChanges = useMemo(() => {
     return changes.some((c) => c.section === 'typography');
   }, [changes]);
-
-  const setCollapsed = useCallback(
-    (val: boolean) => {
-      if (onToggleCollapse) {
-        onToggleCollapse(val);
-      } else {
-        setInternalCollapsed(val);
-      }
-    },
-    [onToggleCollapse],
-  );
 
   const updateDraft = useCallback(
     (updater: (prev: PrintSettings) => PrintSettings) => {

@@ -242,6 +242,9 @@ export function useBackgroundPdfGenerator() {
     [],
   );
 
+  const clearError = useCallback(() => setError(null), []);
+  const clearLastGenerated = useCallback(() => setLastGenerated(null), []);
+
   return {
     isGenerating,
     progress,
@@ -252,7 +255,7 @@ export function useBackgroundPdfGenerator() {
     downloadCachedPdf,
     invalidateCachedPdf,
     cancelPdfGeneration,
-    clearError: () => setError(null),
-    clearLastGenerated: () => setLastGenerated(null),
+    clearError,
+    clearLastGenerated,
   };
 }

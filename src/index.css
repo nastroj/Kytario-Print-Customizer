@@ -64,15 +64,62 @@
   animation: indeterminate-bar 1.4s ease-in-out infinite;
 }
 
-/* Smart Column Balancing & Orphan Prevention */
-.song-columns-container {
-  column-fill: balance;
-  -webkit-column-fill: balance;
+/* Song Typography & Scale Variables */
+.song-section {
+  font-size: calc(var(--song-scale, 1) * var(--lyrics-size));
   orphans: 3;
   widows: 3;
 }
 
-.song-section {
+.song-line {
+  font-size: calc(var(--song-scale, 1) * var(--lyrics-size));
+}
+
+.song-marker {
+  color: var(--marker-color);
+  font-size: calc(var(--song-scale, 1) * var(--lyrics-size) * 0.833);
+  break-after: avoid !important;
+  page-break-after: avoid !important;
+  -webkit-column-break-after: avoid !important;
+  break-inside: avoid !important;
+  page-break-inside: avoid !important;
+}
+
+.song-chord {
+  color: var(--chords-color);
+  font-size: calc(var(--song-scale, 1) * var(--chords-size));
+  min-height: calc(var(--song-scale, 1) * var(--chords-size));
+  margin-bottom: 0.15em;
+}
+
+.song-repetition-line .song-chord {
+  margin-bottom: 0;
+  min-height: auto;
+}
+
+.song-lyric {
+  color: var(--lyrics-color);
+  min-height: calc(var(--song-scale, 1) * var(--lyrics-size));
+}
+
+.song-page-outer-wrapper {
+  will-change: width, height;
+}
+
+.songbook-print-root.is-printing-mode .song-page-outer-wrapper {
+  content-visibility: visible !important;
+  contain-intrinsic-size: none !important;
+}
+
+.print-page-container,
+.print-index-container {
+  will-change: transform, width, height;
+}
+
+/* Smart Column Balancing & Orphan Prevention */
+.song-columns-container {
+  column-fill: balance;
+  -webkit-column-fill: balance;
   orphans: 3;
   widows: 3;
 }
@@ -90,14 +137,6 @@
   page-break-inside: avoid;
   -webkit-column-break-inside: avoid;
   column-break-inside: avoid;
-}
-
-.song-marker {
-  break-after: avoid !important;
-  page-break-after: avoid !important;
-  -webkit-column-break-after: avoid !important;
-  break-inside: avoid !important;
-  page-break-inside: avoid !important;
 }
 
 .song-section-with-line {
@@ -145,14 +184,78 @@
 }
 
 @media print {
+  *,
+  *::before,
+  *::after {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+    color-adjust: exact !important;
+    transition: none !important;
+    animation: none !important;
+  }
+
+  html,
+  body,
+  #root {
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    background-color: #ffffff !important;
+    color: #000000 !important;
+    width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+    position: static !important;
+    display: block !important;
+  }
+
+  .print-scroll-container {
+    overflow: visible !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: #ffffff !important;
+    position: static !important;
+    display: block !important;
+  }
+
+  .songbook-print-root {
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    display: block !important;
+    width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    position: static !important;
+  }
+
   .song-page-outer-wrapper {
     content-visibility: visible !important;
     contain: none !important;
     contain-intrinsic-size: none !important;
+    will-change: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    page-break-before: auto !important;
     page-break-inside: avoid !important;
     break-inside: avoid !important;
     page-break-after: always !important;
     break-after: page !important;
+    position: relative !important;
+    display: block !important;
+    transform: none !important;
+    box-shadow: none !important;
+    border: none !important;
+    overflow: hidden !important;
+    box-sizing: border-box !important;
+    float: none !important;
+    clear: both !important;
   }
   .song-page-outer-wrapper:last-child {
     page-break-after: auto !important;
@@ -164,13 +267,19 @@
   .print-cover-container {
     content-visibility: visible !important;
     contain: none !important;
+    will-change: auto !important;
     transform: none !important;
     position: relative !important;
+    top: 0 !important;
+    left: 0 !important;
     display: flex !important;
     flex-direction: column !important;
     box-sizing: border-box !important;
     margin: 0 !important;
-    padding: 0 !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    box-shadow: none !important;
+    border: none !important;
     page-break-inside: avoid !important;
     break-inside: avoid !important;
     overflow: hidden !important;
@@ -178,12 +287,43 @@
     print-color-adjust: exact !important;
     color-adjust: exact !important;
   }
+  .print-page-base {
+    padding: 0 !important;
+  }
 
   .print-page-base * {
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
     color-adjust: exact !important;
     forced-color-adjust: none !important;
+  }
+  .print-hidden,
+  [print-hidden] {
+    display: none !important;
+  }
+  .song-section {
+    font-size: calc(var(--song-scale, 1) * var(--lyrics-size)) !important;
+  }
+  .song-line {
+    font-size: calc(var(--song-scale, 1) * var(--lyrics-size)) !important;
+  }
+  .song-marker {
+    color: var(--marker-color) !important;
+    font-size: calc(var(--song-scale, 1) * var(--lyrics-size) * 0.833) !important;
+  }
+  .song-chord {
+    color: var(--chords-color) !important;
+    font-size: calc(var(--song-scale, 1) * var(--chords-size)) !important;
+    min-height: calc(var(--song-scale, 1) * var(--chords-size)) !important;
+    margin-bottom: 0.15em !important;
+  }
+  .song-repetition-line .song-chord {
+    margin-bottom: 0 !important;
+    min-height: auto !important;
+  }
+  .song-lyric {
+    color: var(--lyrics-color) !important;
+    min-height: calc(var(--song-scale, 1) * var(--lyrics-size)) !important;
   }
   .song-display-root {
     display: flex !important;

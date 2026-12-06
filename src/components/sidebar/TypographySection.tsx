@@ -1,5 +1,5 @@
 import React, { useState, useRef } from 'react';
-import { Type, Italic, ChevronDown, ChevronRight } from 'lucide-react';
+import { Italic, ChevronDown, ChevronRight } from 'lucide-react';
 import { PrintSettings } from '../../types';
 import { DEFAULT_PRINT_SETTINGS } from '../../config/constants';
 import { ColorDotInput } from './ColorDotInput';
@@ -177,7 +177,6 @@ function areTypographyPropsEqual(
 export const TypographySection = React.memo(function TypographySection({
   idSuffix,
   draftSettings,
-  hasTypoChanges,
   onSettingChange,
 }: TypographySectionProps) {
   const [isOpen, setIsOpen] = useState(false);

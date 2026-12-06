@@ -1,6 +1,5 @@
 import React, { useState, useRef } from 'react';
 import {
-  BookOpen,
   Sparkles,
   FileText,
   Upload,
@@ -71,12 +70,11 @@ function areCoverPropsEqual(prev: CoverPageSectionProps, next: CoverPageSectionP
 export const CoverPageSection = React.memo(function CoverPageSection({
   idSuffix,
   draftSettings,
-  hasCoverChanges,
   onSettingChange,
 }: CoverPageSectionProps) {
   const [isProcessingFrontImage, setIsProcessingFrontImage] = useState(false);
   const [isProcessingBackImage, setIsProcessingBackImage] = useState(false);
-  const [isSectionOpen, setIsSectionOpen] = useState(true);
+  const isSectionOpen = true;
   const [isFrontCoverOpen, setIsFrontCoverOpen] = useState(false);
   const [isBackCoverOpen, setIsBackCoverOpen] = useState(false);
   const frontCoverRef = useRef<HTMLDivElement>(null);

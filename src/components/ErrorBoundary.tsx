@@ -46,7 +46,7 @@ export class ErrorBoundary extends Component<Props, State> {
                 onClick={() => {
                   try {
                     localStorage.clear();
-                  } catch (e) {}
+                  } catch {}
                   window.location.reload();
                 }}
                 className="w-full bg-zinc-900 hover:bg-zinc-800 text-white font-semibold py-2.5 px-4 rounded-lg text-xs transition-colors flex items-center justify-center gap-2 cursor-pointer shadow-sm"

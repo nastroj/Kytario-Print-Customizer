@@ -1315,7 +1315,7 @@ export async function checkSongbookExists(
     }
 
     return { exists: true };
-  } catch (err: any) {
+  } catch {
     return { exists: true };
   }
 }

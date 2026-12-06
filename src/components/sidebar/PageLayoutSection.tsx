@@ -1,9 +1,7 @@
 import React, { useState, useRef } from 'react';
 import {
-  LayoutTemplate,
   RectangleVertical,
   RectangleHorizontal,
-  ArrowUpDown,
   ArrowLeftRight,
   BookOpen,
   ArrowUp,
@@ -13,8 +11,6 @@ import {
   Hash,
   ChevronDown,
   ChevronRight,
-  Shrink,
-  Sparkles,
 } from 'lucide-react';
 import { PrintSettings } from '../../types';
 import { Stepper } from './Stepper';
@@ -78,10 +74,9 @@ function arePageLayoutPropsEqual(
 export const PageLayoutSection = React.memo(function PageLayoutSection({
   idSuffix,
   draftSettings,
-  hasLayoutChanges,
   onSettingChange,
 }: PageLayoutSectionProps) {
-  const [isOpen, setIsOpen] = useState(true);
+  const isOpen = true;
   const [isSmartFitOpen, setIsSmartFitOpen] = useState(false);
   const [isMarginsOpen, setIsMarginsOpen] = useState(false);
   const marginsRef = useRef<HTMLDivElement>(null);

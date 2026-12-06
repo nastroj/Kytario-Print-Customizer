@@ -2,6 +2,8 @@ import JSZip from 'jszip';
 import { Song, SongbookData } from '../types';
 import { normalizeSingleSong, safeParseSongbookJson } from '../utils';
 
+export { isZipFile } from './fileIO';
+
 export interface ExtractedProject {
   slug: string;
   name: string;
@@ -15,18 +17,6 @@ export interface ZipParseResult {
   projects: ExtractedProject[];
   totalSongs: number;
   selectedProjectSlug: string;
-}
-
-/**
- * Checks if a given file or buffer is a ZIP archive.
- */
-export function isZipFile(file: File | Blob): boolean {
-  const isZipType = file.type === 'application/zip' || file.type === 'application/x-zip-compressed';
-  const hasZipName =
-    'name' in file &&
-    typeof (file as File).name === 'string' &&
-    (file as File).name.toLowerCase().endsWith('.zip');
-  return isZipType || hasZipName;
 }
 
 /**

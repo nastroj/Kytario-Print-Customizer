@@ -2,7 +2,7 @@
  * Attempts to parse or repair potentially truncated, malformed, unescaped,
  * or non-standard Songbook JSON with multi-pass recovery.
  */
-import type { SongbookData, Song } from '../types';
+import type { SongbookData } from '../types';
 import { isRecord, type JsonValue, type RawSongbookLike } from '../types/rawSongbook';
 import {
   preprocessJsonText,

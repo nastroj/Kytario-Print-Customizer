@@ -7,7 +7,6 @@ import {
   rawNumber,
   type JsonValue,
   type RawLike,
-  type RawSectionLike,
 } from '../types/rawSongbook';
 
 /**

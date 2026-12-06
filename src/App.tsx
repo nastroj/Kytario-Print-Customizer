@@ -24,28 +24,18 @@ import { getChangedSettingsList } from './components/UnappliedSettingsBanner';
 import { Song, SongbookData, PrintSettings, ZoomMode } from './types';
 import type { JsonValue, RawLike } from './types/rawSongbook';
 import {
-  FileJson,
-  Upload,
-  Clipboard,
   CheckCircle2,
-  Music,
-  FileText,
   AlertCircle,
   SlidersHorizontal,
   FolderOpen,
   FileDown,
   Loader2,
-  Globe,
-  ExternalLink,
-  AlertTriangle,
   ChevronUp,
   Minus,
   Plus,
   RotateCcw,
   Maximize2,
   BookOpen,
-  Archive,
-  FileArchive,
   ListFilter,
   History,
   Trash2,
@@ -70,8 +60,8 @@ import {
   removeOfflineSongbook,
   type OfflineSongbookSummary,
 } from './utils/storage';
-import { isZipFile, parseKytarioZip, ZipParseResult } from './utils/zipParser';
-import { readFileAsText } from './utils/fileIO';
+import type { ZipParseResult } from './utils/zipParser';
+import { isZipFile, readFileAsText } from './utils/fileIO';
 import {
   fetchSongbookFromKytario,
   cleanKytarioUrl,
@@ -104,8 +94,14 @@ const BackgroundPdfProgressModal = lazy(() =>
 const SongSelectionModal = lazy(() =>
   import('./components/SongSelectionModal').then((m) => ({ default: m.SongSelectionModal })),
 );
-import { ZipProjectSelectModal } from './components/ZipProjectSelectModal';
-import { ProjectSongbookSelectModal } from './components/ProjectSongbookSelectModal';
+const ZipProjectSelectModal = lazy(() =>
+  import('./components/ZipProjectSelectModal').then((m) => ({ default: m.ZipProjectSelectModal })),
+);
+const ProjectSongbookSelectModal = lazy(() =>
+  import('./components/ProjectSongbookSelectModal').then((m) => ({
+    default: m.ProjectSongbookSelectModal,
+  })),
+);
 import { ImportTabs, type ImportTabId } from './components/import/ImportTabs';
 import { UrlImportPanel } from './components/import/UrlImportPanel';
 import { PasteImportPanel } from './components/import/PasteImportPanel';
@@ -133,7 +129,7 @@ export default function App() {
   const [pendingCachedSongbook, setPendingCachedSongbook] = useState<any>(() => {
     try {
       return peekCachedSongbookFromLocalStorage();
-    } catch (e) {
+    } catch {
       return null;
     }
   });
@@ -152,15 +148,13 @@ export default function App() {
   // and populate the offline library of previously opened songbooks on mount.
   useEffect(() => {
     let mounted = true;
-    if (!songbookData) {
-      getCachedSongbookMeta()
-        .then((meta) => {
-          if (mounted && !forgotCacheOnMountRef.current && meta) {
-            setLastSongbookMeta(meta);
-          }
-        })
-        .catch(() => {});
-    }
+    getCachedSongbookMeta()
+      .then((meta) => {
+        if (mounted && !forgotCacheOnMountRef.current && meta) {
+          setLastSongbookMeta(meta);
+        }
+      })
+      .catch(() => {});
     listOfflineSongbooks()
       .then((list) => {
         if (mounted && !forgotCacheOnMountRef.current) {
@@ -255,14 +249,15 @@ export default function App() {
   const deferredSelectedSongIds = useDeferredValue(selectedSongIds);
 
   // Memoized visible songs based on deferredSelectedSongIds
+  const songbookSongs = songbookData?.songs;
   const previewSongs = useMemo(() => {
-    if (!songbookData?.songs) return [];
-    if (deferredSelectedSongIds.size === 0) return songbookData.songs;
-    return songbookData.songs.filter((s, idx) => {
+    if (!songbookSongs) return [];
+    if (deferredSelectedSongIds.size === 0) return songbookSongs;
+    return songbookSongs.filter((s, idx) => {
       const id = s.id !== undefined && s.id !== null ? s.id : idx + 1;
       return deferredSelectedSongIds.has(id);
     });
-  }, [songbookData?.songs, deferredSelectedSongIds]);
+  }, [songbookSongs, deferredSelectedSongIds]);
 
   // Memoized songbook data object for SongbookPreview to avoid unnecessary layout recalculations
   const previewData = useMemo(() => {
@@ -272,6 +267,22 @@ export default function App() {
       songs: previewSongs,
     };
   }, [songbookData, previewSongs]);
+
+  // Export data reflects immediate selectedSongIds so background PDF matches selected visible songs
+  const exportData = useMemo(() => {
+    if (!songbookData) return null;
+    if (!songbookSongs || selectedSongIds.size === 0 || selectedSongIds.size === songbookSongs.length) {
+      return songbookData;
+    }
+    const filtered = songbookSongs.filter((s, idx) => {
+      const id = s.id !== undefined && s.id !== null ? s.id : idx + 1;
+      return selectedSongIds.has(id);
+    });
+    return {
+      ...songbookData,
+      songs: filtered,
+    };
+  }, [songbookData, songbookSongs, selectedSongIds]);
 
   const [zoomMode, setZoomMode] = useState<ZoomMode>('fit-page');
   const [customZoom, setCustomZoom] = useState<number>(1.0);
@@ -327,6 +338,14 @@ export default function App() {
     },
     [],
   );
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) {
+        clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
 
   // Show the prompt as soon as we are on the import screen with a known cached songbook
   useEffect(() => {
@@ -475,7 +494,7 @@ export default function App() {
         ? `Recovered unsaved print settings draft (auto-saved at ${savedLabel}). Open Settings to review or apply changes.`
         : 'Recovered unsaved print settings draft from your previous session. Open Settings to review or apply changes.',
     );
-  }, []);
+  }, [recoveredDraftInfo]);
 
   const settingsRef = useRef(settings);
   const draftSettingsRef = useRef(draftSettings);
@@ -566,7 +585,7 @@ export default function App() {
       setDraftSettings(settingsToSave);
       setRecoveryNotice(null);
       showToast('Settings saved locally!', 'success');
-    } catch (e) {
+    } catch {
       showToast('Failed to save settings to local storage', 'error');
     }
   }, [draftSettings, showToast]);
@@ -575,7 +594,7 @@ export default function App() {
     const key = STORAGE_KEYS.SETTINGS;
     try {
       localStorage.removeItem(key);
-    } catch (e) {}
+    } catch {}
     clearDraftSettingsFromStorage();
     lastPersistedDraftJsonRef.current = null;
 
@@ -589,6 +608,14 @@ export default function App() {
     applyTimer?: ReturnType<typeof setTimeout>;
     finishTimer?: ReturnType<typeof setTimeout>;
   }>({});
+
+  useEffect(() => {
+    const timers = updateTimersRef.current;
+    return () => {
+      if (timers.applyTimer) clearTimeout(timers.applyTimer);
+      if (timers.finishTimer) clearTimeout(timers.finishTimer);
+    };
+  }, []);
 
   // Background Web Worker PDF Generation Engine
   const {
@@ -620,10 +647,10 @@ export default function App() {
   );
 
   const currentFingerprint = useMemo(() => {
-    return computeFingerprint(songbookData, settings);
-  }, [songbookData, settings, computeFingerprint]);
+    return computeFingerprint(exportData, settings);
+  }, [exportData, settings, computeFingerprint]);
 
-  // Invalidate cache if songbookData changes or applied settings change
+  // Invalidate cache if exportData changes or applied settings change
   useEffect(() => {
     if (workerCachedPdf && workerCachedPdf.fingerprint !== currentFingerprint) {
       invalidateWorkerCachedPdf();
@@ -642,7 +669,7 @@ export default function App() {
   // Background Web Worker PDF Download (or instant cached re-download)
   const handleDownloadPdf = useCallback(
     async (forceRegenerate: boolean = false) => {
-      if (!songbookData) return;
+      if (!exportData) return;
 
       // If PDF is already ready and no forced regeneration requested, download cached blob instantly
       if (!forceRegenerate && isPdfReady && downloadWorkerCachedPdf()) {
@@ -653,13 +680,13 @@ export default function App() {
       // Otherwise, generate fresh PDF via Web Worker with current state fingerprint
       try {
         showToast('Starting PDF generation... compiling pages in background thread.', 'info');
-        await generateWorkerPdf(songbookData, settings, currentFingerprint);
+        await generateWorkerPdf(exportData, settings, currentFingerprint);
       } catch (err: any) {
         showToast(err?.message || 'Background PDF generation failed', 'error');
       }
     },
     [
-      songbookData,
+      exportData,
       settings,
       isPdfReady,
       downloadWorkerCachedPdf,
@@ -809,6 +836,14 @@ export default function App() {
   };
 
   const pendingPreviewFinalizeRef = useRef<(() => void) | null>(null);
+  const loadRunIdRef = useRef(0);
+  useEffect(() => {
+    return () => {
+      loadRunIdRef.current += 1;
+      pendingPreviewFinalizeRef.current = null;
+    };
+  }, []);
+
   const handlePreviewReady = useCallback(() => {
     const fn = pendingPreviewFinalizeRef.current;
     if (fn) {
@@ -828,6 +863,8 @@ export default function App() {
         sourceLabel?: string;
       },
     ) => {
+      const runId = ++loadRunIdRef.current;
+      pendingPreviewFinalizeRef.current = null;
       setIsLoadingJson(true);
       // Preload the lazy preview chunk in parallel while formatting steps animate
       void import('./components/SongbookPreview');
@@ -866,6 +903,7 @@ export default function App() {
       const chunkSize = Math.max(1, Math.ceil(totalSongs / steps));
 
       const stepProgress = () => {
+        if (loadRunIdRef.current !== runId) return;
         currentSong = Math.min(currentSong + chunkSize, totalSongs);
         const ratio = currentSong / totalSongs;
         const percent = Math.round(startProgress + ratio * progressRange);
@@ -889,6 +927,7 @@ export default function App() {
           });
 
           setTimeout(() => {
+            if (loadRunIdRef.current !== runId) return;
             let didFinalize = false;
             const safetyTimer = setTimeout(() => {
               if (!didFinalize) {
@@ -898,7 +937,10 @@ export default function App() {
             }, 2500);
 
             const finalize = () => {
-              if (didFinalize) return;
+              if (didFinalize || loadRunIdRef.current !== runId) {
+                clearTimeout(safetyTimer);
+                return;
+              }
               didFinalize = true;
               clearTimeout(safetyTimer);
               setLoadingStatus({
@@ -908,6 +950,7 @@ export default function App() {
               });
 
               setTimeout(() => {
+                if (loadRunIdRef.current !== runId) return;
                 setIsLoadingJson(false);
                 const songCount = songs.length;
                 const songsWithContent = songs.filter(
@@ -969,168 +1012,176 @@ export default function App() {
     [showToast],
   );
 
-  const processJsonString = (rawString: string, fileName?: string) => {
-    setErrorMessage(null);
-    setRecoveryNotice(null);
-    setWarningMessage(null);
-    setIsLoadingJson(true);
-    setLoadingStatus({
-      title: 'Reading JSON file...',
-      subtitle: fileName ? `Extracting songs from ${fileName}...` : 'Analyzing structure...',
-      progress: 10,
-    });
-
-    // Short timeout allows the browser to render the loading spinner before computational work
-    setTimeout(() => {
-      try {
-        const { data, isRepaired, recoveredCount } = safeParseSongbookJson(rawString);
-        animateSongbookLoad(data, {
-          startProgress: 20,
-          isRepaired,
-          recoveredCount,
-          sourceType: fileName ? 'file' : 'paste',
-          sourceLabel: fileName,
-        });
-      } catch (err: any) {
-        console.error('JSON parse error:', err);
-        setIsLoadingJson(false);
-        setErrorMessage(
-          err.message ||
-            'Could not parse JSON. Please check that it is valid Kytario songbook data.',
-        );
-      }
-    }, 100);
-  };
-
-  const processUploadedFiles = async (fileList: FileList | File[]) => {
-    const files = Array.from(fileList);
-    if (files.length === 0) return;
-
-    // 1. Check if any file is a ZIP archive (e.g. Kytario export ZIP)
-    const zipFile = files.find((f) => isZipFile(f));
-    if (zipFile) {
+  const processJsonString = useCallback(
+    (rawString: string, fileName?: string) => {
+      setErrorMessage(null);
+      setRecoveryNotice(null);
+      setWarningMessage(null);
       setIsLoadingJson(true);
       setLoadingStatus({
-        title: 'Extracting Kytario export archive...',
-        subtitle: `Analyzing ${zipFile.name}...`,
-        progress: 25,
+        title: 'Reading JSON file...',
+        subtitle: fileName ? `Extracting songs from ${fileName}...` : 'Analyzing structure...',
+        progress: 10,
       });
 
-      try {
-        const result = await parseKytarioZip(zipFile);
-        if (result.projects.length > 1) {
+      // Short timeout allows the browser to render the loading spinner before computational work
+      setTimeout(() => {
+        try {
+          const { data, isRepaired, recoveredCount } = safeParseSongbookJson(rawString);
+          animateSongbookLoad(data, {
+            startProgress: 20,
+            isRepaired,
+            recoveredCount,
+            sourceType: fileName ? 'file' : 'paste',
+            sourceLabel: fileName,
+          });
+        } catch (err: any) {
+          console.error('JSON parse error:', err);
           setIsLoadingJson(false);
-          setPendingZipResult({
-            result,
-            fileName: zipFile.name,
-          });
-        } else {
-          animateSongbookLoad(result.songbook, {
-            startProgress: 50,
-            sourceType: 'file',
-            sourceLabel: zipFile.name,
-          });
-          showToast(`Successfully extracted ${result.totalSongs} songs from "${zipFile.name}"!`);
-        }
-      } catch (err: any) {
-        console.error('ZIP extraction error:', err);
-        setIsLoadingJson(false);
-        setErrorMessage(err.message || 'Could not extract Kytario export ZIP.');
-      }
-      return;
-    }
-
-    // 2. Multiple JSON files (e.g. user selected multiple songs from projects/bodg/songs/)
-    if (files.length > 1) {
-      setIsLoadingJson(true);
-      setLoadingStatus({
-        title: 'Reading multiple song files...',
-        subtitle: `Loading ${files.length} JSON files...`,
-        progress: 20,
-      });
-
-      try {
-        const combinedSongs: Song[] = [];
-        const unreadableFiles: string[] = [];
-        for (const file of files) {
-          try {
-            // Non-blocking async read (File.text() with FileReader fallback)
-            const text = await readFileAsText(file);
-            const parsed: JsonValue = JSON.parse(text);
-            if (Array.isArray(parsed)) {
-              combinedSongs.push(
-                ...parsed.map((s, idx) =>
-                  normalizeSingleSong(s as RawLike, combinedSongs.length + idx),
-                ),
-              );
-            } else if (
-              !Array.isArray(parsed) &&
-              parsed &&
-              typeof parsed === 'object' &&
-              'song' in parsed
-            ) {
-              const songVal = (parsed as RawLike).song;
-              combinedSongs.push(normalizeSingleSong(songVal as RawLike, combinedSongs.length));
-            } else if (
-              parsed &&
-              typeof parsed === 'object' &&
-              !Array.isArray(parsed) &&
-              ('name' in parsed || 'title' in parsed || 'content' in parsed || 'sections' in parsed)
-            ) {
-              combinedSongs.push(normalizeSingleSong(parsed as RawLike, combinedSongs.length));
-            } else {
-              unreadableFiles.push(file.name);
-            }
-          } catch {
-            unreadableFiles.push(file.name);
-          }
-        }
-
-        if (unreadableFiles.length > 0) {
-          setWarningMessage(
-            `${unreadableFiles.length} file${unreadableFiles.length === 1 ? '' : 's'} could not be read as valid song JSON and ${unreadableFiles.length === 1 ? 'was' : 'were'} skipped: ${unreadableFiles.slice(0, 5).join(', ')}${unreadableFiles.length > 5 ? '…' : ''}`,
+          setErrorMessage(
+            err.message ||
+              'Could not parse JSON. Please check that it is valid Kytario songbook data.',
           );
         }
+      }, 100);
+    },
+    [animateSongbookLoad],
+  );
 
-        if (combinedSongs.length > 0) {
-          const songbookData: SongbookData = {
-            title: 'Imported Songbook',
-            name: 'Imported Songbook',
-            songs: combinedSongs,
-          };
-          animateSongbookLoad(songbookData, {
-            startProgress: 50,
-            sourceType: 'file',
-            sourceLabel: `${files.length} files`,
-          });
-          return;
+  const processUploadedFiles = useCallback(
+    async (fileList: FileList | File[]) => {
+      const files = Array.from(fileList);
+      if (files.length === 0) return;
+
+      // 1. Check if any file is a ZIP archive (e.g. Kytario export ZIP)
+      const zipFile = files.find((f) => isZipFile(f));
+      if (zipFile) {
+        setIsLoadingJson(true);
+        setLoadingStatus({
+          title: 'Extracting Kytario export archive...',
+          subtitle: `Analyzing ${zipFile.name}...`,
+          progress: 25,
+        });
+
+        try {
+          const { parseKytarioZip } = await import('./utils/zipParser');
+          const result = await parseKytarioZip(zipFile);
+          if (result.projects.length > 1) {
+            setIsLoadingJson(false);
+            setPendingZipResult({
+              result,
+              fileName: zipFile.name,
+            });
+          } else {
+            animateSongbookLoad(result.songbook, {
+              startProgress: 50,
+              sourceType: 'file',
+              sourceLabel: zipFile.name,
+            });
+            showToast(`Successfully extracted ${result.totalSongs} songs from "${zipFile.name}"!`);
+          }
+        } catch (err: any) {
+          console.error('ZIP extraction error:', err);
+          setIsLoadingJson(false);
+          setErrorMessage(err.message || 'Could not extract Kytario export ZIP.');
         }
-
-        setIsLoadingJson(false);
-        setErrorMessage('None of the selected files contained recognizable Kytario song JSON.');
-      } catch (err: any) {
-        console.error('Multi-file read error:', err);
-        setIsLoadingJson(false);
-        setErrorMessage(err?.message || 'Failed to read the selected files.');
+        return;
       }
-    }
 
-    // 3. Single JSON file — async, non-blocking read instead of callback FileReader
-    const file = files[0];
-    setIsLoadingJson(true);
-    setLoadingStatus({
-      title: 'Reading file...',
-      subtitle: file.name,
-    });
+      // 2. Multiple JSON files (e.g. user selected multiple songs from projects/bodg/songs/)
+      if (files.length > 1) {
+        setIsLoadingJson(true);
+        setLoadingStatus({
+          title: 'Reading multiple song files...',
+          subtitle: `Loading ${files.length} JSON files...`,
+          progress: 20,
+        });
 
-    try {
-      const content = await readFileAsText(file);
-      processJsonString(content, file.name);
-    } catch (err: any) {
-      setIsLoadingJson(false);
-      setErrorMessage(err?.message || 'Failed to read file.');
-    }
-  };
+        try {
+          const combinedSongs: Song[] = [];
+          const unreadableFiles: string[] = [];
+          for (const file of files) {
+            try {
+              // Non-blocking async read (File.text() with FileReader fallback)
+              const text = await readFileAsText(file);
+              const parsed: JsonValue = JSON.parse(text);
+              if (Array.isArray(parsed)) {
+                combinedSongs.push(
+                  ...parsed.map((s, idx) =>
+                    normalizeSingleSong(s as RawLike, combinedSongs.length + idx),
+                  ),
+                );
+              } else if (
+                !Array.isArray(parsed) &&
+                parsed &&
+                typeof parsed === 'object' &&
+                'song' in parsed
+              ) {
+                const songVal = (parsed as RawLike).song;
+                combinedSongs.push(normalizeSingleSong(songVal as RawLike, combinedSongs.length));
+              } else if (
+                parsed &&
+                typeof parsed === 'object' &&
+                !Array.isArray(parsed) &&
+                ('name' in parsed || 'title' in parsed || 'content' in parsed || 'sections' in parsed)
+              ) {
+                combinedSongs.push(normalizeSingleSong(parsed as RawLike, combinedSongs.length));
+              } else {
+                unreadableFiles.push(file.name);
+              }
+            } catch {
+              unreadableFiles.push(file.name);
+            }
+          }
+
+          if (unreadableFiles.length > 0) {
+            setWarningMessage(
+              `${unreadableFiles.length} file${unreadableFiles.length === 1 ? '' : 's'} could not be read as valid song JSON and ${unreadableFiles.length === 1 ? 'was' : 'were'} skipped: ${unreadableFiles.slice(0, 5).join(', ')}${unreadableFiles.length > 5 ? '…' : ''}`,
+            );
+          }
+
+          if (combinedSongs.length > 0) {
+            const loadedSongbook: SongbookData = {
+              title: 'Imported Songbook',
+              name: 'Imported Songbook',
+              songs: combinedSongs,
+            };
+            animateSongbookLoad(loadedSongbook, {
+              startProgress: 50,
+              sourceType: 'file',
+              sourceLabel: `${files.length} files`,
+            });
+            return;
+          }
+
+          setIsLoadingJson(false);
+          setErrorMessage('None of the selected files contained recognizable Kytario song JSON.');
+        } catch (err: any) {
+          console.error('Multi-file read error:', err);
+          setIsLoadingJson(false);
+          setErrorMessage(err?.message || 'Failed to read the selected files.');
+        }
+        return;
+      }
+
+      // 3. Single JSON file — async, non-blocking read instead of callback FileReader
+      const file = files[0];
+      setIsLoadingJson(true);
+      setLoadingStatus({
+        title: 'Reading file...',
+        subtitle: file.name,
+      });
+
+      try {
+        const content = await readFileAsText(file);
+        processJsonString(content, file.name);
+      } catch (err: any) {
+        setIsLoadingJson(false);
+        setErrorMessage(err?.message || 'Failed to read file.');
+      }
+    },
+    [animateSongbookLoad, processJsonString, showToast],
+  );
 
   const handleAcceptedFiles = useCallback(
     (files: File[]) => {
@@ -1405,6 +1456,8 @@ export default function App() {
   };
 
   const resetSongbook = () => {
+    loadRunIdRef.current += 1;
+    pendingPreviewFinalizeRef.current = null;
     // 1. Close the confirmation dialog and paint one frame immediately so the
     //    button press feels instantly responsive.
     setIsConfirmResetOpen(false);
@@ -1431,7 +1484,7 @@ export default function App() {
         cancelWorkerPdf();
         invalidateWorkerCachedPdf();
         clearWorkerPdfLastGenerated();
-      } catch (e) {}
+      } catch {}
     }, 0);
 
     showToast('Songbook reset', 'info');
@@ -1451,34 +1504,42 @@ export default function App() {
         />
 
         {/* Project Selection Modal for Multi-Project ZIP Archives */}
-        <ZipProjectSelectModal
-          isOpen={pendingZipResult !== null}
-          fileName={pendingZipResult?.fileName || ''}
-          projects={pendingZipResult?.result.projects || []}
-          totalSongs={pendingZipResult?.result.totalSongs || 0}
-          onSelectProject={(slug, onlyPublic) => handleSelectZipProject(slug, onlyPublic)}
-          onCancel={() => {
-            setPendingZipResult(null);
-            setIsLoadingJson(false);
-          }}
-        />
+        {pendingZipResult !== null && (
+          <Suspense fallback={null}>
+            <ZipProjectSelectModal
+              isOpen
+              fileName={pendingZipResult.fileName}
+              projects={pendingZipResult.result.projects || []}
+              totalSongs={pendingZipResult.result.totalSongs || 0}
+              onSelectProject={(slug, onlyPublic) => handleSelectZipProject(slug, onlyPublic)}
+              onCancel={() => {
+                setPendingZipResult(null);
+                setIsLoadingJson(false);
+              }}
+            />
+          </Suspense>
+        )}
 
         {/* Songbook Selection Modal for Multi-Songbook Kytario Projects */}
-        <ProjectSongbookSelectModal
-          isOpen={pendingProjectSelection !== null}
-          projectTitle={pendingProjectSelection?.projectTitle || ''}
-          projectSlug={pendingProjectSelection?.projectSlug || ''}
-          songbooks={pendingProjectSelection?.songbooks || []}
-          onSelectSongbook={(songbook: ProjectSongbookChoice) => {
-            const nextUrl = songbook.url || `https://kytario.com/${songbook.token}`;
-            setPendingProjectSelection(null);
-            void handleKytarioUrlSubmit(nextUrl);
-          }}
-          onCancel={() => {
-            setPendingProjectSelection(null);
-            setIsLoadingJson(false);
-          }}
-        />
+        {pendingProjectSelection !== null && (
+          <Suspense fallback={null}>
+            <ProjectSongbookSelectModal
+              isOpen
+              projectTitle={pendingProjectSelection.projectTitle || ''}
+              projectSlug={pendingProjectSelection.projectSlug || ''}
+              songbooks={pendingProjectSelection.songbooks || []}
+              onSelectSongbook={(songbook: ProjectSongbookChoice) => {
+                const nextUrl = songbook.url || `https://kytario.com/${songbook.token}`;
+                setPendingProjectSelection(null);
+                void handleKytarioUrlSubmit(nextUrl);
+              }}
+              onCancel={() => {
+                setPendingProjectSelection(null);
+                setIsLoadingJson(false);
+              }}
+            />
+          </Suspense>
+        )}
 
         {/* Full-screen Loading Spinner Overlay while parsing and preparing songbook */}
         <ProgressBar
@@ -1651,7 +1712,6 @@ export default function App() {
   }
 
   const songCount = (songbookData.songs || songbookData.items || []).length;
-  const songbookTitle = songbookData.title || songbookData.name || 'Songbook';
 
   return (
     <div className="flex h-screen h-[100dvh] min-h-[100dvh] bg-zinc-50 text-zinc-900 overflow-hidden font-sans relative print:h-auto print:min-h-0 print:overflow-visible print:block print:bg-white print:text-black print:p-0 print:m-0">
@@ -1757,17 +1817,21 @@ export default function App() {
           </Suspense>
 
           {/* Project Selection Modal for Multi-Project ZIP Archives */}
-          <ZipProjectSelectModal
-            isOpen={pendingZipResult !== null}
-            fileName={pendingZipResult?.fileName || ''}
-            projects={pendingZipResult?.result.projects || []}
-            totalSongs={pendingZipResult?.result.totalSongs || 0}
-            onSelectProject={(slug, onlyPublic) => handleSelectZipProject(slug, onlyPublic)}
-            onCancel={() => {
-              setPendingZipResult(null);
-              setIsLoadingJson(false);
-            }}
-          />
+          {pendingZipResult !== null && (
+            <Suspense fallback={null}>
+              <ZipProjectSelectModal
+                isOpen
+                fileName={pendingZipResult.fileName}
+                projects={pendingZipResult.result.projects || []}
+                totalSongs={pendingZipResult.result.totalSongs || 0}
+                onSelectProject={(slug, onlyPublic) => handleSelectZipProject(slug, onlyPublic)}
+                onCancel={() => {
+                  setPendingZipResult(null);
+                  setIsLoadingJson(false);
+                }}
+              />
+            </Suspense>
+          )}
 
           {isSongSelectionOpen && (
             <Suspense fallback={null}>

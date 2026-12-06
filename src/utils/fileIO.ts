@@ -6,6 +6,16 @@
  * FileReader fallback for older browsers).
  */
 
+/** Checks if a given File or Blob is a ZIP archive without pulling in jszip. */
+export function isZipFile(file: File | Blob): boolean {
+  const isZipType = file.type === 'application/zip' || file.type === 'application/x-zip-compressed';
+  const hasZipName =
+    'name' in file &&
+    typeof (file as File).name === 'string' &&
+    (file as File).name.toLowerCase().endsWith('.zip');
+  return isZipType || hasZipName;
+}
+
 /** Read a text file without blocking the main thread with FileReader callbacks. */
 export async function readFileAsText(file: File | Blob): Promise<string> {
   if (typeof (file as File).text === 'function') {

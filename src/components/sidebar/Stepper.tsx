@@ -15,6 +15,10 @@ export interface StepperProps {
   ariaLabel?: string;
 }
 
+function formatStepperValue(num: number, isFloat: boolean): string {
+  return isFloat ? Number(num.toFixed(2)).toString() : num.toString();
+}
+
 export const Stepper = React.memo(function Stepper({
   id,
   value,
@@ -34,19 +38,14 @@ export const Stepper = React.memo(function Stepper({
     return isFloat ? parseFloat(valStr) : parseInt(valStr, 10);
   };
 
-  const formatNum = (num: number) => {
-    if (isFloat) {
-      return Number(num.toFixed(2)).toString();
-    }
-    return num.toString();
-  };
+  const formatNum = (num: number) => formatStepperValue(num, isFloat);
 
-  const [localStr, setLocalStr] = useState(formatNum(value));
+  const [localStr, setLocalStr] = useState(() => formatStepperValue(value, isFloat));
   const [isFocused, setIsFocused] = useState(false);
 
   useEffect(() => {
     if (!isFocused) {
-      setLocalStr(formatNum(value));
+      setLocalStr(formatStepperValue(value, isFloat));
     }
   }, [value, isFocused, isFloat]);
 

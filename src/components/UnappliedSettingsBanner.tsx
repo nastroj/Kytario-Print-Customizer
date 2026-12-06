@@ -198,7 +198,6 @@ interface UnappliedSettingsBannerProps {
 
 export function UnappliedSettingsBanner({
   currentSettings,
-  draftSettings,
   changes,
   onApply,
   onDiscard,

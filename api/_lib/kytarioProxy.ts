@@ -2,6 +2,22 @@ import axios from 'axios';
 import type { Express } from 'express';
 
 export function registerKytarioProxy(app: Express) {
+  const MAX_PROXY_RESPONSE_BYTES = 25 * 1024 * 1024;
+
+  function sanitizeKytarioUrl(input: string): string | null {
+    if (!input || typeof input !== 'string') return null;
+    try {
+      const parsed = new URL(input.trim());
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+      if (parsed.username || parsed.password || parsed.port) return null;
+      const host = parsed.hostname.toLowerCase();
+      if (host !== 'kytario.com' && host !== 'www.kytario.com') return null;
+      return `${parsed.origin}${parsed.pathname}${parsed.search}`;
+    } catch {
+      return null;
+    }
+  }
+
   function cleanKytarioUrl(input: string): string {
     if (!input) return '';
     let str = input.trim();
@@ -800,9 +816,10 @@ export function registerKytarioProxy(app: Express) {
     const onParentAbort = () => projCtrl.abort();
     parentSignal.addEventListener('abort', onParentAbort, { once: true });
     try {
+      const safeExplicitUrl = explicitUrl ? sanitizeKytarioUrl(explicitUrl) : null;
       const projectWebpages = Array.from(
         new Set([
-          ...(explicitUrl && /^https?:\/\//i.test(explicitUrl) ? [explicitUrl.split('#')[0]] : []),
+          ...(safeExplicitUrl ? [safeExplicitUrl] : []),
           `https://kytario.com/projects/${encodeURIComponent(projectSlug)}`,
           `https://kytario.com/cs/projekty/${encodeURIComponent(projectSlug)}`,
           `https://kytario.com/sk/projekty/${encodeURIComponent(projectSlug)}`,
@@ -813,6 +830,8 @@ export function registerKytarioProxy(app: Express) {
         projectWebpages.map(async (pUrl) => {
           const pres = await axios.get(pUrl, {
             timeout: 4500,
+            maxContentLength: MAX_PROXY_RESPONSE_BYTES,
+            maxBodyLength: MAX_PROXY_RESPONSE_BYTES,
             signal: projCtrl.signal,
             headers: {
               'User-Agent':
@@ -825,10 +844,11 @@ export function registerKytarioProxy(app: Express) {
           if (projectSongbooks.length === 0) throw new Error('No songbooks');
           const projectTitle = extractTitleFromHtml(pres.data, projectSlug) || projectSlug;
           projCtrl.abort();
+          const finalProjectUrl = sanitizeKytarioUrl(pres.request?.res?.responseUrl || '') || pUrl;
           return {
             songbooks: projectSongbooks,
             projectTitle,
-            projectUrl: pres.request?.res?.responseUrl || pUrl,
+            projectUrl: finalProjectUrl,
           };
         }),
       );
@@ -933,6 +953,7 @@ export function registerKytarioProxy(app: Express) {
       }
     }
 
+    const safeRawUrl = rawUrl ? sanitizeKytarioUrl(rawUrl) : null;
     const tokenPageUrls =
       candidateTokens.length > 0
         ? Array.from(
@@ -945,8 +966,8 @@ export function registerKytarioProxy(app: Express) {
                 ]),
             ),
           )
-        : rawUrl
-          ? [rawUrl]
+        : safeRawUrl
+          ? [safeRawUrl]
           : [];
 
     return fetchFirstTitle(tokenPageUrls, resolvedToken, parentSignal, 3000);
@@ -1007,7 +1028,9 @@ export function registerKytarioProxy(app: Express) {
       const winner = await Promise.any(
         urls.map(async (targetUrl) => {
           try {
-            const response = await axios.get(targetUrl, {
+            const safeUrl = sanitizeKytarioUrl(targetUrl);
+            if (!safeUrl) throw new Error('Invalid upstream host');
+            const response = await axios.get(safeUrl, {
               headers: {
                 Accept: 'application/json, text/html, text/plain, */*',
                 'User-Agent':
@@ -1015,8 +1038,8 @@ export function registerKytarioProxy(app: Express) {
               },
               timeout: timeoutMs,
               signal: ctrl.signal,
-              maxContentLength: Infinity,
-              maxBodyLength: Infinity,
+              maxContentLength: MAX_PROXY_RESPONSE_BYTES,
+              maxBodyLength: MAX_PROXY_RESPONSE_BYTES,
               validateStatus: (status) => status === 200,
             });
             const data = parseCandidatePayload(response.data);
@@ -1056,9 +1079,14 @@ export function registerKytarioProxy(app: Express) {
       let rawInput =
         (req.query.url as string) ||
         (req.query.token as string) ||
-        (req.params as any).token ||
-        (req.params as any)[0] ||
+        (req.params as Record<string, string | undefined>).token ||
+        (req.params as Record<string, string | undefined>)[0] ||
         '';
+      if (/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//i.test(rawInput.trim()) && !sanitizeKytarioUrl(rawInput)) {
+        return res.status(400).json({
+          error: 'Only kytario.com URLs or Kytario songbook codes are supported.',
+        });
+      }
       let playlistToken =
         (req.query.playlist as string) ||
         extractPlaylistToken(rawInput) ||
@@ -1101,13 +1129,16 @@ export function registerKytarioProxy(app: Express) {
         }
 
         if (token && token.toLowerCase() !== 'playlists' && !routeController.signal.aborted) {
+          const safeOriginalPlaylistUrl = sanitizeKytarioUrl(originalInput);
+          const encodedTok = encodeURIComponent(token);
+          const encodedPlaylistTok = encodeURIComponent(playlistToken);
           const playlistWebUrls = Array.from(
             new Set(
               [
-                originalInput && /^https?:\/\//i.test(originalInput) ? originalInput : '',
-                `https://kytario.com/${token}/index-1?playlist=${encodeURIComponent(playlistToken)}`,
-                `https://kytario.com/cs/${token}/index-1?playlist=${encodeURIComponent(playlistToken)}`,
-                `https://kytario.com/${token}?playlist=${encodeURIComponent(playlistToken)}`,
+                safeOriginalPlaylistUrl || '',
+                `https://kytario.com/${encodedTok}/index-1?playlist=${encodedPlaylistTok}`,
+                `https://kytario.com/cs/${encodedTok}/index-1?playlist=${encodedPlaylistTok}`,
+                `https://kytario.com/${encodedTok}?playlist=${encodedPlaylistTok}`,
               ].filter(Boolean),
             ),
           );
@@ -1251,9 +1282,8 @@ export function registerKytarioProxy(app: Express) {
             );
 
             const songbookUrl =
-              originalInput && /^https?:\/\//i.test(originalInput)
-                ? originalInput
-                : `https://kytario.com/${token}/index-1?playlist=${encodeURIComponent(playlistToken)}`;
+              sanitizeKytarioUrl(originalInput) ||
+              `https://kytario.com/${encodeURIComponent(token)}/index-1?playlist=${encodeURIComponent(playlistToken)}`;
 
             return res.json({
               id: matchedPlaylist.id || sectionsData.id,
@@ -1311,16 +1341,18 @@ export function registerKytarioProxy(app: Express) {
       );
 
       const primaryUrls: string[] = [];
-      if (/^https?:\/\//i.test(rawInput.trim())) {
-        const urlCandidate = rawInput.trim().split('#')[0];
-        if (token || !/(?:\/|^)(?:cs|en|sk|de|api|songbooks?|zpevniky?)\/?$/i.test(urlCandidate)) {
-          if (urlCandidate.includes('/sections') || urlCandidate.includes('/api/')) {
-            primaryUrls.push(urlCandidate);
+      const safePrimaryUrl = /^https?:\/\//i.test(rawInput.trim())
+        ? sanitizeKytarioUrl(rawInput)
+        : null;
+      if (safePrimaryUrl) {
+        if (token || !/(?:\/|^)(?:cs|en|sk|de|api|songbooks?|zpevniky?)\/?$/i.test(safePrimaryUrl)) {
+          if (safePrimaryUrl.includes('/sections') || safePrimaryUrl.includes('/api/')) {
+            primaryUrls.push(safePrimaryUrl);
           }
         }
       }
       for (const tok of candidateTokens) {
-        primaryUrls.push(`https://kytario.com/api/songbooks/${tok}/sections`);
+        primaryUrls.push(`https://kytario.com/api/songbooks/${encodeURIComponent(tok)}/sections`);
       }
 
       const primaryEndpoints = Array.from(new Set(primaryUrls));
@@ -1346,12 +1378,13 @@ export function registerKytarioProxy(app: Express) {
 
       // Only probe secondary HTML / legacy endpoints if upstream responded (e.g. 404) rather than timing out / unreachable
       if (!result?.data && !result?.sawNetworkError && !routeController.signal.aborted && token) {
+        const encodedTok = encodeURIComponent(token);
         const secondaryEndpoints = Array.from(
           new Set([
-            `https://kytario.com/api/v1/songbooks/${token}/sections`,
-            `https://kytario.com/${token}`,
-            `https://kytario.com/cs/${token}`,
-            `https://kytario.com/api/songbooks/${token}`,
+            `https://kytario.com/api/v1/songbooks/${encodedTok}/sections`,
+            `https://kytario.com/${encodedTok}`,
+            `https://kytario.com/cs/${encodedTok}`,
+            `https://kytario.com/api/songbooks/${encodedTok}`,
           ]),
         );
         const secondaryResult = await raceSongbookEndpoints(
@@ -1391,7 +1424,7 @@ export function registerKytarioProxy(app: Express) {
           projectSongbookName = only.name || null;
           const [resolvedPayload, resolvedWebTitle] = await Promise.all([
             raceSongbookEndpoints(
-              [`https://kytario.com/api/songbooks/${only.token}/sections`],
+              [`https://kytario.com/api/songbooks/${encodeURIComponent(only.token)}/sections`],
               routeController.signal,
               4500,
             ),
@@ -1429,13 +1462,16 @@ export function registerKytarioProxy(app: Express) {
         }
 
         const rawTrimmed = (originalInput || rawInput || '').trim();
+        const safeRawUrl = /^https?:\/\//i.test(rawTrimmed)
+          ? sanitizeKytarioUrl(rawTrimmed)
+          : /^[a-zA-Z0-9-]+\.[a-zA-Z]{2,}/i.test(rawTrimmed)
+            ? sanitizeKytarioUrl(`https://${rawTrimmed}`)
+            : null;
         let songbookUrl = '';
-        if (/^https?:\/\//i.test(rawTrimmed)) {
-          songbookUrl = cleanKytarioUrl(rawTrimmed.split('#')[0]);
-        } else if (/^[a-zA-Z0-9-]+\.[a-zA-Z]{2,}/i.test(rawTrimmed)) {
-          songbookUrl = `https://${cleanKytarioUrl(rawTrimmed.split('#')[0])}`;
+        if (safeRawUrl) {
+          songbookUrl = cleanKytarioUrl(safeRawUrl);
         } else if (token) {
-          songbookUrl = `https://kytario.com/${token}`;
+          songbookUrl = `https://kytario.com/${encodeURIComponent(token)}`;
         } else {
           songbookUrl = 'https://kytario.com';
         }

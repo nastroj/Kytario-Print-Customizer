@@ -11,7 +11,6 @@ import {
   hexToHsv,
   hexToRgb,
   hsvToHex,
-  hsvToRgb,
   normalizeHex,
   rgbToHex,
   rgbToHsv,

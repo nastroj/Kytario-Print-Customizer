@@ -11,27 +11,16 @@ import { SongbookData, PrintSettings, Song, ZoomMode } from '../types';
 import { SongDisplay } from './SongDisplay';
 import { FrontCoverPage } from './FrontCoverPage';
 import { BackCoverPage } from './BackCoverPage';
-import { SongbookSkeleton } from './SongbookSkeleton';
 import { SongFitDebugHud } from './SongFitDebugHud';
-import { getDisplayColor, computeSongFitDebug, getPageMargins } from '../utils';
-import { isDebugHudConfigured } from '../config';
 import {
-  Minus,
-  Plus,
-  Maximize2,
-  RotateCcw,
-  BookOpen,
-  ChevronLeft,
-  ChevronRight,
-  Check,
-  Loader2,
-  Music,
-  FileText,
-  ChevronDown,
-  Bug,
-  Search,
-  X,
-} from 'lucide-react';
+  getDisplayColor,
+  computeSongFitDebug,
+  getPageMargins,
+  balanceColumns,
+  getColumnHeight,
+} from '../utils';
+import { isDebugHudConfigured } from '../config';
+import { BookOpen, Loader2, FileText, Bug, Search, X } from 'lucide-react';
 
 interface SongbookPreviewProps {
   data: SongbookData;
@@ -51,8 +40,6 @@ interface SongbookPreviewProps {
   onPreviewReady?: () => void;
 }
 
-const ZOOM_STEPS = [0.25, 0.35, 0.5, 0.65, 0.75, 0.9, 1.0, 1.15, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0];
-
 export interface TocItem {
   song?: Song;
   originalIndex?: number;
@@ -68,65 +55,6 @@ interface TocPage {
   columnsData?: TocItem[][];
   isFirstPage: boolean;
   columns: number;
-}
-
-function balanceColumns<T extends { groupLetter?: string }>(items: T[], numCols: number): T[][] {
-  if (numCols <= 1 || items.length <= 1) {
-    return [items];
-  }
-
-  const total = items.length;
-  const base = Math.floor(total / numCols);
-  const remainder = total % numCols;
-
-  // Initial balanced target counts across columns
-  const counts = Array.from({ length: numCols }, (_, c) => base + (c < remainder ? 1 : 0));
-
-  // If a column ends with a group header (an orphan header where subsequent items in that group are in the next column),
-  // move that single item to start the next column, avoiding stranded/clipped group headers at column bottoms
-  for (let c = 0; c < numCols - 1; c++) {
-    if (counts[c] > 1) {
-      let colStartIndex = 0;
-      for (let i = 0; i < c; i++) {
-        colStartIndex += counts[i];
-      }
-      const lastItemIndex = colStartIndex + counts[c] - 1;
-      const lastItem = items[lastItemIndex];
-
-      if (lastItem && lastItem.groupLetter && lastItemIndex + 1 < items.length) {
-        counts[c]--;
-        counts[c + 1]++;
-      }
-    }
-  }
-
-  // Slice items into balanced columns
-  const columns: T[][] = [];
-  let offset = 0;
-  for (let c = 0; c < numCols; c++) {
-    const colCount = counts[c];
-    columns.push(items.slice(offset, offset + colCount));
-    offset += colCount;
-  }
-
-  return columns;
-}
-
-function getColumnHeight<T extends { groupLetter?: string }>(
-  colItems: T[],
-  showDividers: boolean,
-  singleItemHeight: number,
-  dividerTotalHeight: number,
-): number {
-  let h = 0;
-  for (let i = 0; i < colItems.length; i++) {
-    const item = colItems[i];
-    if (showDividers && item.groupLetter && i > 0) {
-      h += dividerTotalHeight;
-    }
-    h += singleItemHeight;
-  }
-  return h;
 }
 
 // On-Screen Print Margin Guides & Physical Sheet Crop Marks Overlay
@@ -292,18 +220,6 @@ const SongPagesList = memo(function SongPagesList({
     settings.indexSortOrder === 'alphabetical' && !!settings.tocAlphabeticalGrouping;
   const showDividers = hasLetterGrouping && settings.tocGroupDividers !== false;
   const letterColWidth = hasLetterGrouping ? '1.85em' : '0em';
-
-  const marginMmX = settings.pageMarginLeftRight ?? settings.pageMargin ?? 5;
-  const marginMmY =
-    settings.pageMarginTopBottom ??
-    (settings.pageMargin ? Math.round(settings.pageMargin * 1.2) : 6);
-  const tocMarginMmX = settings.pageMarginLeftRight ?? settings.pageMargin ?? 8;
-  const tocMarginMmYTop =
-    settings.pageMarginTopBottom ??
-    (settings.pageMargin ? Math.round(settings.pageMargin * 1.2) : 8);
-  const tocMarginMmYBottom =
-    settings.pageMarginTopBottom ??
-    (settings.pageMargin ? Math.round(settings.pageMargin * 1.2) : 8);
   const safeTocSize = Number(settings.tocFontSize) || Number(settings.lyricsFontSize) * 0.95 || 12;
   const safeTitleSize = Number(settings.titleFontSize) || 16;
 
@@ -749,47 +665,40 @@ const SongPagesList = memo(function SongPagesList({
   );
 });
 
-// Custom comparator for React.memo to ignore insignificant layout fluctuations
+const FONT_SIZE_FALLBACKS: Partial<Record<keyof PrintSettings, number>> = {
+  titleFontSize: 16,
+  artistFontSize: 16,
+  lyricsFontSize: 12,
+  chordsFontSize: 12,
+  tocFontSize: 12,
+};
+
+// Custom comparator for React.memo to ignore insignificant sub-pixel font fluctuations
 const areSettingsEquivalent = (prev: PrintSettings, next: PrintSettings): boolean => {
   if (prev === next) return true;
   if (!prev || !next) return false;
 
-  return (
-    prev.pageFormat === next.pageFormat &&
-    prev.orientation === next.orientation &&
-    prev.columns === next.columns &&
-    prev.showChords === next.showChords &&
-    prev.smartFit === next.smartFit &&
-    prev.maxLineHeight === next.maxLineHeight &&
-    prev.sectionMarginCap === next.sectionMarginCap &&
-    prev.lineHeight === next.lineHeight &&
-    prev.bookMode === next.bookMode &&
-    prev.pageNumberPosition === next.pageNumberPosition &&
-    prev.pageMargin === next.pageMargin &&
-    prev.pageMarginTopBottom === next.pageMarginTopBottom &&
-    prev.pageMarginLeftRight === next.pageMarginLeftRight &&
-    prev.pageMarginTop === next.pageMarginTop &&
-    prev.pageMarginBottom === next.pageMarginBottom &&
-    prev.pageMarginLeft === next.pageMarginLeft &&
-    prev.pageMarginRight === next.pageMarginRight &&
-    prev.pageMarginInner === next.pageMarginInner &&
-    prev.pageMarginOuter === next.pageMarginOuter &&
-    prev.maxFontSizePx === next.maxFontSizePx &&
-    prev.indexSortOrder === next.indexSortOrder &&
-    prev.titleColor === next.titleColor &&
-    prev.artistColor === next.artistColor &&
-    prev.lyricsColor === next.lyricsColor &&
-    prev.chordsColor === next.chordsColor &&
-    prev.markerColor === next.markerColor &&
-    prev.tocColor === next.tocColor &&
-    prev.tocArtistColor === next.tocArtistColor &&
-    prev.tocPageColor === next.tocPageColor &&
-    Math.abs((prev.titleFontSize || 16) - (next.titleFontSize || 16)) < 0.05 &&
-    Math.abs((prev.artistFontSize || 16) - (next.artistFontSize || 16)) < 0.05 &&
-    Math.abs((prev.lyricsFontSize || 12) - (next.lyricsFontSize || 12)) < 0.05 &&
-    Math.abs((prev.chordsFontSize || 12) - (next.chordsFontSize || 12)) < 0.05 &&
-    Math.abs((prev.tocFontSize || 12) - (next.tocFontSize || 12)) < 0.05
-  );
+  const keys = new Set([
+    ...Object.keys(prev),
+    ...Object.keys(next),
+  ]) as Set<keyof PrintSettings>;
+
+  for (const key of keys) {
+    const fontFallback = FONT_SIZE_FALLBACKS[key];
+    if (fontFallback !== undefined) {
+      const prevVal = Number(prev[key] ?? fontFallback) || fontFallback;
+      const nextVal = Number(next[key] ?? fontFallback) || fontFallback;
+      if (Math.abs(prevVal - nextVal) >= 0.05) {
+        return false;
+      }
+      continue;
+    }
+    if (!Object.is(prev[key], next[key])) {
+      return false;
+    }
+  }
+
+  return true;
 };
 
 const areSongbookDataEquivalent = (prev: SongbookData, next: SongbookData): boolean => {
@@ -800,8 +709,8 @@ const areSongbookDataEquivalent = (prev: SongbookData, next: SongbookData): bool
   const nextTitle = next.title || next.name || '';
   if (prevTitle !== nextTitle) return false;
 
-  const prevSongs = prev.songs || prev.items || prev.songbookSongs?.map((i: any) => i.song) || [];
-  const nextSongs = next.songs || next.items || next.songbookSongs?.map((i: any) => i.song) || [];
+  const prevSongs = prev.songs || prev.items || prev.songbookSongs?.map((i) => i.song) || [];
+  const nextSongs = next.songs || next.items || next.songbookSongs?.map((i) => i.song) || [];
 
   if (prevSongs.length !== nextSongs.length) return false;
 
@@ -862,21 +771,17 @@ const songbookPreviewComparator = (
 interface QuickSongNavigatorProps {
   songs: Song[];
   settings: PrintSettings;
-  tocPages: TocPage[];
   isSongNavOpen: boolean;
   onScrollTo: (id: string) => void;
   onClose?: () => void;
-  onOpenManageSongs?: () => void;
 }
 
 const QuickSongNavigator = memo(function QuickSongNavigator({
   songs,
   settings,
-  tocPages,
   isSongNavOpen,
   onScrollTo,
   onClose,
-  onOpenManageSongs,
 }: QuickSongNavigatorProps) {
   const [search, setSearch] = useState('');
   const [pageInput, setPageInput] = useState('1');
@@ -1059,7 +964,6 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
   data,
   settings,
   isUpdatingLayout = false,
-  onOpenSettings,
   onDownloadStatusChange,
   onScrollToTopActionChange,
   zoomMode: propsZoomMode,
@@ -1069,7 +973,6 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
   onScaleChange,
   isSongNavOpen: propsIsSongNavOpen,
   setIsSongNavOpen: propsSetSongNavOpen,
-  onOpenManageSongs,
   onPreviewReady,
 }) => {
   const onPreviewReadyRef = useRef(onPreviewReady);
@@ -1085,7 +988,7 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
   }, [data]);
   const songs = useMemo(() => {
     if (!data) return [];
-    return data.songs || data.items || data.songbookSongs?.map((i: any) => i.song) || [];
+    return data.songs || data.items || data.songbookSongs?.map((i) => i.song) || [];
   }, [data]);
   const title = useMemo(() => {
     if (!data) return 'Untitled Songbook';
@@ -1118,7 +1021,6 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
   const setIsSongNavOpen =
     propsSetSongNavOpen !== undefined ? propsSetSongNavOpen : setInternalSongNavOpen;
 
-  const [isBottomZoomMenuOpen, setIsBottomZoomMenuOpen] = useState(false);
   const [showScrollTop, setShowScrollTop] = useState(false);
 
   const isDebugFeatureEnabled = isDebugHudConfigured();
@@ -1171,24 +1073,6 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
       resizeObserver.disconnect();
       window.removeEventListener('resize', scheduleMeasure);
     };
-  }, []);
-
-  // Close menus when clicking outside
-  useEffect(() => {
-    const handleDocumentClick = (e: MouseEvent) => {
-      const target = e.target as HTMLElement;
-      if (
-        !target.closest('#zoom-controls-toolbar') &&
-        !target.closest('#song-nav-modal') &&
-        !target.closest('#floating-nav-btn')
-      ) {
-        setIsBottomZoomMenuOpen(false);
-        setIsSongNavOpen(false);
-      }
-    };
-
-    document.addEventListener('click', handleDocumentClick);
-    return () => document.removeEventListener('click', handleDocumentClick);
   }, []);
 
   // Page Physical Dimensions in CSS and Pixels (96 DPI)
@@ -1271,8 +1155,7 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
     }
   }, [effectiveScale, onScaleChange]);
 
-  // Display percentage and scaled wrapper dimensions
-  const displayPercentage = Math.round(effectiveScale * 100);
+  // Scaled wrapper dimensions
   const scaledWidth = Math.round(basePxWidth * effectiveScale);
   const scaledHeight = Math.round(basePxHeight * effectiveScale);
 
@@ -1283,7 +1166,6 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
       const nextScale = Math.min(3.0, baseScale + 0.1);
       setCustomZoom(Math.round(nextScale * 100) / 100);
       setZoomMode('custom');
-      setIsBottomZoomMenuOpen(false);
     },
     [effectiveScale, setCustomZoom, setZoomMode],
   );
@@ -1295,18 +1177,19 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
       const nextScale = Math.max(0.25, baseScale - 0.1);
       setCustomZoom(Math.round(nextScale * 100) / 100);
       setZoomMode('custom');
-      setIsBottomZoomMenuOpen(false);
     },
     [effectiveScale, setCustomZoom, setZoomMode],
   );
 
-  const setPresetZoom = useCallback((mode: ZoomMode, val?: number) => {
-    setZoomMode(mode);
-    if (val !== undefined) {
-      setCustomZoom(val);
-    }
-    setIsBottomZoomMenuOpen(false);
-  }, []);
+  const setPresetZoom = useCallback(
+    (mode: ZoomMode, val?: number) => {
+      setZoomMode(mode);
+      if (val !== undefined) {
+        setCustomZoom(val);
+      }
+    },
+    [setZoomMode, setCustomZoom],
+  );
 
   // Mouse wheel zoom inside preview canvas: Ctrl/Cmd + Scroll
   useEffect(() => {
@@ -1387,33 +1270,22 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
     };
   }, [setCustomZoom, setZoomMode]);
 
-  const handleScrollTo = useCallback((id: string) => {
-    setIsSongNavOpen(false);
-    const element = document.getElementById(id);
-    if (element && containerRef.current) {
-      element.scrollIntoView({ behavior: 'auto', block: 'start' });
-      if (id.startsWith('song-')) {
-        const idx = parseInt(id.replace('song-', ''), 10);
-        if (!isNaN(idx)) {
-          setActiveSongIndex(idx);
+  const handleScrollTo = useCallback(
+    (id: string) => {
+      setIsSongNavOpen(false);
+      const element = document.getElementById(id);
+      if (element && containerRef.current) {
+        element.scrollIntoView({ behavior: 'auto', block: 'start' });
+        if (id.startsWith('song-')) {
+          const idx = parseInt(id.replace('song-', ''), 10);
+          if (!isNaN(idx)) {
+            setActiveSongIndex(idx);
+          }
         }
       }
-    }
-  }, []);
-
-  const handlePrevPage = useCallback(() => {
-    if (activePageIndexRef.current > 0) {
-      const prevId = allPageIdsRef.current[activePageIndexRef.current - 1];
-      handleScrollTo(prevId);
-    }
-  }, [handleScrollTo]);
-
-  const handleNextPage = useCallback(() => {
-    if (activePageIndexRef.current < allPageIdsRef.current.length - 1) {
-      const nextId = allPageIdsRef.current[activePageIndexRef.current + 1];
-      handleScrollTo(nextId);
-    }
-  }, [handleScrollTo]);
+    },
+    [setIsSongNavOpen],
+  );
 
   // Keyboard shortcuts: Ctrl/Cmd + Plus, Ctrl/Cmd + Minus, Ctrl/Cmd + 0
   useEffect(() => {
@@ -1439,7 +1311,7 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
           const next = !prev;
           try {
             localStorage.setItem('kytario-debug-view', String(next));
-          } catch (err) {}
+          } catch {}
           return next;
         });
       } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
@@ -1627,29 +1499,7 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
     }
 
     return pages;
-  }, [
-    songs,
-    title,
-    settings.indexSortOrder,
-    settings.tocAlphabeticalGrouping,
-    settings.tocGroupDividers,
-    settings.orientation,
-    settings.pageFormat,
-    settings.pageMargin,
-    settings.pageMarginTopBottom,
-    settings.pageMarginLeftRight,
-    settings.pageMarginTop,
-    settings.pageMarginBottom,
-    settings.pageMarginLeft,
-    settings.pageMarginRight,
-    settings.pageMarginInner,
-    settings.pageMarginOuter,
-    settings.bookMode,
-    settings.tocFontSize,
-    settings.lyricsFontSize,
-    settings.titleFontSize,
-    basePxHeight,
-  ]);
+  }, [songs, settings, basePxHeight]);
 
   // List of all page IDs in order of rendering
   const allPageIds = useMemo(() => {
@@ -1667,7 +1517,7 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
       ids.push('back-cover-page');
     }
     return ids;
-  }, [settings.showFrontCover, settings.showBackCover, songs.length, tocPages]);
+  }, [settings.showFrontCover, settings.showBackCover, songs, tocPages]);
 
   const activePageIndexRef = useRef(activePageIndex);
   useEffect(() => {
@@ -1695,10 +1545,9 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
           if (el) {
             setShowScrollTop(el.scrollTop > 400);
 
-            const isMobileScreen = typeof window !== 'undefined' ? window.innerWidth < 640 : false;
+            const isMobileScreen = containerSize.width < 640;
             const pageMarginVal = isMobileScreen ? 24 : 40;
-            const pageStep =
-              (isScaled ? scaledHeight : parseInt(cssHeight, 10) || 1123) + pageMarginVal;
+            const pageStep = (isScaled ? scaledHeight : basePxHeight) + pageMarginVal;
 
             if (allPageIds.length > 0) {
               const computedPageIndex = Math.min(
@@ -1727,7 +1576,15 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
 
     el.addEventListener('scroll', handleScroll, { passive: true });
     return () => el.removeEventListener('scroll', handleScroll);
-  }, [songs.length, isScaled, scaledHeight, cssHeight, tocPages.length, allPageIds.length]);
+  }, [
+    songs.length,
+    isScaled,
+    scaledHeight,
+    basePxHeight,
+    containerSize.width,
+    tocPages.length,
+    allPageIds.length,
+  ]);
 
   const documentTitle = useMemo(() => {
     const raw = title || 'Kytario_Songbook';
@@ -1802,6 +1659,15 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
           print-color-adjust: exact !important;
           color-adjust: exact !important;
         }
+        .song-page-outer-wrapper,
+        .print-page-container,
+        .print-index-container,
+        .print-cover-container {
+          width: ${width} !important;
+          height: ${height} !important;
+          min-height: ${height} !important;
+          max-height: ${height} !important;
+        }
         /* Ensure the containers themselves don't double up the margin if the @page margin is respected */
         .print-page-container, .print-index-container, .print-cover-container {
           ${settings.bookMode ? 'padding-left: 0 !important; padding-right: 0 !important;' : ''}
@@ -1840,90 +1706,9 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
     if (originalTitleRef.current) {
       try {
         document.title = originalTitleRef.current;
-      } catch (e) {}
+      } catch {}
     }
   }, [onDownloadStatusChange]);
-
-  const handleDownloadPdf = useCallback(() => {
-    // 0. Ensure document head has exact, current @page size & orientation rules before printing
-    syncHeadPrintPageSetup(
-      settings.pageFormat,
-      settings.orientation,
-      cssWidth,
-      cssHeight,
-      settings,
-    );
-
-    // 1. Instantly trigger visual indicators (0ms delay) so user never sees a frozen app
-    setIsPreparingPdf(true);
-    setIsPrinting(true);
-    if (onDownloadStatusChange) {
-      onDownloadStatusChange(true);
-    }
-
-    try {
-      originalTitleRef.current = document.title;
-      document.title = documentTitle;
-    } catch (e) {}
-
-    if (printTimeoutRef.current) clearTimeout(printTimeoutRef.current);
-    if (printSafetyTimerRef.current) clearTimeout(printSafetyTimerRef.current);
-
-    // Dynamic wait time scaled by song count to guarantee complete layout of all pages
-    // 35 songs -> ~450ms
-    // 100 songs -> ~900ms
-    // 250 songs -> ~1900ms
-    const totalCount = songs.length;
-    const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
-    const baseWait = Math.min(2400, Math.max(450, Math.round(totalCount * 7.5)));
-    const waitTime = isMobile ? Math.max(baseWait, 900) : baseWait;
-
-    // 2. Yield control via double requestAnimationFrame to ensure browser paints status banner
-    // and applies CSS content-visibility un-skipping across all pages
-    requestAnimationFrame(() => {
-      requestAnimationFrame(async () => {
-        // Ensure web fonts are completely resolved before snapshotting/printing
-        if (document.fonts && document.fonts.ready) {
-          try {
-            await document.fonts.ready;
-          } catch (e) {}
-        }
-
-        printTimeoutRef.current = setTimeout(() => {
-          let cleanedUp = false;
-          const doCleanup = () => {
-            if (cleanedUp) return;
-            cleanedUp = true;
-            window.removeEventListener('afterprint', doCleanup);
-            cleanupPrint();
-          };
-
-          window.addEventListener('afterprint', doCleanup, { once: true });
-
-          // Fallback safety timeout: 180s (3 minutes) instead of 25s,
-          // ensuring large 250+ page print preview generation is never aborted mid-generation
-          printSafetyTimerRef.current = setTimeout(doCleanup, 180000);
-
-          try {
-            window.print();
-          } catch (err) {
-            console.error('Print execution error:', err);
-            doCleanup();
-          }
-        }, waitTime);
-      });
-    });
-  }, [
-    documentTitle,
-    songs.length,
-    onDownloadStatusChange,
-    cleanupPrint,
-    settings.pageFormat,
-    settings.orientation,
-    cssWidth,
-    cssHeight,
-    syncHeadPrintPageSetup,
-  ]);
 
   // Global browser print event listeners (handles Direct Print, Ctrl+P, and Download as PDF)
   useEffect(() => {
@@ -1940,7 +1725,7 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
       try {
         originalTitleRef.current = document.title;
         document.title = documentTitle;
-      } catch (e) {}
+      } catch {}
     };
     const handleAfterPrint = () => {
       cleanupPrint();
@@ -1951,15 +1736,7 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
       window.removeEventListener('beforeprint', handleBeforePrint);
       window.removeEventListener('afterprint', handleAfterPrint);
     };
-  }, [
-    documentTitle,
-    cleanupPrint,
-    settings.pageFormat,
-    settings.orientation,
-    cssWidth,
-    cssHeight,
-    syncHeadPrintPageSetup,
-  ]);
+  }, [documentTitle, cleanupPrint, settings, cssWidth, cssHeight, syncHeadPrintPageSetup]);
 
   // Cleanup timers on component unmount
   useEffect(() => {
@@ -1974,10 +1751,6 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
       onDownloadStatusChange(isPreparingPdf || isPrinting);
     }
   }, [isPreparingPdf, isPrinting, onDownloadStatusChange]);
-
-  const coverPagesCount =
-    (settings.showFrontCover !== false ? 1 : 0) + (settings.showBackCover !== false ? 1 : 0);
-  const totalPages = coverPagesCount + tocPages.length + songs.length;
 
   const activeSong = songs[activeSongIndex] || songs[0] || null;
 
@@ -2002,14 +1775,22 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
 
   // Global helper on window for developer inspection (only enabled in dev when debug feature is on)
   useEffect(() => {
+    type DebugWindow = Window & {
+      __KYTARIO_DEBUG__?: {
+        getActiveSong: () => ReturnType<typeof computeSongFitDebug> | null;
+        getAllSongs: () => ReturnType<typeof computeSongFitDebug>[];
+        toggleDebugView: () => void;
+      };
+    };
+    const win = typeof window !== 'undefined' ? (window as DebugWindow) : undefined;
     if (!isDebugFeatureEnabled || (typeof import.meta !== 'undefined' && import.meta.env?.PROD)) {
-      if (typeof window !== 'undefined' && (window as any).__KYTARIO_DEBUG__) {
-        delete (window as any).__KYTARIO_DEBUG__;
+      if (win?.__KYTARIO_DEBUG__) {
+        delete win.__KYTARIO_DEBUG__;
       }
       return;
     }
-    if (typeof window !== 'undefined') {
-      (window as any).__KYTARIO_DEBUG__ = {
+    if (win) {
+      win.__KYTARIO_DEBUG__ = {
         getActiveSong: () => activeDebugInfo,
         getAllSongs: () => songs.map((s, i) => computeSongFitDebug(s, i, settings)),
         toggleDebugView: () => {
@@ -2017,7 +1798,7 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
             const next = !prev;
             try {
               localStorage.setItem('kytario-debug-view', String(next));
-            } catch (e) {}
+            } catch {}
             return next;
           });
         },
@@ -2103,11 +1884,9 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
       <QuickSongNavigator
         songs={songs}
         settings={settings}
-        tocPages={tocPages}
         isSongNavOpen={isSongNavOpen}
         onScrollTo={handleScrollTo}
         onClose={() => setIsSongNavOpen?.(false)}
-        onOpenManageSongs={onOpenManageSongs}
       />
 
       {/* Toggle Hidden Song Fit Debug View - ONLY rendered if ENABLE_DEBUG_HUD is true in src/config.ts */}
@@ -2120,7 +1899,7 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
               const next = !prev;
               try {
                 localStorage.setItem('kytario-debug-view', String(next));
-              } catch (err) {}
+              } catch {}
               return next;
             });
           }}
@@ -2135,323 +1914,6 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
           <Bug className="w-5 h-5" />
         </button>
       )}
-
-      {/* Global styles for preview transitions and printing */}
-      <style>{`
-        /* Text element transitions have been removed to prevent scroll reflow animations */
-        .song-section {
-          font-size: calc(var(--song-scale, 1) * var(--lyrics-size));
-        }
-        .song-line {
-          font-size: calc(var(--song-scale, 1) * var(--lyrics-size));
-        }
-        .song-marker {
-          color: var(--marker-color);
-          font-size: calc(var(--song-scale, 1) * var(--lyrics-size) * 0.833);
-        }
-        .song-chord {
-          color: var(--chords-color);
-          font-size: calc(var(--song-scale, 1) * var(--chords-size));
-          min-height: calc(var(--song-scale, 1) * var(--chords-size));
-          margin-bottom: 0.15em;
-        }
-        .song-repetition-line .song-chord {
-          margin-bottom: 0;
-          min-height: auto;
-        }
-        .song-lyric {
-          color: var(--lyrics-color);
-          min-height: calc(var(--song-scale, 1) * var(--lyrics-size));
-        }
-
-        /* Page container scaling performance optimization */
-        .song-page-outer-wrapper {
-          will-change: width, height;
-        }
-        .songbook-print-root.is-printing-mode .song-page-outer-wrapper {
-          content-visibility: visible !important;
-          contain-intrinsic-size: none !important;
-        }
-        .print-page-container,
-        .print-index-container {
-          will-change: transform, width, height;
-        }
-
-        @page {
-          size: ${settings.pageFormat === 'Letter' ? 'letter' : settings.pageFormat} ${settings.orientation};
-          size: ${cssWidth} ${cssHeight};
-          margin: 0mm !important;
-        }
-        @page :first {
-          size: ${settings.pageFormat === 'Letter' ? 'letter' : settings.pageFormat} ${settings.orientation};
-          size: ${cssWidth} ${cssHeight};
-          margin: 0mm !important;
-        }
-        @page :left {
-          size: ${settings.pageFormat === 'Letter' ? 'letter' : settings.pageFormat} ${settings.orientation};
-          size: ${cssWidth} ${cssHeight};
-          margin: 0mm !important;
-        }
-        @page :right {
-          size: ${settings.pageFormat === 'Letter' ? 'letter' : settings.pageFormat} ${settings.orientation};
-          size: ${cssWidth} ${cssHeight};
-          margin: 0mm !important;
-        }
-
-        @media print {
-          *, *::before, *::after {
-            -webkit-print-color-adjust: exact !important;
-            print-color-adjust: exact !important;
-            color-adjust: exact !important;
-            transition: none !important;
-            animation: none !important;
-          }
-
-          /* Ensure all ancestors avoid clipping and overflow termination */
-          html, body, #root {
-            margin: 0 !important;
-            padding: 0 !important;
-            background: #ffffff !important;
-            background-color: #ffffff !important;
-            color: #000000 !important;
-            width: 100% !important;
-            height: auto !important;
-            min-height: 0 !important;
-            max-height: none !important;
-            overflow: visible !important;
-            position: static !important;
-            display: block !important;
-          }
-
-          .print-scroll-container {
-            overflow: visible !important;
-            height: auto !important;
-            min-height: 0 !important;
-            max-height: none !important;
-            padding: 0 !important;
-            margin: 0 !important;
-            background: #ffffff !important;
-            position: static !important;
-            display: block !important;
-          }
-
-          .songbook-print-root {
-            margin: 0 !important;
-            padding: 0 !important;
-            background: #ffffff !important;
-            display: block !important;
-            width: 100% !important;
-            height: auto !important;
-            min-height: 0 !important;
-            overflow: visible !important;
-            position: static !important;
-          }
-
-          .song-page-outer-wrapper {
-            content-visibility: visible !important;
-            contain-intrinsic-size: none !important;
-            will-change: auto !important;
-            width: ${cssWidth} !important;
-            height: ${cssHeight} !important;
-            min-height: ${cssHeight} !important;
-            max-height: ${cssHeight} !important;
-            margin: 0 !important;
-            padding: 0 !important;
-            page-break-before: auto !important;
-            page-break-after: always !important;
-            break-after: page !important;
-            page-break-inside: avoid !important;
-            break-inside: avoid !important;
-            position: relative !important;
-            display: block !important;
-            transform: none !important;
-            box-shadow: none !important;
-            border: none !important;
-            overflow: hidden !important;
-            box-sizing: border-box !important;
-            float: none !important;
-            clear: both !important;
-          }
-
-          .song-page-outer-wrapper:last-child {
-            page-break-after: auto !important;
-            break-after: auto !important;
-          }
-
-          .print-page-container {
-            display: flex !important;
-            flex-direction: column !important;
-            will-change: auto !important;
-            width: ${cssWidth} !important;
-            height: ${cssHeight} !important;
-            min-height: ${cssHeight} !important;
-            max-height: ${cssHeight} !important;
-            transform: none !important;
-            position: relative !important;
-            top: 0 !important;
-            left: 0 !important;
-            box-shadow: none !important;
-            border: none !important;
-            box-sizing: border-box !important;
-            overflow: hidden !important;
-            margin: 0 !important;
-            background: #ffffff !important;
-            color: #000000 !important;
-            page-break-inside: avoid !important;
-            break-inside: avoid !important;
-          }
-
-          .print-index-container {
-            display: flex !important;
-            flex-direction: column !important;
-            will-change: auto !important;
-            width: ${cssWidth} !important;
-            height: ${cssHeight} !important;
-            min-height: ${cssHeight} !important;
-            max-height: ${cssHeight} !important;
-            transform: none !important;
-            position: relative !important;
-            top: 0 !important;
-            left: 0 !important;
-            box-shadow: none !important;
-            border: none !important;
-            box-sizing: border-box !important;
-            overflow: hidden !important;
-            margin: 0 !important;
-            background: #ffffff !important;
-            color: #000000 !important;
-            page-break-inside: avoid !important;
-            break-inside: avoid !important;
-          }
-
-          .print-cover-container {
-            display: flex !important;
-            flex-direction: column !important;
-            will-change: auto !important;
-            width: ${cssWidth} !important;
-            height: ${cssHeight} !important;
-            min-height: ${cssHeight} !important;
-            max-height: ${cssHeight} !important;
-            transform: none !important;
-            position: relative !important;
-            top: 0 !important;
-            left: 0 !important;
-            box-shadow: none !important;
-            border: none !important;
-            box-sizing: border-box !important;
-            overflow: hidden !important;
-            margin: 0 !important;
-            background: #ffffff !important;
-            color: #000000 !important;
-            page-break-inside: avoid !important;
-            break-inside: avoid !important;
-          }
-
-          /* Song Display Root & Header Positioning */
-          .song-display-root {
-            display: flex !important;
-            flex-direction: column !important;
-            flex: 1 1 0% !important;
-            height: 100% !important;
-            min-height: 0 !important;
-            position: relative !important;
-          }
-
-          /* Song Title and Header Block */
-          .song-title-block {
-            display: block !important;
-            text-align: center !important;
-            padding-left: 2rem !important;
-            padding-right: 2rem !important;
-            margin-bottom: 1.25rem !important;
-            flex-shrink: 0 !important;
-            position: relative !important;
-            z-index: 5 !important;
-          }
-
-          /* Page / Song Number Badge: 100% reliable visibility in all PDF generators */
-          .song-page-number-badge {
-            display: flex !important;
-            align-items: center !important;
-            justify-content: center !important;
-            position: absolute !important;
-            top: 0 !important;
-            width: 26px !important;
-            height: 26px !important;
-            min-width: 26px !important;
-            min-height: 26px !important;
-            border-radius: 5px !important;
-            background-color: #27272a !important;
-            color: #ffffff !important;
-            -webkit-print-color-adjust: exact !important;
-            print-color-adjust: exact !important;
-            forced-color-adjust: none !important;
-            border: 1px solid #18181b !important;
-            z-index: 50 !important;
-            visibility: visible !important;
-            opacity: 1 !important;
-          }
-
-          .song-page-number-badge svg {
-            display: block !important;
-            visibility: visible !important;
-            position: absolute !important;
-            inset: 0 !important;
-            width: 100% !important;
-            height: 100% !important;
-            -webkit-print-color-adjust: exact !important;
-            print-color-adjust: exact !important;
-          }
-
-          .song-page-number-badge svg rect {
-            fill: #27272a !important;
-            -webkit-print-color-adjust: exact !important;
-            print-color-adjust: exact !important;
-          }
-
-          .song-page-number-badge span {
-            display: block !important;
-            position: relative !important;
-            z-index: 10 !important;
-            color: #ffffff !important;
-            font-size: 12px !important;
-            font-weight: 700 !important;
-            line-height: 1 !important;
-            visibility: visible !important;
-            -webkit-print-color-adjust: exact !important;
-            print-color-adjust: exact !important;
-          }
-
-          .print-hidden, [print-hidden] {
-            display: none !important;
-          }
-
-          .song-section {
-            font-size: calc(var(--song-scale, 1) * var(--lyrics-size)) !important;
-          }
-          .song-line {
-            font-size: calc(var(--song-scale, 1) * var(--lyrics-size)) !important;
-          }
-          .song-marker {
-            color: var(--marker-color) !important;
-            font-size: calc(var(--song-scale, 1) * var(--lyrics-size) * 0.833) !important;
-          }
-          .song-chord {
-            color: var(--chords-color) !important;
-            font-size: calc(var(--song-scale, 1) * var(--chords-size)) !important;
-            min-height: calc(var(--song-scale, 1) * var(--chords-size)) !important;
-            margin-bottom: 0.15em !important;
-          }
-          .song-repetition-line .song-chord {
-            margin-bottom: 0 !important;
-            min-height: auto !important;
-          }
-          .song-lyric {
-            color: var(--lyrics-color) !important;
-            min-height: calc(var(--song-scale, 1) * var(--lyrics-size)) !important;
-          }
-        }
-      `}</style>
 
       {/* Floating Song Fit Debug HUD - ONLY rendered if ENABLE_DEBUG_HUD is true in src/config.ts */}
       {isDebugFeatureEnabled && isDebugOpen && (
@@ -2476,7 +1938,7 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
             setIsDebugOpen(false);
             try {
               localStorage.setItem('kytario-debug-view', 'false');
-            } catch (err) {}
+            } catch {}
           }}
           onScrollToActive={() => handleScrollTo(`song-${activeSongIndex}`)}
         />
