@@ -117,13 +117,6 @@ function getPageDimensions(
   return isLandscape ? { width: h, height: w } : { width: w, height: h };
 }
 
-interface TocItemBase {
-  originalIndex: number;
-  title: string;
-  artist?: string;
-  groupLetter?: string;
-}
-
 // Fetch helper with fallback and validation to ensure valid font binary (not HTML 404)
 async function fetchFontBytes(primaryUrl: string, fallbackUrl?: string): Promise<ArrayBuffer> {
   const tryFetch = async (url: string): Promise<ArrayBuffer | null> => {
@@ -290,7 +283,6 @@ async function renderFrontCoverPage(
   colTitle: RGB,
   colArtist: RGB,
   colSectionLine: RGB,
-  ptPerPx: number,
 ) {
   const isCustom = settings.frontCoverType === 'custom';
   const isLandscape = settings.orientation === 'landscape';
@@ -547,8 +539,6 @@ async function renderBackCoverPage(
   marginPtBottom: number,
   colTitle: RGB,
   colArtist: RGB,
-  colSectionLine: RGB,
-  ptPerPx: number,
 ) {
   const isCustom = settings.backCoverType === 'custom';
   const isLandscape = settings.orientation === 'landscape';
@@ -938,7 +928,6 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
     );
     const colToc = hexToPdfRgb(settings.tocColor || settings.lyricsColor, '#18181b');
     const colTocArtist = hexToPdfRgb(settings.tocArtistColor || settings.artistColor, '#52525b');
-    const colSubtle = hexToPdfRgb('#71717a');
     const colBadgeBg = hexToPdfRgb('#27272a');
     const colWhite = rgb(1, 1, 1);
 
@@ -974,7 +963,6 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
         colTitle,
         colArtist,
         colSectionLine,
-        ptPerPx,
       );
     }
 
@@ -1037,11 +1025,8 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
       const hasFrontCover = settings.showFrontCover !== false && songs.length > 0;
       const tocStartPageIndex = hasFrontCover ? 1 : 0;
       const tocBaseMargins = getPageMargins(settings, tocStartPageIndex);
-      const tocMarginPtLeft = tocBaseMargins.left * mmToPt;
-      const tocMarginPtRight = tocBaseMargins.right * mmToPt;
       const tocMarginPtTop = tocBaseMargins.top * mmToPt;
       const tocMarginPtBottom = tocBaseMargins.bottom * mmToPt;
-      const tocPrintableWidth = pageWidth - tocMarginPtLeft - tocMarginPtRight;
       const tocPrintableHeight = pageHeight - tocMarginPtTop - tocMarginPtBottom;
 
       const safeTitleSize = Number(settings.titleFontSize) || 16;
@@ -1060,7 +1045,6 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
 
       const tocCols = isLandscape ? 3 : 2;
       const tocColGap = (tocCols >= 3 ? 28 : 36) * ptPerPx;
-      const tocColWidth = (tocPrintableWidth - (tocCols - 1) * tocColGap) / tocCols;
 
       const hasLetterGrouping =
         settings.indexSortOrder === 'alphabetical' && !!settings.tocAlphabeticalGrouping;
@@ -1143,7 +1127,6 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
         const pMarginPtLeft = tocPageMargins.left * mmToPt;
         const pMarginPtRight = tocPageMargins.right * mmToPt;
         const pMarginPtTop = tocPageMargins.top * mmToPt;
-        const pMarginPtBottom = tocPageMargins.bottom * mmToPt;
         const pPrintableWidth = pageWidth - pMarginPtLeft - pMarginPtRight;
         const pColWidth = (pPrintableWidth - (tocCols - 1) * tocColGap) / tocCols;
 
@@ -1343,7 +1326,6 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
       const songMarginPtTop = songMargins.top * mmToPt;
       const songMarginPtBottom = songMargins.bottom * mmToPt;
       const printableWidth = pageWidth - songMarginPtLeft - songMarginPtRight;
-      const printableHeight = pageHeight - songMarginPtTop - songMarginPtBottom;
 
       // Add fresh page
       let page = doc.addPage([pageWidth, pageHeight]);
@@ -1515,7 +1497,6 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
         hasSubtitle,
         scale,
       );
-      const sectionGapPt = (settings.sectionMargin ?? 12) * ptPerPx;
 
       const colStartY = currentY;
       let currentCol = 0;
@@ -1530,11 +1511,9 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
         const currentLineColor = isRefrain ? colRefrainLine : colSectionLine;
 
         // Break before column if requested by balancing plan
-        let didBreakColumn = false;
         if (plan?.breakBeforeColumn && currentCol < colCount - 1) {
           currentCol++;
           colY = colStartY;
-          didBreakColumn = true;
         }
 
         const colFill = sectionFillingPlan?.columns?.[currentCol];
@@ -1566,7 +1545,6 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
         ) {
           currentCol++;
           colY = colStartY;
-          didBreakColumn = true;
         }
 
         const isFirstInThisCol = currentCol !== lastCol || Math.abs(colY - colStartY) <= 2;
@@ -1922,8 +1900,6 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
         backPtBottom,
         colTitle,
         colArtist,
-        colSectionLine,
-        ptPerPx,
       );
     }
 

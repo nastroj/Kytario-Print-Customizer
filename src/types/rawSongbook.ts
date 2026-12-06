@@ -33,12 +33,6 @@ export type RawSongLike = RawLike;
 /** A raw songbook container object as it appears in an import payload. */
 export type RawSongbookLike = RawLike;
 
-/** A raw Kytario AST section ({ title?, tokens?: unknown[] }). */
-export type RawSectionLike = RawLike;
-
-/** A raw Kytario AST token ({ type?: number, content?: JsonValue }). */
-export type RawTokenLike = RawLike;
-
 /** True when the value is a non-null, non-array plain object. */
 export function isRecord(value: JsonValue | unknown): value is RawLike {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -82,10 +76,4 @@ export function rawNumber(obj: RawLike | undefined, key: string): number | undef
 /** Reads a property coerced to boolean (truthiness), defaulting to false. */
 export function rawBoolean(obj: RawLike | undefined, key: string): boolean {
   return !!obj?.[key];
-}
-
-/** Reads a value as an array of raw records (skips non-object items). */
-export function rawRecordArray(value: JsonValue | unknown): RawLike[] {
-  if (!Array.isArray(value)) return [];
-  return value.filter(isRecord);
 }

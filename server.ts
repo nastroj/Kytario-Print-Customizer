@@ -55,7 +55,7 @@ async function createServer() {
   }
 
   // Health check for Cloud Run
-  app.get('/health', (req, res) => res.status(200).send('OK'));
+  app.get('/health', (_req, res) => res.status(200).send('OK'));
 
   registerKytarioProxy(app);
 

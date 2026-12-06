@@ -152,6 +152,11 @@ export default defineConfig(({ command, mode }) => {
           ],
         },
         workbox: {
+          // Workbox's production mode invokes @rollup/plugin-terser, whose worker threads
+          // can exit prematurely in some Node/container environments. Use development mode
+          // with dev logs disabled so SW generation completes reliably without terser workers.
+          mode: 'development',
+          disableDevLogs: true,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,ttf,webmanifest}'],
           maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
           cleanupOutdatedCaches: true,

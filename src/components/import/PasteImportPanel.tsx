@@ -1,4 +1,3 @@
-import React from 'react';
 import { CheckCircle2, Loader2 } from 'lucide-react';
 
 interface PasteImportPanelProps {

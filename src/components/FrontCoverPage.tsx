@@ -1,4 +1,3 @@
-import React from 'react';
 import { PrintSettings } from '../types';
 import { CoverPageContent } from './CoverPageContent';
 

@@ -1,4 +1,3 @@
-import React from 'react';
 import { PrintSettings } from '../types';
 import { AlertCircle, RefreshCw, RotateCcw, SlidersHorizontal } from 'lucide-react';
 

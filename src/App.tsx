@@ -323,7 +323,9 @@ export default function App() {
       localStorage.removeItem(STORAGE_KEYS.LEGACY_SONGBBOOK);
       localStorage.removeItem(STORAGE_KEYS.LEGACY_LAST_SAVED);
       localStorage.removeItem(STORAGE_KEYS.LEGACY_DRAFT_SETTINGS);
-    } catch (e) {}
+    } catch {
+      // Ignore storage cleanup errors
+    }
   }, []);
 
   const showToast = useCallback(
@@ -604,17 +606,50 @@ export default function App() {
     showToast('Settings reset to defaults', 'info');
   }, [showToast]);
 
-  const updateTimersRef = useRef<{
-    applyTimer?: ReturnType<typeof setTimeout>;
-    finishTimer?: ReturnType<typeof setTimeout>;
-  }>({});
+  const updateApplyTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   useEffect(() => {
-    const timers = updateTimersRef.current;
     return () => {
-      if (timers.applyTimer) clearTimeout(timers.applyTimer);
-      if (timers.finishTimer) clearTimeout(timers.finishTimer);
+      if (updateApplyTimerRef.current) clearTimeout(updateApplyTimerRef.current);
     };
+  }, []);
+
+  /**
+   * Paints the updating overlay first (via rAF), runs a heavy layout change,
+   * then dismisses the overlay once the new layout has painted.
+   */
+  const runWithLayoutOverlay = useCallback((applyChange: () => void) => {
+    if (updateApplyTimerRef.current) {
+      clearTimeout(updateApplyTimerRef.current);
+      updateApplyTimerRef.current = undefined;
+    }
+    setToast(null);
+    setIsUpdatingLayout(true);
+
+    let applied = false;
+    const applyNow = () => {
+      if (applied) return;
+      applied = true;
+      if (updateApplyTimerRef.current) {
+        clearTimeout(updateApplyTimerRef.current);
+        updateApplyTimerRef.current = undefined;
+      }
+      applyChange();
+      if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(() => setIsUpdatingLayout(false));
+      } else {
+        setIsUpdatingLayout(false);
+      }
+    };
+
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => requestAnimationFrame(applyNow));
+    } else {
+      applyNow();
+    }
+
+    // Safety fallback: guarantee the change is applied even if rAF never fires.
+    updateApplyTimerRef.current = setTimeout(applyNow, 120);
   }, []);
 
   // Background Web Worker PDF Generation Engine
@@ -798,21 +833,7 @@ export default function App() {
       columns: 2,
     };
 
-    // Clear any existing update timers
-    if (updateTimersRef.current.applyTimer) {
-      clearTimeout(updateTimersRef.current.applyTimer);
-    }
-    if (updateTimersRef.current.finishTimer) {
-      clearTimeout(updateTimersRef.current.finishTimer);
-    }
-
-    // 1. FIRST: Clear any lingering toast and immediately display the blurred updating overlay
-    setToast(null);
-    setIsUpdatingLayout(true);
-
-    // 2. Allow browser to paint the updating status on screen before starting heavy layout update
-    updateTimersRef.current.applyTimer = setTimeout(() => {
-      // 3. Now start applying changes
+    runWithLayoutOverlay(() => {
       setSettings(safeSettings);
       setDraftSettings(safeSettings);
 
@@ -826,13 +847,8 @@ export default function App() {
       clearDraftSettingsFromStorage();
       lastPersistedDraftJsonRef.current = null;
       setRecoveryNotice(null);
-
-      // 4. Keep the updating status active until layout rendering completes, then dismiss
-      updateTimersRef.current.finishTimer = setTimeout(() => {
-        setIsUpdatingLayout(false);
-        showToast('Settings successfully applied!');
-      }, 650);
-    }, 120);
+      showToast('Settings successfully applied!', 'success');
+    });
   };
 
   const pendingPreviewFinalizeRef = useRef<(() => void) | null>(null);
@@ -1840,25 +1856,14 @@ export default function App() {
                 songs={songbookData?.songs || []}
                 selectedSongIds={selectedSongIds}
                 onApply={(newSelectedIds) => {
-                  setToast(null);
                   setIsSongSelectionOpen(false);
-                  if (updateTimersRef.current.applyTimer) {
-                    clearTimeout(updateTimersRef.current.applyTimer);
-                  }
-                  if (updateTimersRef.current.finishTimer) {
-                    clearTimeout(updateTimersRef.current.finishTimer);
-                  }
-                  setIsUpdatingLayout(true);
-                  updateTimersRef.current.applyTimer = setTimeout(() => {
+                  runWithLayoutOverlay(() => {
                     updateSelectedSongIds(newSelectedIds);
-                    updateTimersRef.current.finishTimer = setTimeout(() => {
-                      setIsUpdatingLayout(false);
-                      showToast(
-                        `Showing ${newSelectedIds.size} visible song${newSelectedIds.size === 1 ? '' : 's'}`,
-                        'success',
-                      );
-                    }, 450);
-                  }, 80);
+                    showToast(
+                      `Showing ${newSelectedIds.size} visible song${newSelectedIds.size === 1 ? '' : 's'}`,
+                      'success',
+                    );
+                  });
                 }}
                 onCancel={() => setIsSongSelectionOpen(false)}
               />

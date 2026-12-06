@@ -531,9 +531,10 @@ export const Sidebar = memo(function Sidebar({
     (isDrawer = false) => {
       onApplySettings(draftSettings);
       if (isDrawer && onMobileClose) {
+        // Close the drawer immediately after apply (overlay handling is in App)
         setTimeout(() => {
           onMobileClose();
-        }, 150);
+        }, 0);
       }
     },
     [onApplySettings, draftSettings, onMobileClose],

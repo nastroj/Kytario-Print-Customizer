@@ -1,4 +1,3 @@
-import React from 'react';
 import { Loader2, Music } from 'lucide-react';
 
 interface ProgressBarProps {

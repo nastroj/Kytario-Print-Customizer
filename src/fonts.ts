@@ -156,14 +156,10 @@ export const CURATED_FONTS: CuratedFont[] = [
   },
 ];
 
-export const DEFAULT_FONT_ID = 'Inter';
-
-const loadedFonts = new Set<string>();
-
 /**
  * Finds a curated font definition by its ID or name.
  */
-export function getFontById(id?: string): CuratedFont {
+function getFontById(id?: string): CuratedFont {
   if (!id) {
     return CURATED_FONTS[0];
   }
@@ -178,38 +174,4 @@ export function getFontById(id?: string): CuratedFont {
  */
 export function getFontFamilyStack(id?: string): string {
   return getFontById(id).cssStack;
-}
-
-/**
- * Dynamically ensures the Google Font stylesheet is loaded in the browser.
- */
-export function loadGoogleFont(id?: string): void {
-  if (typeof document === 'undefined') return;
-
-  const font = getFontById(id);
-  if (!font || font.id === 'Inter') {
-    // Inter is already loaded in index.html
-    return;
-  }
-
-  if (loadedFonts.has(font.id)) {
-    return;
-  }
-
-  const linkId = `kytario-font-${font.id.replace(/\s+/g, '-').toLowerCase()}`;
-  if (document.getElementById(linkId)) {
-    loadedFonts.add(font.id);
-    return;
-  }
-
-  try {
-    const link = document.createElement('link');
-    link.id = linkId;
-    link.rel = 'stylesheet';
-    link.href = `https://fonts.googleapis.com/css2?family=${font.googleFontFamily}&display=swap`;
-    document.head.appendChild(link);
-    loadedFonts.add(font.id);
-  } catch (err) {
-    console.warn(`Could not load Google Font "${font.name}":`, err);
-  }
 }

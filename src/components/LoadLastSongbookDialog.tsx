@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import { useRef } from 'react';
 import { History, Trash2, X } from 'lucide-react';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 
