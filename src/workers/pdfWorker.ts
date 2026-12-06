@@ -13,6 +13,8 @@ import {
   resolveCoverUrl,
   getPageMargins,
   getOptimalColumnCount,
+  getSongHeadingParts,
+  groupWordChordChunks,
 } from '../utils';
 
 export interface GeneratePdfPayload {
@@ -898,11 +900,15 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
         id: s.id || i + 1,
         title: s.title || s.name || `Song ${i + 1}`,
         name: s.title || s.name || `Song ${i + 1}`,
-        author: s.author || s.artist || '',
-        artist: s.artist || s.author || '',
+        author: s.author || s.authorLabel || s.artist || '',
+        authorLabel: s.authorLabel,
+        artist: s.artist || s.authorLabel || s.author || s.interpreter || '',
+        interpreter: s.interpreter,
         content: s.content || s.lyrics || s.text || '',
         rating: s.rating,
-        key: s.key,
+        key: s.tonalKey || s.key || s.originalKey,
+        tonalKey: s.tonalKey || s.key || s.originalKey,
+        originalKey: s.originalKey,
         capo: s.capo,
         tempo: s.tempo,
       });
@@ -1354,12 +1360,19 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
       const songText = song.text || song.content || song.lyrics || '';
       const sections: SongSection[] = parseSongContent(songText);
 
+      const {
+        title: titleStr,
+        inlineSuffix,
+        wrappedSubtitle,
+        hasSubtitle,
+      } = getSongHeadingParts(song, `Song ${songNum}`);
+
       // Compute Smart Fit scale (vertical height budget, chords summing, max font bounds)
       const scale = computeSmartFitScale(
         sections,
         settings,
-        Boolean(song.title),
-        Boolean(song.artist),
+        Boolean(titleStr),
+        hasSubtitle,
       );
 
       // Font sizes matching CSS preview variables exactly:
@@ -1441,14 +1454,12 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
         });
       }
 
-      // 4B. Centered Song Title & Artist Block (no extra lines, exactly matching preview)
-      const titleStr = song.title || `Song ${songNum}`;
-      const artistStr = song.artist || song.author || '';
-      const artistSuffix = artistStr ? ` - ${artistStr}` : '';
-
+      // 4B. Centered Song Title & Author (Key) Block (matching preview)
       const wTitle = boldFont.widthOfTextAtSize(titleStr, titlePt);
-      const wArtist = artistStr ? boldFont.widthOfTextAtSize(artistSuffix, artistPt) : 0;
-      const totalHeaderW = wTitle + wArtist;
+      const wInlineSuffix = inlineSuffix
+        ? boldFont.widthOfTextAtSize(inlineSuffix, artistPt)
+        : 0;
+      const totalHeaderW = wTitle + wInlineSuffix;
       const headerMaxW = printableWidth - 64 * ptPerPx;
 
       if (totalHeaderW <= headerMaxW) {
@@ -1462,8 +1473,8 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
           color: colTitle,
         });
 
-        if (artistStr) {
-          page.drawText(artistSuffix, {
+        if (inlineSuffix) {
+          page.drawText(inlineSuffix, {
             x: headerStartX + wTitle,
             y: currentY - titlePt,
             size: artistPt,
@@ -1474,7 +1485,7 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
 
         currentY -= Math.max(titlePt, artistPt) + 22 * ptPerPx;
       } else {
-        // Wrap title and artist on two centered lines
+        // Wrap title and subtitle on two centered lines
         const titleX =
           songMarginPtLeft + (printableWidth - Math.min(printableWidth - 20, wTitle)) / 2;
         page.drawText(titleStr, {
@@ -1486,10 +1497,11 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
         });
         currentY -= titlePt + 4 * ptPerPx;
 
-        if (artistStr) {
+        if (wrappedSubtitle) {
+          const wWrapped = boldFont.widthOfTextAtSize(wrappedSubtitle, artistPt);
           const artistX =
-            songMarginPtLeft + (printableWidth - Math.min(printableWidth - 20, wArtist)) / 2;
-          page.drawText(artistStr, {
+            songMarginPtLeft + (printableWidth - Math.min(printableWidth - 20, wWrapped)) / 2;
+          page.drawText(wrappedSubtitle, {
             x: artistX,
             y: currentY - artistPt,
             size: artistPt,
@@ -1552,8 +1564,8 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
       const pdfLineMarginPx = computeSmartFitLineMargin(
         sections,
         settings,
-        Boolean(song.title),
-        Boolean(song.artist),
+        Boolean(titleStr),
+        hasSubtitle,
         scale,
       );
       const sectionGapPt = (settings.sectionMargin ?? 12) * ptPerPx;
@@ -1792,48 +1804,103 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
             const chordBaseY = colY - chordsPt;
             const lyricBaseY = colY - chordHeightPt - chordSpacingPt - lyricsPt;
             let curX = chunksOriginX;
+            const wordGroups = groupWordChordChunks(lineData.chunks);
+            const chordGapPt = Math.max(2.5 * ptPerPx, chordsPt * 0.28);
 
-            for (let j = 0; j < lineData.chunks.length; j++) {
-              const chunk = lineData.chunks[j];
-              const isLastChunk = j === lineData.chunks.length - 1;
-              const hasChord = Boolean(chunk.chord);
-              const chordStr = chunk.chord || '';
-              const isSectionRef = chunk.isSectionRef;
-              const textStr = isSectionRef
-                ? `[${(chunk.text || '').replace(/^\[(.*)\]$/, '$1').trim()}]`
-                : chunk.text || '';
+            for (let gIdx = 0; gIdx < wordGroups.length; gIdx++) {
+              const group = wordGroups[gIdx];
+              const isLastGroup = gIdx === wordGroups.length - 1;
 
-              // Compute widths: chords receive a small right padding unless it is the last chunk
-              const chordW = hasChord
-                ? chordsFontToUse.widthOfTextAtSize(chordStr, chordsPt) +
-                  (isLastChunk ? 0 : 2.5 * ptPerPx)
-                : 0;
-              const textW = textStr ? lyricsFontToUse.widthOfTextAtSize(textStr, lyricsPt) : 0;
+              if (group.chunks.length === 1) {
+                const chunk = group.chunks[0];
+                const hasChord = Boolean(chunk.chord);
+                const chordStr = chunk.chord || '';
+                const isSectionRef = chunk.isSectionRef;
+                const textStr = isSectionRef
+                  ? `[${(chunk.text || '').replace(/^\[(.*)\]$/, '$1').trim()}]`
+                  : chunk.text || '';
 
-              // Chunk width is max(chordW, textW) so chords and lyrics never collide horizontally!
-              const chunkW = Math.max(chordW, textW);
+                // Compute widths: chords receive a small right padding unless it is the last chunk
+                const chordW = hasChord
+                  ? chordsFontToUse.widthOfTextAtSize(chordStr, chordsPt) +
+                    (isLastGroup ? 0 : 2.5 * ptPerPx)
+                  : 0;
+                const textW = textStr ? lyricsFontToUse.widthOfTextAtSize(textStr, lyricsPt) : 0;
 
-              if (hasChord) {
-                page.drawText(chordStr, {
-                  x: curX,
-                  y: chordBaseY,
-                  size: chordsPt,
-                  font: chordsFontToUse,
-                  color: colChords,
-                });
+                // Chunk width is max(chordW, textW) so chords and lyrics never collide horizontally!
+                const chunkW = Math.max(chordW, textW);
+
+                if (hasChord) {
+                  page.drawText(chordStr, {
+                    x: curX,
+                    y: chordBaseY,
+                    size: chordsPt,
+                    font: chordsFontToUse,
+                    color: colChords,
+                  });
+                }
+
+                if (textStr) {
+                  page.drawText(textStr, {
+                    x: curX,
+                    y: lyricBaseY,
+                    size: lyricsPt,
+                    font: lyricsFontToUse,
+                    color: isSectionRef ? colMarker : colLyrics,
+                  });
+                }
+
+                curX += chunkW;
+                continue;
               }
 
-              if (textStr) {
-                page.drawText(textStr, {
+              // Multi-chunk word group: keep whole word intact and reserve extra space AFTER it if chords overflow
+              let combinedText = '';
+              let chordCursorX = curX;
+              const chordIndices = group.chunks
+                .map((c, idx) => (c.chord ? idx : -1))
+                .filter((idx) => idx !== -1);
+              const lastChordChunkIdx =
+                chordIndices.length > 0 ? chordIndices[chordIndices.length - 1] : -1;
+
+              for (let m = 0; m < group.chunks.length; m++) {
+                const sub = group.chunks[m];
+                const subText = sub.text || '';
+                if (sub.chord) {
+                  const prefixW = combinedText
+                    ? lyricsFontToUse.widthOfTextAtSize(combinedText, lyricsPt)
+                    : 0;
+                  const desiredX = curX + prefixW;
+                  const chordX = Math.max(desiredX, chordCursorX);
+                  page.drawText(sub.chord, {
+                    x: chordX,
+                    y: chordBaseY,
+                    size: chordsPt,
+                    font: chordsFontToUse,
+                    color: colChords,
+                  });
+                  const cW = chordsFontToUse.widthOfTextAtSize(sub.chord, chordsPt);
+                  const isVeryLastChord = isLastGroup && m === lastChordChunkIdx;
+                  chordCursorX = chordX + cW + (isVeryLastChord ? 0 : chordGapPt);
+                }
+                combinedText += subText;
+              }
+
+              const combinedTextW = combinedText
+                ? lyricsFontToUse.widthOfTextAtSize(combinedText, lyricsPt)
+                : 0;
+
+              if (combinedText) {
+                page.drawText(combinedText, {
                   x: curX,
                   y: lyricBaseY,
                   size: lyricsPt,
                   font: lyricsFontToUse,
-                  color: isSectionRef ? colMarker : colLyrics,
+                  color: colLyrics,
                 });
               }
 
-              curX += chunkW;
+              curX += Math.max(combinedTextW, chordCursorX - curX);
             }
 
             colY -= chordHeightPt + chordSpacingPt + lyricHeightPt + lineMarginBottomPt;

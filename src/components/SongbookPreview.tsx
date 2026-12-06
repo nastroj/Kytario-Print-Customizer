@@ -811,7 +811,10 @@ const areSongbookDataEquivalent = (prev: SongbookData, next: SongbookData): bool
     if (
       p.id !== n.id ||
       (p.title || p.name) !== (n.title || n.name) ||
-      (p.artist || p.author || p.interpreter) !== (n.artist || n.author || n.interpreter) ||
+      (p.artist || p.author || p.authorLabel || p.interpreter) !==
+        (n.artist || n.author || n.authorLabel || n.interpreter) ||
+      (p.tonalKey || p.key || p.originalKey || '') !==
+        (n.tonalKey || n.key || n.originalKey || '') ||
       (p.text || p.lyrics || p.content) !== (n.text || n.lyrics || n.content) ||
       p.chords !== n.chords
     ) {
@@ -899,7 +902,7 @@ const QuickSongNavigator = memo(function QuickSongNavigator({
     if (!q) return songs;
     return songs.filter((s, idx) => {
       const title = (s.title || s.name || '').toLowerCase();
-      const artist = (s.artist || s.author || '').toLowerCase();
+      const artist = (s.artist || s.author || s.authorLabel || '').toLowerCase();
       const num = String(idx + 1);
       return title.includes(q) || artist.includes(q) || num === q;
     });
@@ -1493,7 +1496,7 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
       song,
       originalIndex: i,
       title: song.title || song.name || 'Unknown Title',
-      artist: song.artist || song.author || song.interpreter || '',
+      artist: song.artist || song.author || song.authorLabel || song.interpreter || '',
     }));
 
     if (settings.indexSortOrder === 'alphabetical') {

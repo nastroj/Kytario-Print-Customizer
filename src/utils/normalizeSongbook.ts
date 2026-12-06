@@ -82,6 +82,37 @@ export function normalizeSongbookData(raw: RawSongbookLike, rawJsonText?: string
     rawRec && Array.isArray(rawRec.songs) && rawRec.songs.length > 0
       ? extractSongsFromAny(rawRec.songs)
       : extractSongsFromAny(raw);
+
+  if (
+    rawRec &&
+    Array.isArray(rawRec.songs) &&
+    rawRec.songs.length > 0 &&
+    Array.isArray(rawRec.songbookSongs) &&
+    rawRec.songbookSongs.length > 0
+  ) {
+    const rawMetaById = new Map<string, ReturnType<typeof extractSongsFromAny>[number]>();
+    const rawMetaByTitle = new Map<string, ReturnType<typeof extractSongsFromAny>[number]>();
+    for (const rawMetaSong of extractSongsFromAny(rawRec.songbookSongs)) {
+      if (rawMetaSong.id !== undefined && rawMetaSong.id !== null) {
+        rawMetaById.set(String(rawMetaSong.id), rawMetaSong);
+      }
+      const titleKey = (rawMetaSong.title || rawMetaSong.name || '').trim().toLowerCase();
+      if (titleKey && !rawMetaByTitle.has(titleKey)) {
+        rawMetaByTitle.set(titleKey, rawMetaSong);
+      }
+    }
+    for (const song of songs) {
+      const match =
+        (song.id !== undefined && song.id !== null ? rawMetaById.get(String(song.id)) : undefined) ||
+        rawMetaByTitle.get((song.title || song.name || '').trim().toLowerCase());
+      if (!match) continue;
+      if (!song.artist && match.artist) song.artist = match.artist;
+      if (!song.author && match.author) song.author = match.author;
+      if (!song.authorLabel && match.authorLabel) song.authorLabel = match.authorLabel;
+      if (!song.tonalKey && match.tonalKey) song.tonalKey = match.tonalKey;
+      if (!song.key && match.key) song.key = match.key;
+    }
+  }
   const urlInfo = extractSongbookUrlAndSlug(raw, rawJsonText);
   const urlToken =
     existingUrlToken ||

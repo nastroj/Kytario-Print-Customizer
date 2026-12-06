@@ -27,7 +27,8 @@ export function convertKytarioSectionsToChordpro(sections: readonly unknown[]): 
 
     const tokens = Array.isArray(sec.tokens) ? (sec.tokens as JsonValue[]) : undefined;
     if (tokens) {
-      for (const rawTok of tokens) {
+      for (let i = 0; i < tokens.length; i++) {
+        const rawTok = tokens[i];
         const t = asRecord(rawTok);
         if (!t) continue;
         const type = rawNumber(t, 'type');
@@ -38,6 +39,15 @@ export function convertKytarioSectionsToChordpro(sections: readonly unknown[]): 
           const chord = content !== undefined ? String(content).trim() : '';
           if (chord) {
             fullText += `[${chord}]`;
+            if (type === 1 && t.occupySpace === true) {
+              const nextTok = i + 1 < tokens.length ? asRecord(tokens[i + 1]) : null;
+              const nextType = nextTok ? rawNumber(nextTok, 'type') : undefined;
+              const nextContent =
+                nextTok && nextTok.content !== undefined ? String(nextTok.content) : '';
+              if (nextTok && nextType !== 6 && !(nextType === 0 && /^\s/.test(nextContent))) {
+                fullText += ' ';
+              }
+            }
           }
         } else if (type === 3) {
           const count = Number(content) || 1;

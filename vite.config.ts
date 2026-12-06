@@ -258,6 +258,8 @@ export default defineConfig(({ command, mode }) => {
         'lucide-react',
         'jszip',
         'qrcode',
+        'pdf-lib',
+        '@pdf-lib/fontkit',
       ],
     },
     server: {

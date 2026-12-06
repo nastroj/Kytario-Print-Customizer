@@ -1,4 +1,12 @@
-import React, { useCallback, useEffect, useRef, useMemo, memo, useState } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useMemo,
+  memo,
+  useState,
+} from 'react';
 import { Song, PrintSettings, ColumnBalancePlan } from '../types';
 import {
   parseSongContent,
@@ -10,8 +18,11 @@ import {
   MIN_READABLE_LYRICS_FONT_SIZE,
   SongSection,
   ParsedLine,
+  ChordChunk,
   getPageMargins,
   getOptimalColumnCount,
+  getSongHeadingParts,
+  groupWordChordChunks,
 } from '../utils';
 import { getFontFamilyStack } from '../fonts';
 
@@ -139,6 +150,221 @@ export function useSmartFit({
   };
 }
 
+interface WordChordGroupViewProps {
+  chunks: ChordChunk[];
+  isLastInLine: boolean;
+  showChords: boolean;
+  computedScale: number;
+  lyricsFontSize: number;
+  chordsFontSize: number;
+  fontFamily?: string;
+  lyricsItalic?: boolean;
+  chordsItalic?: boolean;
+}
+
+/**
+ * Renders a word (or contiguous non-whitespace run) carrying multiple chords
+ * without ever splitting the word mid-syllable. Chords that would overlap are
+ * pushed right cleanly above/past the word, reserving any extra width AFTER
+ * the whole word (matching kytario.com behavior).
+ */
+const WordChordGroupView = memo(function WordChordGroupView({
+  chunks,
+  isLastInLine,
+  showChords,
+  computedScale,
+  lyricsFontSize,
+  chordsFontSize,
+  fontFamily,
+  lyricsItalic,
+  chordsItalic,
+}: WordChordGroupViewProps) {
+  const chordRowRef = useRef<HTMLDivElement | null>(null);
+  const textSpanRef = useRef<HTMLSpanElement | null>(null);
+  const [margins, setMargins] = useState<number[]>([]);
+  const [fontReadyTick, setFontReadyTick] = useState(0);
+
+  const chordItems = useMemo(() => {
+    const items: Array<{ chord: string; chunkIndex: number }> = [];
+    if (!showChords) return items;
+    chunks.forEach((c, idx) => {
+      if (c.chord) {
+        items.push({ chord: c.chord, chunkIndex: idx });
+      }
+    });
+    return items;
+  }, [chunks, showChords]);
+
+  const chordOrderByChunkIndex = useMemo(() => {
+    const map = new Map<number, number>();
+    chordItems.forEach((item, orderIdx) => {
+      map.set(item.chunkIndex, orderIdx);
+    });
+    return map;
+  }, [chordItems]);
+
+  const combinedText = useMemo(
+    () => chunks.map((c) => c.text || '').join(''),
+    [chunks],
+  );
+  const isWhitespaceOnly = combinedText.length > 0 && combinedText.trim().length === 0;
+  const needsStrut = combinedText.length === 0 || isWhitespaceOnly;
+
+  const measureAndAlign = useCallback(() => {
+    if (chordItems.length === 0) {
+      setMargins((prev) => (prev.length === 0 ? prev : []));
+      return;
+    }
+    const textEl = textSpanRef.current;
+    const chordRowEl = chordRowRef.current;
+    if (!textEl || !chordRowEl) return;
+    if (textEl.offsetWidth === 0 && combinedText.length > 0) return;
+
+    const chordEls = chordRowEl.querySelectorAll<HTMLSpanElement>(':scope > [data-chord-item]');
+    const placerEls = textEl.querySelectorAll<HTMLSpanElement>(':scope > [data-chord-placer]');
+
+    let r = 0;
+    const nextMargins: number[] = [];
+    for (let k = 0; k < chordItems.length; k++) {
+      const placerEl = placerEls[k];
+      const chordEl = chordEls[k];
+      if (!placerEl || !chordEl) {
+        nextMargins.push(0);
+        continue;
+      }
+      const targetLeft = placerEl.offsetLeft;
+      const marginLeft = targetLeft > r ? targetLeft - r : 0;
+      nextMargins.push(marginLeft);
+      r += marginLeft + chordEl.offsetWidth;
+    }
+
+    setMargins((prev) => {
+      if (
+        prev.length === nextMargins.length &&
+        prev.every((val, idx) => Math.abs(val - nextMargins[idx]) < 0.25)
+      ) {
+        return prev;
+      }
+      return nextMargins;
+    });
+  }, [chordItems.length, combinedText]);
+
+  useLayoutEffect(() => {
+    measureAndAlign();
+  }, [
+    measureAndAlign,
+    chunks,
+    showChords,
+    isLastInLine,
+    computedScale,
+    lyricsFontSize,
+    chordsFontSize,
+    fontFamily,
+    lyricsItalic,
+    chordsItalic,
+    fontReadyTick,
+  ]);
+
+  useEffect(() => {
+    if (chordItems.length === 0 || typeof ResizeObserver === 'undefined') return;
+    const textEl = textSpanRef.current;
+    const chordRowEl = chordRowRef.current;
+    if (!textEl || !chordRowEl) return;
+    const observer = new ResizeObserver(() => {
+      measureAndAlign();
+    });
+    observer.observe(textEl);
+    observer.observe(chordRowEl);
+    return () => observer.disconnect();
+  }, [measureAndAlign, chordItems.length]);
+
+  useEffect(() => {
+    if (chordItems.length === 0 || typeof document === 'undefined' || !document.fonts?.ready) {
+      return;
+    }
+    let cancelled = false;
+    document.fonts.ready.then(() => {
+      if (!cancelled) setFontReadyTick((t) => t + 1);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [chordItems.length, fontFamily]);
+
+  return (
+    <div className="inline-flex flex-col shrink-0 items-start">
+      {chordItems.length > 0 && (
+        <div
+          ref={chordRowRef}
+          className="flex items-baseline justify-start whitespace-nowrap leading-none"
+        >
+          {chordItems.map((item, k) => {
+            const isVeryLastChord = isLastInLine && k === chordItems.length - 1;
+            return (
+              <span
+                key={k}
+                data-chord-item={k}
+                className={`font-bold leading-none song-chord select-text inline-block whitespace-nowrap ${
+                  isVeryLastChord ? 'pr-0' : 'pr-1.5'
+                }`}
+                style={{
+                  color: 'var(--chords-color)',
+                  fontSize: 'calc(var(--song-scale, 1) * var(--chords-size))',
+                  fontStyle: 'var(--chords-font-style)',
+                  lineHeight: 1,
+                  minHeight: 'calc(var(--song-scale, 1) * var(--chords-size))',
+                  marginLeft: margins[k] ? `${margins[k]}px` : undefined,
+                }}
+              >
+                {item.chord}
+              </span>
+            );
+          })}
+        </div>
+      )}
+      <div
+        className="select-text leading-none song-lyric whitespace-pre"
+        style={{
+          fontStyle: 'var(--lyrics-font-style)',
+          minHeight: 'calc(var(--song-scale, 1) * var(--lyrics-size))',
+          lineHeight: 1,
+        }}
+      >
+        <span ref={textSpanRef} className="relative inline-block whitespace-pre">
+          {chunks.map((c, idx) => {
+            const chordOrderIdx = chordOrderByChunkIndex.get(idx);
+            const segText = isWhitespaceOnly
+              ? (c.text || '').replace(/ /g, '\u00A0')
+              : c.text || '';
+            return (
+              <React.Fragment key={idx}>
+                {chordOrderIdx !== undefined && (
+                  <span
+                    data-chord-placer={chordOrderIdx}
+                    className="inline-block overflow-hidden align-baseline select-none"
+                    style={{ width: 0, height: 0 }}
+                    aria-hidden="true"
+                  />
+                )}
+                {segText}
+              </React.Fragment>
+            );
+          })}
+          {needsStrut && (
+            <span
+              className="invisible select-none inline-block overflow-hidden"
+              style={{ width: 0, height: 0 }}
+              aria-hidden="true"
+            >
+              Ág
+            </span>
+          )}
+        </span>
+      </div>
+    </div>
+  );
+});
+
 interface SongDisplayProps {
   key?: React.Key;
   song: Song;
@@ -155,8 +381,11 @@ export const SongDisplay = memo(function SongDisplay({
   settings,
   isDebugMode = false,
 }: SongDisplayProps) {
-  const title = song.title || song.name || 'Unknown Title';
-  const artist = song.artist || song.author || song.interpreter || '';
+  const {
+    title,
+    inlineSuffix,
+    hasSubtitle,
+  } = getSongHeadingParts(song, 'Unknown Title');
   const text = song.text || song.content || song.lyrics || '';
 
   const [highlightedSectionIndex, setHighlightedSectionIndex] = useState<number | null>(null);
@@ -188,7 +417,7 @@ export const SongDisplay = memo(function SongDisplay({
     sections,
     settings,
     hasTitle: Boolean(title),
-    hasArtist: Boolean(artist),
+    hasArtist: hasSubtitle,
     containerRef,
   });
 
@@ -242,10 +471,10 @@ export const SongDisplay = memo(function SongDisplay({
       sections,
       settings,
       Boolean(title),
-      Boolean(artist),
+      hasSubtitle,
       computedScale,
     );
-  }, [sections, settings, computedScale, title, artist]);
+  }, [sections, settings, computedScale, title, hasSubtitle]);
 
   const dynamicStyles = {
     '--title-color': settings.titleColor,
@@ -294,6 +523,8 @@ export const SongDisplay = memo(function SongDisplay({
             : 'calc(var(--song-scale, 1) * (var(--lyrics-size) + 4px))',
       } as React.CSSProperties;
 
+      const wordGroups = isRep ? null : groupWordChordChunks(chunks);
+
       return (
         <div
           key={i}
@@ -316,100 +547,172 @@ export const SongDisplay = memo(function SongDisplay({
           <div
             className={`flex flex-wrap ${isRep ? 'items-baseline gap-x-2 py-0.5' : 'items-end'}`}
           >
-            {chunks.map((chunk, j) => {
-              const isSectionRef = chunk.isSectionRef;
-              const hasChord = Boolean(chunk.chord && settings.showChords);
-              const isLast = j === chunks.length - 1;
-              const hasText = Boolean(chunk.text && (isRep ? chunk.text.trim() : true));
-              // In chorded lines, if a chunk has a chord, it MUST have a lyric slot so the chord aligns on the top track
-              const shouldRenderLyric = isRep ? hasText : hasText || hasChord || isSectionRef;
+            {isRep
+              ? chunks.map((chunk, j) => {
+                  const isSectionRef = chunk.isSectionRef;
+                  const hasChord = Boolean(chunk.chord && settings.showChords);
+                  const isLast = j === chunks.length - 1;
+                  const hasText = Boolean(chunk.text && chunk.text.trim());
+                  const shouldRenderLyric = hasText;
+                  const hasActualText = Boolean(chunk.text && chunk.text.length > 0);
+                  const isWhitespaceOnly = hasActualText && chunk.text.trim().length === 0;
 
-              const hasActualText = Boolean(chunk.text && chunk.text.length > 0);
-              const isWhitespaceOnly = hasActualText && chunk.text.trim().length === 0;
-
-              return (
-                <div
-                  key={j}
-                  className={
-                    isRep
-                      ? 'contents'
-                      : `inline-flex flex-col ${hasChord || isSectionRef ? 'shrink-0' : 'min-w-0 max-w-full'}`
-                  }
-                >
-                  {hasChord && (
-                    <div
-                      className={`font-bold leading-none song-chord select-text ${isRep ? '' : 'mb-0'} ${isLast ? 'pr-0' : 'pr-1.5'}`}
-                      style={{
-                        color: 'var(--chords-color)',
-                        fontSize: 'calc(var(--song-scale, 1) * var(--chords-size))',
-                        fontStyle: 'var(--chords-font-style)',
-                        lineHeight: 1,
-                        ...(isRep
-                          ? {}
-                          : { minHeight: 'calc(var(--song-scale, 1) * var(--chords-size))' }),
-                      }}
-                    >
-                      {chunk.chord}
-                    </div>
-                  )}
-                  {shouldRenderLyric && (
-                    <div
-                      className={`select-text ${isSectionRef ? 'song-marker font-semibold' : `leading-none song-lyric ${isRep ? 'font-semibold' : ''}`}`}
-                      style={{
-                        color: isSectionRef ? 'var(--marker-color)' : undefined,
-                        fontStyle: !isSectionRef && !isRep ? 'var(--lyrics-font-style)' : 'normal',
-                        minHeight: isRep
-                          ? undefined
-                          : 'calc(var(--song-scale, 1) * var(--lyrics-size))',
-                        lineHeight: 1,
-                      }}
-                    >
-                      {isSectionRef ? (
-                        <span
-                          className={`inline-block px-1 rounded-sm transition-all duration-300 ${chunk.targetSectionIndex !== undefined ? 'cursor-pointer hover:bg-blue-100 text-blue-600 font-bold' : 'opacity-80'}`}
-                          onClick={(e) => {
-                            if (chunk.targetSectionIndex !== undefined) {
-                              e.preventDefault();
-                              e.stopPropagation();
-                              handleRefClick(chunk.targetSectionIndex);
-                            }
+                  return (
+                    <div key={j} className="contents">
+                      {hasChord && (
+                        <div
+                          className={`font-bold leading-none song-chord select-text ${isLast ? 'pr-0' : 'pr-1.5'}`}
+                          style={{
+                            color: 'var(--chords-color)',
+                            fontSize: 'calc(var(--song-scale, 1) * var(--chords-size))',
+                            fontStyle: 'var(--chords-font-style)',
+                            lineHeight: 1,
                           }}
-                          title={
-                            chunk.targetSectionIndex !== undefined
-                              ? `Jump to section ${chunk.text.replace(/^\[(.*)\]$/, '$1')}`
-                              : undefined
-                          }
                         >
-                          {`[${chunk.text.replace(/^\[(.*)\]$/, '$1').trim()}]`}
-                        </span>
-                      ) : hasActualText && !isWhitespaceOnly ? (
-                        chunk.text
-                      ) : isWhitespaceOnly ? (
-                        <>
-                          {chunk.text.replace(/ /g, '\u00A0')}
-                          <span
-                            className="invisible select-none inline-block overflow-hidden"
-                            style={{ width: 0, height: 0 }}
-                            aria-hidden="true"
-                          >
-                            Ág
-                          </span>
-                        </>
-                      ) : (
-                        // Empty lyric under chord (e.g. chord at the end of a line) with strut for exact baseline/line-height in Firefox
-                        <span
-                          className="invisible select-none inline-block overflow-hidden"
-                          style={{ width: 0, height: 0 }}
-                          aria-hidden="true"
+                          {chunk.chord}
+                        </div>
+                      )}
+                      {shouldRenderLyric && (
+                        <div
+                          className={`select-text ${isSectionRef ? 'song-marker font-semibold' : 'leading-none song-lyric font-semibold'}`}
+                          style={{
+                            color: isSectionRef ? 'var(--marker-color)' : undefined,
+                            fontStyle: 'normal',
+                            lineHeight: 1,
+                          }}
                         >
-                          Ág
-                        </span>
+                          {isSectionRef ? (
+                            <span
+                              className={`inline-block px-1 rounded-sm transition-all duration-300 ${chunk.targetSectionIndex !== undefined ? 'cursor-pointer hover:bg-blue-100 text-blue-600 font-bold' : 'opacity-80'}`}
+                              onClick={(e) => {
+                                if (chunk.targetSectionIndex !== undefined) {
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  handleRefClick(chunk.targetSectionIndex);
+                                }
+                              }}
+                              title={
+                                chunk.targetSectionIndex !== undefined
+                                  ? `Jump to section ${chunk.text.replace(/^\[(.*)\]$/, '$1')}`
+                                  : undefined
+                              }
+                            >
+                              {`[${chunk.text.replace(/^\[(.*)\]$/, '$1').trim()}]`}
+                            </span>
+                          ) : hasActualText && !isWhitespaceOnly ? (
+                            chunk.text
+                          ) : (
+                            chunk.text.replace(/ /g, '\u00A0')
+                          )}
+                        </div>
                       )}
                     </div>
-                  )}
-                </div>
-              );
-            })}
+                  );
+                })
+              : wordGroups!.map((group, gIdx) => {
+                  const isLastGroup = gIdx === wordGroups!.length - 1;
+                  if (group.chunks.length > 1) {
+                    return (
+                      <WordChordGroupView
+                        key={gIdx}
+                        chunks={group.chunks}
+                        isLastInLine={isLastGroup}
+                        showChords={settings.showChords}
+                        computedScale={computedScale}
+                        lyricsFontSize={settings.lyricsFontSize}
+                        chordsFontSize={settings.chordsFontSize}
+                        fontFamily={settings.fontFamily}
+                        lyricsItalic={settings.lyricsItalic}
+                        chordsItalic={settings.chordsItalic}
+                      />
+                    );
+                  }
+
+                  const chunk = group.chunks[0];
+                  const isSectionRef = chunk.isSectionRef;
+                  const hasChord = Boolean(chunk.chord && settings.showChords);
+                  const hasText = Boolean(chunk.text);
+                  // In chorded lines, if a chunk has a chord, it MUST have a lyric slot so the chord aligns on the top track
+                  const shouldRenderLyric = hasText || hasChord || isSectionRef;
+
+                  const hasActualText = Boolean(chunk.text && chunk.text.length > 0);
+                  const isWhitespaceOnly = hasActualText && chunk.text.trim().length === 0;
+
+                  return (
+                    <div
+                      key={gIdx}
+                      className={`inline-flex flex-col ${hasChord || isSectionRef ? 'shrink-0' : 'min-w-0 max-w-full'}`}
+                    >
+                      {hasChord && (
+                        <div
+                          className={`font-bold leading-none song-chord select-text mb-0 ${isLastGroup ? 'pr-0' : 'pr-1.5'}`}
+                          style={{
+                            color: 'var(--chords-color)',
+                            fontSize: 'calc(var(--song-scale, 1) * var(--chords-size))',
+                            fontStyle: 'var(--chords-font-style)',
+                            lineHeight: 1,
+                            minHeight: 'calc(var(--song-scale, 1) * var(--chords-size))',
+                          }}
+                        >
+                          {chunk.chord}
+                        </div>
+                      )}
+                      {shouldRenderLyric && (
+                        <div
+                          className={`select-text ${isSectionRef ? 'song-marker font-semibold' : 'leading-none song-lyric'}`}
+                          style={{
+                            color: isSectionRef ? 'var(--marker-color)' : undefined,
+                            fontStyle: !isSectionRef ? 'var(--lyrics-font-style)' : 'normal',
+                            minHeight: 'calc(var(--song-scale, 1) * var(--lyrics-size))',
+                            lineHeight: 1,
+                          }}
+                        >
+                          {isSectionRef ? (
+                            <span
+                              className={`inline-block px-1 rounded-sm transition-all duration-300 ${chunk.targetSectionIndex !== undefined ? 'cursor-pointer hover:bg-blue-100 text-blue-600 font-bold' : 'opacity-80'}`}
+                              onClick={(e) => {
+                                if (chunk.targetSectionIndex !== undefined) {
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  handleRefClick(chunk.targetSectionIndex);
+                                }
+                              }}
+                              title={
+                                chunk.targetSectionIndex !== undefined
+                                  ? `Jump to section ${chunk.text.replace(/^\[(.*)\]$/, '$1')}`
+                                  : undefined
+                              }
+                            >
+                              {`[${chunk.text.replace(/^\[(.*)\]$/, '$1').trim()}]`}
+                            </span>
+                          ) : hasActualText && !isWhitespaceOnly ? (
+                            chunk.text
+                          ) : isWhitespaceOnly ? (
+                            <>
+                              {chunk.text.replace(/ /g, '\u00A0')}
+                              <span
+                                className="invisible select-none inline-block overflow-hidden"
+                                style={{ width: 0, height: 0 }}
+                                aria-hidden="true"
+                              >
+                                Ág
+                              </span>
+                            </>
+                          ) : (
+                            // Empty lyric under chord (e.g. chord at the end of a line) with strut for exact baseline/line-height in Firefox
+                            <span
+                              className="invisible select-none inline-block overflow-hidden"
+                              style={{ width: 0, height: 0 }}
+                              aria-hidden="true"
+                            >
+                              Ág
+                            </span>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
           </div>
         </div>
       );
@@ -481,13 +784,12 @@ export const SongDisplay = memo(function SongDisplay({
           style={{ color: 'var(--title-color)', fontSize: 'var(--title-size)' }}
         >
           {title}
-          {artist && (
+          {inlineSuffix && (
             <span
               className="font-bold song-artist-text"
               style={{ color: 'var(--artist-color)', fontSize: 'var(--artist-size)' }}
             >
-              {' '}
-              - {artist}
+              {inlineSuffix}
             </span>
           )}
         </h2>

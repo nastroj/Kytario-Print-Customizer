@@ -1731,7 +1731,11 @@ export default function App() {
           </div>
         )}
 
-        <main id="main-preview" tabIndex={-1} className="flex flex-col min-h-0">
+        <main
+          id="main-preview"
+          tabIndex={-1}
+          className="flex-1 flex flex-col min-h-0 print:block print:h-auto print:min-h-0 print:overflow-visible"
+        >
           <Suspense fallback={<PreviewChunkFallback settings={settings} />}>
             <SongbookPreview
               data={previewData}

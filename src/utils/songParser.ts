@@ -30,8 +30,10 @@ import {
   wrappedMarkerRegex,
   CHORD_WIDTH_PADDING,
 } from './layoutConstants';
+import { computeWordGroupLineWidthAggregates } from './wordChordGroups';
 
 export type { ChordChunk, ParsedLine, SongSection };
+export { groupWordChordChunks, type WordChordGroup } from './wordChordGroups';
 
 /**
  * LRU cache of parsed song content. Insertion order in a Map doubles as the
@@ -86,19 +88,7 @@ export function computeLineWidthAggregates(
   chunks: ChordChunk[],
   isRep: boolean,
 ): { chordsWidth: number; renderedWidth: number } {
-  let chordsWidth = 0;
-  let renderedWidth = 0;
-  for (const c of chunks) {
-    const textWidth = c.text ? c.text.length : 0;
-    const chordWidth = c.chord ? c.chord.length + CHORD_WIDTH_PADDING : 0;
-    if (chordWidth > 0) chordsWidth += chordWidth;
-    if (isRep || c.isSectionRef) {
-      renderedWidth += textWidth + chordWidth;
-    } else {
-      renderedWidth += Math.max(textWidth, chordWidth);
-    }
-  }
-  return { chordsWidth, renderedWidth };
+  return computeWordGroupLineWidthAggregates(chunks, isRep, CHORD_WIDTH_PADDING);
 }
 
 /**

@@ -67,21 +67,53 @@ export function normalizeSingleSong(input: RawSongLike | Song, idx = 0): Song {
 
   const title = firstRawString(s, TITLE_KEYS) || (idText ? `Song ${idText}` : `Song ${idx + 1}`);
 
-  // In Kytario, interpreter is the performer/band (e.g. Jaroslav Ježek, Nirvana, Lucie),
-  // while author is the composer/lyricist (e.g. Jiří Voskovec, Jan Werich).
-  const artist =
-    firstRawString(s, ['interpreter', 'artist', 'author', 'composer', 'performer', 'band', 'group']) || '';
+  const authorObjectName = asRecord(s.author)
+    ? firstRawString(asRecord(s.author)!, ['name', 'title', 'label'])
+    : '';
+  const interpreterObjectName = asRecord(s.interpreter)
+    ? firstRawString(asRecord(s.interpreter)!, ['name', 'title', 'label'])
+    : '';
+  const authorLabel = rawString(s, 'authorLabel') || '';
 
-  const author = firstRawString(s, ['author', 'composer', 'artist', 'interpreter', 'performer']) || '';
+  // In Kytario, interpreter is the performer/band, while authorLabel / author is the
+  // display credit or composer/lyricist (e.g. "Jaroslav Ježek").
+  const artist =
+    firstRawString(s, [
+      'interpreter',
+      'authorLabel',
+      'artist',
+      'author',
+      'composer',
+      'performer',
+      'band',
+      'group',
+    ]) ||
+    interpreterObjectName ||
+    authorObjectName ||
+    '';
+
+  const author =
+    firstRawString(s, [
+      'authorLabel',
+      'author',
+      'composer',
+      'artist',
+      'interpreter',
+      'performer',
+    ]) ||
+    authorObjectName ||
+    interpreterObjectName ||
+    '';
 
   const capoValue = s.capo;
-  const key = firstRawString(s, ['tonalKey', 'key']);
+  const key = firstRawString(s, ['tonalKey', 'key', 'originalKey']);
 
   return {
     id: idText ? idText : `song-${idx + 1}-${Math.random().toString(36).substring(2, 7)}`,
     title: String(title),
     name: String(title),
     author: String(author),
+    ...(authorLabel ? { authorLabel } : {}),
     artist: String(artist),
     content: String(content),
     rating: rawNumber(s, 'rating'),
@@ -318,8 +350,9 @@ export function recoverSongsFromCorruptedText(raw: string): Song[] {
         /"(?:content|lyrics|text|chords)"\s*:\s*"([^"\\]*(?:\\.[^"\\]*)*)"/i,
       );
       const artistM = slice.match(
-        /"(?:artist|author|interpreter)"\s*:\s*"([^"\\]*(?:\\.[^"\\]*)*)"/i,
+        /"(?:artist|authorLabel|author|interpreter)"\s*:\s*"([^"\\]*(?:\\.[^"\\]*)*)"/i,
       );
+      const keyM = slice.match(/"(?:tonalKey|key|originalKey)"\s*:\s*"([^"\\]*(?:\\.[^"\\]*)*)"/i);
       if (titleM || contentM) {
         songs.push(
           normalizeSingleSong(
@@ -327,6 +360,7 @@ export function recoverSongsFromCorruptedText(raw: string): Song[] {
               title: titleM ? titleM[1] : undefined,
               content: contentM ? contentM[1] : undefined,
               artist: artistM ? artistM[1] : undefined,
+              tonalKey: keyM ? keyM[1] : undefined,
             },
             songs.length,
           ),

@@ -4,6 +4,7 @@ export interface Song {
   name?: string;
   artist?: string;
   author?: string;
+  authorLabel?: string;
   interpreter?: string;
   text?: string;
   lyrics?: string;
@@ -12,6 +13,7 @@ export interface Song {
   rating?: number;
   key?: string;
   tonalKey?: string;
+  originalKey?: string;
   capo?: number | string;
   tempo?: number | string;
   releaseYear?: number | string;

@@ -23,6 +23,9 @@ export * from './utils/normalizeSong';
 export * from './utils/normalizeSongbook';
 export * from './utils/urlSlug';
 export * from './utils/safeParseSongbook';
+export * from './utils/songHeading';
+export * from './utils/wordChordGroups';
+import { computeWordGroupLineWidthAggregates } from './utils/wordChordGroups';
 
 export interface ChordChunk {
   chord: string | null;
@@ -251,19 +254,7 @@ export function computeLineWidthAggregates(
   chunks: ChordChunk[],
   isRep: boolean,
 ): { chordsWidth: number; renderedWidth: number } {
-  let chordsWidth = 0;
-  let renderedWidth = 0;
-  for (const c of chunks) {
-    const textWidth = c.text ? c.text.length : 0;
-    const chordWidth = c.chord ? c.chord.length + CHORD_WIDTH_PADDING : 0;
-    if (chordWidth > 0) chordsWidth += chordWidth;
-    if (isRep || c.isSectionRef) {
-      renderedWidth += textWidth + chordWidth;
-    } else {
-      renderedWidth += Math.max(textWidth, chordWidth);
-    }
-  }
-  return { chordsWidth, renderedWidth };
+  return computeWordGroupLineWidthAggregates(chunks, isRep, CHORD_WIDTH_PADDING);
 }
 
 /**
@@ -1279,7 +1270,12 @@ export function computeSongFitDebug(
   settings: PrintSettings,
 ): SongFitDebugInfo {
   const title = song.title || song.name || `Song #${index + 1}`;
-  const artist = song.artist || song.author || song.interpreter || '';
+  const artist = song.artist || song.author || song.authorLabel || song.interpreter || '';
+  const songKey = (song.tonalKey || song.key || song.originalKey || '')
+    .trim()
+    .replace(/^\((.*)\)$/, '$1')
+    .trim();
+  const hasSubtitle = Boolean(artist || songKey);
   const text = song.text || song.content || song.lyrics || '';
   const sections = parseSongContent(text);
   const rawLines = text ? text.split('\n') : [];
@@ -1321,7 +1317,7 @@ export function computeSongFitDebug(
   const baseLyricsSize = Number(settings.lyricsFontSize) || 12;
   const baseChordsSize = Number(settings.chordsFontSize) || 12;
 
-  const titleBlockH = (title ? titleSize * 1.25 : 0) + (artist ? artistSize * 1.25 : 0) + 18;
+  const titleBlockH = (title ? titleSize * 1.25 : 0) + (hasSubtitle ? artistSize * 1.25 : 0) + 18;
   const availColH = Math.max(100, usableH - titleBlockH - 24);
 
   const colCount = getOptimalColumnCount(sections, settings);
@@ -1438,7 +1434,7 @@ export function computeSongFitDebug(
     return { height: best, maxWrapLines, totalVisualLines, secDetails };
   };
 
-  const computedScale = computeSmartFitScale(sections, settings, Boolean(title), Boolean(artist));
+  const computedScale = computeSmartFitScale(sections, settings, Boolean(title), hasSubtitle);
   const resultAtScale = calcHeightAtScale(computedScale);
   const chosenLyricsFontSize = Math.round(baseLyricsSize * computedScale * 10) / 10;
   const chosenChordsFontSize = Math.round(baseChordsSize * computedScale * 10) / 10;
