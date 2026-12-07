@@ -26,6 +26,12 @@ export const STORAGE_KEYS = {
 export const DEFAULT_PRINT_SETTINGS: PrintSettings = {
   pageFormat: 'A4',
   orientation: 'landscape',
+  pagesPerSheet: 1,
+  impositionMode: 'sequential',
+  sheetGapMm: 0,
+  showCropMarks: false,
+  showRegistrationMarks: false,
+  cropMarkMarginMm: 6,
   pageMargin: 5,
   pageMarginTopBottom: 6,
   pageMarginLeftRight: 5,

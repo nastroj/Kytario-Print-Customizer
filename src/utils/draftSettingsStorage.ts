@@ -1,5 +1,10 @@
 import { DEFAULT_PRINT_SETTINGS, STORAGE_KEYS } from '../config/constants';
 import type { PrintSettings } from '../types';
+import {
+  isValidPageFormat,
+  normalizeImpositionMode,
+  normalizePagesPerSheet,
+} from './pageGeometry';
 
 /** Interval for periodic auto-save of unapplied print settings draft (5 seconds). */
 export const DRAFT_AUTO_SAVE_INTERVAL_MS = 5000;
@@ -40,9 +45,30 @@ export function sanitizePrintSettings(raw: unknown): PrintSettings {
     parsed.sectionMarginCap = 28;
   }
 
+  const pageFormat = isValidPageFormat(parsed.pageFormat)
+    ? parsed.pageFormat
+    : baseDefaults.pageFormat;
+  const pagesPerSheet = normalizePagesPerSheet(parsed.pagesPerSheet);
+  const impositionMode = normalizeImpositionMode(parsed.impositionMode, pagesPerSheet);
+  const sheetGapMm =
+    typeof parsed.sheetGapMm === 'number' && Number.isFinite(parsed.sheetGapMm)
+      ? Math.min(20, Math.max(0, parsed.sheetGapMm))
+      : baseDefaults.sheetGapMm;
+  const cropMarkMarginMm =
+    typeof parsed.cropMarkMarginMm === 'number' && Number.isFinite(parsed.cropMarkMarginMm)
+      ? Math.min(25, Math.max(0, parsed.cropMarkMarginMm))
+      : baseDefaults.cropMarkMarginMm;
+
   return {
     ...baseDefaults,
     ...(parsed as Partial<PrintSettings>),
+    pageFormat,
+    pagesPerSheet,
+    impositionMode,
+    sheetGapMm,
+    cropMarkMarginMm,
+    showCropMarks: Boolean(parsed.showCropMarks),
+    showRegistrationMarks: Boolean(parsed.showRegistrationMarks),
     columns: 2,
   };
 }

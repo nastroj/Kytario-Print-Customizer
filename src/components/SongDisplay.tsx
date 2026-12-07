@@ -20,6 +20,8 @@ import {
   ParsedLine,
   ChordChunk,
   getPageMargins,
+  getLogicalPageMetrics,
+  MM_TO_PX,
   getOptimalColumnCount,
   getSongHeadingParts,
   groupWordChordChunks,
@@ -63,22 +65,10 @@ export function useSmartFit({
 
   // Compute available column height for smart balancing
   const availColH = useMemo(() => {
-    const isLand = settings.orientation === 'landscape';
-    const mmToPx = 3.779528;
-    let totalPxHeight = 297 * mmToPx;
-    switch (settings.pageFormat) {
-      case 'A4':
-        totalPxHeight = (isLand ? 210 : 297) * mmToPx;
-        break;
-      case 'A5':
-        totalPxHeight = (isLand ? 148 : 210) * mmToPx;
-        break;
-      case 'Letter':
-        totalPxHeight = (isLand ? 8.5 : 11) * 96;
-        break;
-    }
+    const metrics = getLogicalPageMetrics(settings);
+    const totalPxHeight = metrics.logicalHeightPx;
     const margins = getPageMargins(settings);
-    const paddingY = (margins.top + margins.bottom) * mmToPx;
+    const paddingY = (margins.top + margins.bottom) * MM_TO_PX;
     const titleSize = Number(settings.titleFontSize) || 16;
     const artistSize = Number(settings.artistFontSize) || 16;
     const titleBlockH =
@@ -116,6 +106,29 @@ interface WordChordGroupViewProps {
   fontFamily?: string;
   lyricsItalic?: boolean;
   chordsItalic?: boolean;
+}
+
+let globalFontsReady =
+  typeof document === 'undefined' ||
+  !document.fonts?.ready ||
+  document.fonts.status === 'loaded';
+const fontReadyListeners = new Set<() => void>();
+let fontReadyHooked = false;
+
+function subscribeToFontsReady(cb: () => void): () => void {
+  if (globalFontsReady) return () => {};
+  fontReadyListeners.add(cb);
+  if (!fontReadyHooked && typeof document !== 'undefined' && document.fonts?.ready) {
+    fontReadyHooked = true;
+    document.fonts.ready.then(() => {
+      globalFontsReady = true;
+      fontReadyListeners.forEach((fn) => fn());
+      fontReadyListeners.clear();
+    });
+  }
+  return () => {
+    fontReadyListeners.delete(cb);
+  };
 }
 
 /**
@@ -222,32 +235,10 @@ const WordChordGroupView = memo(function WordChordGroupView({
   ]);
 
   useEffect(() => {
-    if (chordItems.length === 0 || typeof ResizeObserver === 'undefined') return;
-    const textEl = textSpanRef.current;
-    if (!textEl) return;
-    const observer = new ResizeObserver(() => {
-      measureAndAlign();
+    if (chordItems.length === 0 || globalFontsReady) return;
+    return subscribeToFontsReady(() => {
+      setFontReadyTick((t) => t + 1);
     });
-    observer.observe(textEl);
-    return () => observer.disconnect();
-  }, [measureAndAlign, chordItems.length]);
-
-  useEffect(() => {
-    if (
-      chordItems.length === 0 ||
-      typeof document === 'undefined' ||
-      !document.fonts?.ready ||
-      document.fonts.status === 'loaded'
-    ) {
-      return;
-    }
-    let cancelled = false;
-    document.fonts.ready.then(() => {
-      if (!cancelled) setFontReadyTick((t) => t + 1);
-    });
-    return () => {
-      cancelled = true;
-    };
   }, [chordItems.length, fontFamily]);
 
   return (

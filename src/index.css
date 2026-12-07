@@ -264,7 +264,8 @@
   .print-page-base,
   .print-page-container,
   .print-index-container,
-  .print-cover-container {
+  .print-cover-container,
+  .print-composed-sheet {
     content-visibility: visible !important;
     contain: none !important;
     will-change: auto !important;
@@ -286,6 +287,9 @@
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
     color-adjust: exact !important;
+  }
+  .print-composed-sheet {
+    display: block !important;
   }
   .print-page-base {
     padding: 0 !important;
@@ -451,7 +455,7 @@ div[class*='rounded-t-3xl'] select {
 #pageFormat-bottom-sheet,
 #pageNumberPosition-bottom-sheet,
 #indexSortOrder-bottom-sheet {
-  width: 11.5rem !important; /* 184px (wider to fit larger font cleanly) */
+  width: 12.5rem !important;
 }
 
 div[class*='rounded-t-3xl'] input[type='text']:not(.bg-transparent),

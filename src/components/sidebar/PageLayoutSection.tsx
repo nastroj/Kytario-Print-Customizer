@@ -11,11 +11,13 @@ import {
   Hash,
   ChevronDown,
   ChevronRight,
+  Printer,
 } from 'lucide-react';
-import { PrintSettings } from '../../types';
+import { ImpositionMode, PageFormat, PagesPerSheet, PrintSettings } from '../../types';
 import { Stepper } from './Stepper';
 import { MaterialToggle } from './MaterialToggle';
 import { scrollSectionIntoView } from '../../utils/scrollHelper';
+import { PAPER_FORMAT_GROUPS, getSheetGrid } from '../../utils/pageGeometry';
 
 export interface PageLayoutSectionProps {
   idSuffix: string;
@@ -30,6 +32,12 @@ export interface PageLayoutSectionProps {
 const LAYOUT_KEYS: (keyof PrintSettings)[] = [
   'pageFormat',
   'orientation',
+  'pagesPerSheet',
+  'impositionMode',
+  'sheetGapMm',
+  'showCropMarks',
+  'showRegistrationMarks',
+  'cropMarkMarginMm',
   'bookMode',
   'pageNumberPosition',
   'pageMarginTop',
@@ -77,10 +85,20 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
   onSettingChange,
 }: PageLayoutSectionProps) {
   const isOpen = true;
+  const [isProPrintOpen, setIsProPrintOpen] = useState(false);
   const [isSmartFitOpen, setIsSmartFitOpen] = useState(false);
   const [isMarginsOpen, setIsMarginsOpen] = useState(false);
+  const proPrintRef = useRef<HTMLDivElement>(null);
   const marginsRef = useRef<HTMLDivElement>(null);
   const smartFitRef = useRef<HTMLDivElement>(null);
+
+  const handleToggleProPrint = () => {
+    setIsProPrintOpen((prev) => {
+      const next = !prev;
+      if (next) scrollSectionIntoView(proPrintRef.current);
+      return next;
+    });
+  };
 
   const handleToggleMargins = () => {
     setIsMarginsOpen((prev) => {
@@ -102,11 +120,39 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
     onSettingChange('orientation', newOrientation);
   };
 
-  const handlePaperFormatChange = (newFormat: 'A4' | 'A5' | 'Letter') => {
+  const handlePaperFormatChange = (newFormat: PageFormat) => {
     onSettingChange({
       pageFormat: newFormat,
     });
   };
+
+  const activePagesPerSheet: PagesPerSheet =
+    draftSettings.pagesPerSheet === 2 ||
+    draftSettings.pagesPerSheet === 4 ||
+    draftSettings.pagesPerSheet === 6 ||
+    draftSettings.pagesPerSheet === 8
+      ? draftSettings.pagesPerSheet
+      : 1;
+  const activeImposition: ImpositionMode =
+    activePagesPerSheet === 2 && draftSettings.impositionMode === 'booklet'
+      ? 'booklet'
+      : 'sequential';
+  const hasAnyMarks = Boolean(draftSettings.showCropMarks || draftSettings.showRegistrationMarks);
+  const sheetGrid = getSheetGrid(activePagesPerSheet, draftSettings.orientation);
+  const proPrintSummary = [
+    activePagesPerSheet === 1
+      ? '1-up'
+      : activeImposition === 'booklet'
+        ? '2-up Booklet'
+        : `${activePagesPerSheet}-up (${sheetGrid.cols}×${sheetGrid.rows})`,
+    draftSettings.showCropMarks && draftSettings.showRegistrationMarks
+      ? `Crop + Reg (${draftSettings.cropMarkMarginMm ?? 6}mm)`
+      : draftSettings.showCropMarks
+        ? `Crop marks (${draftSettings.cropMarkMarginMm ?? 6}mm)`
+        : draftSettings.showRegistrationMarks
+          ? `Reg marks (${draftSettings.cropMarkMarginMm ?? 6}mm)`
+          : 'No marks',
+  ].join(' • ');
 
   return (
     <div className="space-y-3">
@@ -122,13 +168,19 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
             </label>
             <select
               id={`pageFormat-${idSuffix}`}
-              className="w-28 sm:w-32 min-w-0 max-w-full truncate rounded-md border border-black/10 shadow-2xs bg-white px-2 py-1 text-xs font-medium text-zinc-800 focus:outline-none focus:ring-1 focus:ring-zinc-400 cursor-pointer"
+              className="w-36 sm:w-40 min-w-0 max-w-full truncate rounded-md border border-black/10 shadow-2xs bg-white px-2 py-1 text-xs font-medium text-zinc-800 focus:outline-none focus:ring-1 focus:ring-zinc-400 cursor-pointer"
               value={draftSettings.pageFormat}
-              onChange={(e) => handlePaperFormatChange(e.target.value as any)}
+              onChange={(e) => handlePaperFormatChange(e.target.value as PageFormat)}
             >
-              <option value="A4">A4 (210×297 mm)</option>
-              <option value="A5">A5 (148×210 mm)</option>
-              <option value="Letter">US Letter</option>
+              {PAPER_FORMAT_GROUPS.map((group) => (
+                <optgroup key={group.label} label={group.label}>
+                  {group.formats.map((spec) => (
+                    <option key={spec.id} value={spec.id}>
+                      {spec.label}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
             </select>
           </div>
 
@@ -167,6 +219,224 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
                 <span>Landscape</span>
               </button>
             </div>
+          </div>
+
+          {/* Professional Print & Press: N-up, Booklet Imposition & Crop Marks */}
+          <div
+            ref={proPrintRef}
+            className="p-2.5 bg-zinc-50 rounded-lg border border-black/5 space-y-2.5"
+          >
+            <div
+              onClick={handleToggleProPrint}
+              className="flex items-center justify-between cursor-pointer select-none group"
+            >
+              <div className="min-w-0 pr-2">
+                <span className="flex items-center gap-1.5 text-xs font-semibold text-zinc-800">
+                  <Printer className="w-3.5 h-3.5 text-zinc-600 shrink-0" />
+                  <span className="truncate">Professional Print & Press</span>
+                </span>
+                <p className="text-[10.5px] text-zinc-500 leading-tight truncate mt-0.5">
+                  {proPrintSummary}
+                </p>
+              </div>
+              <div className="p-0.5 text-zinc-400 group-hover:text-zinc-700 transition-colors shrink-0">
+                {isProPrintOpen ? (
+                  <ChevronDown className="w-4 h-4" />
+                ) : (
+                  <ChevronRight className="w-4 h-4" />
+                )}
+              </div>
+            </div>
+
+            {isProPrintOpen && (
+              <div className="pt-2 border-t border-black/5 space-y-2.5 animate-in fade-in duration-100">
+                {/* Pages per Sheet (N-up) */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-semibold text-zinc-700">
+                      Pages per Sheet
+                    </span>
+                    <span className="text-[10px] text-zinc-500">
+                      {activePagesPerSheet === 1
+                        ? 'Single page'
+                        : `${sheetGrid.cols}×${sheetGrid.rows} grid`}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-5 gap-1 p-1 bg-zinc-200/70 rounded-lg">
+                    {([1, 2, 4, 6, 8] as PagesPerSheet[]).map((n) => (
+                      <button
+                        key={n}
+                        type="button"
+                        id={`pagesPerSheet-${n}-${idSuffix}`}
+                        onClick={() => {
+                          if (n !== 2 && draftSettings.impositionMode === 'booklet') {
+                            onSettingChange({ pagesPerSheet: n, impositionMode: 'sequential' });
+                          } else {
+                            onSettingChange('pagesPerSheet', n);
+                          }
+                        }}
+                        className={`py-1 px-1 rounded-md text-xs font-medium transition-all cursor-pointer ${
+                          activePagesPerSheet === n
+                            ? 'bg-white text-zinc-900 font-semibold shadow-2xs'
+                            : 'text-zinc-600 hover:text-zinc-900'
+                        }`}
+                        aria-pressed={activePagesPerSheet === n}
+                        title={`${n} page${n > 1 ? 's' : ''} per physical sheet`}
+                      >
+                        {n}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Sheet Imposition Order (2-up only) */}
+                {activePagesPerSheet === 2 && (
+                  <div className="space-y-1.5 pt-1 border-t border-black/5">
+                    <span className="block text-[11px] font-semibold text-zinc-700">
+                      Sheet Imposition
+                    </span>
+                    <div className="grid grid-cols-2 gap-1 p-1 bg-zinc-200/70 rounded-lg">
+                      <button
+                        type="button"
+                        id={`imposition-sequential-${idSuffix}`}
+                        onClick={() => onSettingChange('impositionMode', 'sequential')}
+                        className={`py-1 px-2 rounded-md text-[11px] font-medium transition-all cursor-pointer ${
+                          activeImposition === 'sequential'
+                            ? 'bg-white text-zinc-900 font-semibold shadow-2xs'
+                            : 'text-zinc-600 hover:text-zinc-900'
+                        }`}
+                        aria-pressed={activeImposition === 'sequential'}
+                      >
+                        Sequential
+                      </button>
+                      <button
+                        type="button"
+                        id={`imposition-booklet-${idSuffix}`}
+                        onClick={() => onSettingChange('impositionMode', 'booklet')}
+                        className={`py-1 px-2 rounded-md text-[11px] font-medium transition-all cursor-pointer ${
+                          activeImposition === 'booklet'
+                            ? 'bg-white text-zinc-900 font-semibold shadow-2xs'
+                            : 'text-zinc-600 hover:text-zinc-900'
+                        }`}
+                        aria-pressed={activeImposition === 'booklet'}
+                      >
+                        Booklet Spread
+                      </button>
+                    </div>
+                    {activeImposition === 'booklet' && (
+                      <p className="text-[10px] text-zinc-500 leading-tight">
+                        Saddle-stitch duplex order (pads to multiples of 4). Landscape orientation
+                        is ideal for side-by-side folding.
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                {/* Cut Spacing / Cell Gap (multi-up non-booklet) */}
+                {activePagesPerSheet > 1 && activeImposition !== 'booklet' && (
+                  <div className="flex items-center justify-between gap-2 pt-1 border-t border-black/5">
+                    <label
+                      htmlFor={`sheetGapMm-${idSuffix}`}
+                      className="text-[11px] font-medium text-zinc-700 shrink-0"
+                    >
+                      Cell Cut Gap
+                    </label>
+                    <select
+                      id={`sheetGapMm-${idSuffix}`}
+                      className="w-28 rounded-md border border-black/10 shadow-2xs bg-white px-2 py-1 text-xs font-medium text-zinc-800 focus:outline-none focus:ring-1 focus:ring-zinc-400 cursor-pointer"
+                      value={draftSettings.sheetGapMm ?? 0}
+                      onChange={(e) => onSettingChange('sheetGapMm', parseInt(e.target.value, 10))}
+                    >
+                      <option value="0">0 mm (Flush)</option>
+                      <option value="2">2 mm</option>
+                      <option value="4">4 mm</option>
+                      <option value="6">6 mm</option>
+                      <option value="8">8 mm</option>
+                      <option value="10">10 mm</option>
+                    </select>
+                  </div>
+                )}
+
+                {/* Crop & Trim Marks */}
+                <div
+                  onClick={() => onSettingChange('showCropMarks', !draftSettings.showCropMarks)}
+                  className="flex items-center justify-between gap-2 pt-1.5 border-t border-black/5 cursor-pointer select-none"
+                >
+                  <div className="min-w-0">
+                    <span className="text-[11px] font-semibold text-zinc-800 block">
+                      Crop & Trim Marks
+                    </span>
+                    <span className="text-[10px] text-zinc-500 leading-tight block">
+                      Corner trim lines & interior cut guides
+                    </span>
+                  </div>
+                  <div onClick={(e) => e.stopPropagation()}>
+                    <MaterialToggle
+                      id={`showCropMarks-${idSuffix}`}
+                      size="sm"
+                      checked={Boolean(draftSettings.showCropMarks)}
+                      onChange={(checked) => onSettingChange('showCropMarks', checked)}
+                      ariaLabel="Crop and Trim Marks"
+                    />
+                  </div>
+                </div>
+
+                {/* Registration & Fold Marks */}
+                <div
+                  onClick={() =>
+                    onSettingChange('showRegistrationMarks', !draftSettings.showRegistrationMarks)
+                  }
+                  className="flex items-center justify-between gap-2 pt-1 border-t border-black/5 cursor-pointer select-none"
+                >
+                  <div className="min-w-0">
+                    <span className="text-[11px] font-semibold text-zinc-800 block">
+                      Registration & Fold Marks
+                    </span>
+                    <span className="text-[10px] text-zinc-500 leading-tight block">
+                      Press crosshairs & spine fold ticks
+                    </span>
+                  </div>
+                  <div onClick={(e) => e.stopPropagation()}>
+                    <MaterialToggle
+                      id={`showRegistrationMarks-${idSuffix}`}
+                      size="sm"
+                      checked={Boolean(draftSettings.showRegistrationMarks)}
+                      onChange={(checked) => onSettingChange('showRegistrationMarks', checked)}
+                      ariaLabel="Registration and Fold Marks"
+                    />
+                  </div>
+                </div>
+
+                {/* Bleed / Mark Trim Margin */}
+                {hasAnyMarks && (
+                  <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-black/5">
+                    <label
+                      htmlFor={`cropMarkMarginMm-${idSuffix}`}
+                      className="text-[11px] font-medium text-zinc-700 shrink-0"
+                    >
+                      Trim / Bleed Margin
+                    </label>
+                    <select
+                      id={`cropMarkMarginMm-${idSuffix}`}
+                      className="w-32 rounded-md border border-black/10 shadow-2xs bg-white px-2 py-1 text-xs font-medium text-zinc-800 focus:outline-none focus:ring-1 focus:ring-zinc-400 cursor-pointer"
+                      value={draftSettings.cropMarkMarginMm ?? 6}
+                      onChange={(e) =>
+                        onSettingChange('cropMarkMarginMm', parseInt(e.target.value, 10))
+                      }
+                    >
+                      <option value="0">0 mm (Edge)</option>
+                      <option value="3">3 mm (Minimal)</option>
+                      <option value="5">5 mm</option>
+                      <option value="6">6 mm (Standard)</option>
+                      <option value="8">8 mm</option>
+                      <option value="10">10 mm (Wide)</option>
+                      <option value="12">12 mm</option>
+                      <option value="15">15 mm</option>
+                    </select>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Granular Separate Margins */}

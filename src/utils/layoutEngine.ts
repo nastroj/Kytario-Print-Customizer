@@ -4,8 +4,16 @@
  * functions shared by the on-screen preview (SongDisplay/SongbookPreview) and
  * the background PDF worker so both produce identical layouts.
  */
-import type { Song, PrintSettings, SongFitDebugInfo, ColumnBalancePlan } from '../types';
-import { getPageMargins } from './pageGeometry';
+import type {
+  Song,
+  PrintSettings,
+  SongFitDebugInfo,
+  ColumnBalancePlan,
+  PageFormat,
+  PagesPerSheet,
+  ImpositionMode,
+} from '../types';
+import { getPageMargins, getLogicalPageMetrics, MM_TO_PX } from './pageGeometry';
 import {
   type SongSection,
   type ParsedLine,
@@ -67,10 +75,20 @@ function estimateVisualLineCount(
 export function getOptimalColumnCount(
   sections: SongSection[],
   settings: {
+    pageFormat?: PageFormat;
     orientation?: 'portrait' | 'landscape';
+    pagesPerSheet?: PagesPerSheet;
+    impositionMode?: ImpositionMode;
+    sheetGapMm?: number;
+    showCropMarks?: boolean;
+    showRegistrationMarks?: boolean;
+    cropMarkMarginMm?: number;
   },
 ): number {
-  const isLandscape = settings.orientation === 'landscape';
+  const isLandscape =
+    settings.pageFormat || settings.pagesPerSheet
+      ? getLogicalPageMetrics(settings).logicalOrientation === 'landscape'
+      : settings.orientation === 'landscape';
   const baseCols = 2;
 
   let maxLineLen = 0;
@@ -116,8 +134,14 @@ export function getOptimalColumnCount(
 export function computeSmartFitScale(
   sections: SongSection[],
   settings: {
-    pageFormat?: 'A4' | 'A5' | 'Letter';
+    pageFormat?: PageFormat;
     orientation?: 'portrait' | 'landscape';
+    pagesPerSheet?: PagesPerSheet;
+    impositionMode?: ImpositionMode;
+    sheetGapMm?: number;
+    showCropMarks?: boolean;
+    showRegistrationMarks?: boolean;
+    cropMarkMarginMm?: number;
     columns?: number;
     titleFontSize?: number;
     artistFontSize?: number;
@@ -128,6 +152,13 @@ export function computeSmartFitScale(
     pageMargin?: number;
     pageMarginTopBottom?: number;
     pageMarginLeftRight?: number;
+    pageMarginTop?: number;
+    pageMarginBottom?: number;
+    pageMarginLeft?: number;
+    pageMarginRight?: number;
+    pageMarginInner?: number;
+    pageMarginOuter?: number;
+    bookMode?: boolean;
     maxFontSizePx?: number;
     maxLineHeight?: number;
     sectionMarginCap?: number;
@@ -138,27 +169,13 @@ export function computeSmartFitScale(
 ): number {
   if (!sections?.length) return 1.0;
 
-  const isLand = settings.orientation === 'landscape';
-  const mmToPx = 3.779528;
-
-  let totalPxWidth = 210 * mmToPx;
-  let totalPxHeight = 297 * mmToPx;
-
-  if (settings.pageFormat === 'A5') {
-    totalPxWidth = (isLand ? 210 : 148) * mmToPx;
-    totalPxHeight = (isLand ? 148 : 210) * mmToPx;
-  } else if (settings.pageFormat === 'Letter') {
-    totalPxWidth = (isLand ? 11 : 8.5) * 96;
-    totalPxHeight = (isLand ? 8.5 : 11) * 96;
-  } else {
-    // A4 Default
-    totalPxWidth = (isLand ? 297 : 210) * mmToPx;
-    totalPxHeight = (isLand ? 210 : 297) * mmToPx;
-  }
+  const metrics = getLogicalPageMetrics(settings);
+  const totalPxWidth = metrics.logicalWidthPx;
+  const totalPxHeight = metrics.logicalHeightPx;
 
   const margins = getPageMargins(settings);
-  const paddingY = (margins.top + margins.bottom) * mmToPx;
-  const paddingX = (margins.left + margins.right) * mmToPx;
+  const paddingY = (margins.top + margins.bottom) * MM_TO_PX;
+  const paddingX = (margins.left + margins.right) * MM_TO_PX;
 
   const usableW = Math.max(200, totalPxWidth - paddingX);
   const usableH = Math.max(200, totalPxHeight - paddingY);
@@ -356,8 +373,14 @@ export function computeSmartFitScale(
 export function computeSmartColumnBalance(
   sections: SongSection[],
   settings: {
-    pageFormat?: 'A4' | 'A5' | 'Letter';
+    pageFormat?: PageFormat;
     orientation?: 'portrait' | 'landscape';
+    pagesPerSheet?: PagesPerSheet;
+    impositionMode?: ImpositionMode;
+    sheetGapMm?: number;
+    showCropMarks?: boolean;
+    showRegistrationMarks?: boolean;
+    cropMarkMarginMm?: number;
     columns?: number;
     titleFontSize?: number;
     artistFontSize?: number;
@@ -367,6 +390,13 @@ export function computeSmartColumnBalance(
     pageMargin?: number;
     pageMarginTopBottom?: number;
     pageMarginLeftRight?: number;
+    pageMarginTop?: number;
+    pageMarginBottom?: number;
+    pageMarginLeft?: number;
+    pageMarginRight?: number;
+    pageMarginInner?: number;
+    pageMarginOuter?: number;
+    bookMode?: boolean;
   },
   availColH: number,
   scale: number,
@@ -376,18 +406,10 @@ export function computeSmartColumnBalance(
   const lSize = (Number(settings.lyricsFontSize) || 12) * scale;
   const cSize = (Number(settings.chordsFontSize) || 12) * scale;
 
-  const isLand = settings.orientation === 'landscape';
-  const mmToPx = 3.779528;
-  let totalPxWidth = 210 * mmToPx;
-  if (settings.pageFormat === 'A5') {
-    totalPxWidth = (isLand ? 210 : 148) * mmToPx;
-  } else if (settings.pageFormat === 'Letter') {
-    totalPxWidth = (isLand ? 11 : 8.5) * 96;
-  } else if (isLand) {
-    totalPxWidth = 297 * mmToPx;
-  }
+  const metrics = getLogicalPageMetrics(settings);
+  const totalPxWidth = metrics.logicalWidthPx;
   const margins = getPageMargins(settings);
-  const usableWidth = Math.max(200, totalPxWidth - (margins.left + margins.right) * mmToPx);
+  const usableWidth = Math.max(200, totalPxWidth - (margins.left + margins.right) * MM_TO_PX);
   const colGap = colCount > 1 ? 24 : 0;
   const colWidth = (usableWidth - colGap * (colCount - 1)) / colCount;
   const maxMarkerLen = sections.reduce((max, section) => {
@@ -840,31 +862,13 @@ export function computeSongFitDebug(
   const nonEmptyLinesCount = rawLines.filter((l) => l.trim().length > 0).length;
   const sectionLinesCount = sections.reduce((acc, s) => acc + s.lines.length, 0);
 
-  const isLand = settings.orientation === 'landscape';
-  const mmToPx = 3.779528;
+  const metrics = getLogicalPageMetrics(settings);
+  const totalPxWidth = metrics.logicalWidthPx;
+  const totalPxHeight = metrics.logicalHeightPx;
 
-  let totalPxWidth = 210 * mmToPx;
-  let totalPxHeight = 297 * mmToPx;
-
-  switch (settings.pageFormat) {
-    case 'A4':
-      totalPxWidth = (isLand ? 297 : 210) * mmToPx;
-      totalPxHeight = (isLand ? 210 : 297) * mmToPx;
-      break;
-    case 'A5':
-      totalPxWidth = (isLand ? 210 : 148) * mmToPx;
-      totalPxHeight = (isLand ? 148 : 210) * mmToPx;
-      break;
-    case 'Letter':
-      totalPxWidth = (isLand ? 11 : 8.5) * 96;
-      totalPxHeight = (isLand ? 8.5 : 11) * 96;
-      break;
-  }
-
-  const marginMmX = settings.pageMargin ?? 5;
-  const marginMmY = Math.round((settings.pageMargin ?? 5) * 1.2);
-  const paddingY = marginMmY * 2 * mmToPx;
-  const paddingX = marginMmX * 2 * mmToPx;
+  const margins = getPageMargins(settings);
+  const paddingY = (margins.top + margins.bottom) * MM_TO_PX;
+  const paddingX = (margins.left + margins.right) * MM_TO_PX;
 
   const usableW = Math.max(200, totalPxWidth - paddingX);
   const usableH = Math.max(200, totalPxHeight - paddingY);
@@ -1064,8 +1068,14 @@ export function getDisplayColor(colorHex: string): string {
 export function computeSmartFitLineMargin(
   sections: SongSection[],
   settings: {
-    pageFormat?: 'A4' | 'A5' | 'Letter';
+    pageFormat?: PageFormat;
     orientation?: 'portrait' | 'landscape';
+    pagesPerSheet?: PagesPerSheet;
+    impositionMode?: ImpositionMode;
+    sheetGapMm?: number;
+    showCropMarks?: boolean;
+    showRegistrationMarks?: boolean;
+    cropMarkMarginMm?: number;
     columns?: number;
     titleFontSize?: number;
     artistFontSize?: number;
@@ -1076,6 +1086,13 @@ export function computeSmartFitLineMargin(
     pageMargin?: number;
     pageMarginTopBottom?: number;
     pageMarginLeftRight?: number;
+    pageMarginTop?: number;
+    pageMarginBottom?: number;
+    pageMarginLeft?: number;
+    pageMarginRight?: number;
+    pageMarginInner?: number;
+    pageMarginOuter?: number;
+    bookMode?: boolean;
     maxFontSizePx?: number;
     maxLineHeight?: number;
     sectionMarginCap?: number;
@@ -1087,26 +1104,13 @@ export function computeSmartFitLineMargin(
 ): number {
   if (!settings.smartFit || !sections?.length) return 5;
 
-  const isLand = settings.orientation === 'landscape';
-  const mmToPx = 3.779528;
-
-  let totalPxWidth = 210 * mmToPx;
-  let totalPxHeight = 297 * mmToPx;
-
-  if (settings.pageFormat === 'A5') {
-    totalPxWidth = (isLand ? 210 : 148) * mmToPx;
-    totalPxHeight = (isLand ? 148 : 210) * mmToPx;
-  } else if (settings.pageFormat === 'Letter') {
-    totalPxWidth = (isLand ? 11 : 8.5) * 96;
-    totalPxHeight = (isLand ? 8.5 : 11) * 96;
-  } else {
-    totalPxWidth = (isLand ? 297 : 210) * mmToPx;
-    totalPxHeight = (isLand ? 210 : 297) * mmToPx;
-  }
+  const metrics = getLogicalPageMetrics(settings);
+  const totalPxWidth = metrics.logicalWidthPx;
+  const totalPxHeight = metrics.logicalHeightPx;
 
   const margins = getPageMargins(settings);
-  const paddingY = (margins.top + margins.bottom) * mmToPx;
-  const paddingX = (margins.left + margins.right) * mmToPx;
+  const paddingY = (margins.top + margins.bottom) * MM_TO_PX;
+  const paddingX = (margins.left + margins.right) * MM_TO_PX;
 
   const usableW = Math.max(200, totalPxWidth - paddingX);
   const usableH = Math.max(200, totalPxHeight - paddingY);

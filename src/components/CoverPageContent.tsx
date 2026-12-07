@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import { PrintSettings } from '../types';
 import { Book } from 'lucide-react';
-import { resolveCoverUrl } from '../utils';
+import { getLogicalPageMetrics, resolveCoverUrl } from '../utils';
 
 interface CoverPageContentProps {
   variant: 'front' | 'back';
@@ -65,7 +65,11 @@ export function CoverPageContent({
   const customImage = coverCustomImage;
   const imagePosition = coverImagePosition || 'replace-qr';
   const alignment = coverAlignment || 'center';
-  const isLandscape = settings.orientation === 'landscape';
+
+  const pageMetrics = getLogicalPageMetrics(settings);
+  const isLandscape = pageMetrics.logicalOrientation === 'landscape';
+  const minEdgeMm = Math.min(pageMetrics.logicalWidthMm, pageMetrics.logicalHeightMm);
+  const coverScale = Math.min(1.42, Math.max(0.62, minEdgeMm / 210));
 
   useEffect(() => {
     if (!showQr || !qrTarget) {
@@ -101,60 +105,72 @@ export function CoverPageContent({
     };
   }, [qrTarget, showQr, isFront]);
 
-  const qrSizeClass = isLandscape
-    ? 'w-32 h-32 sm:w-36 sm:h-36 md:w-40 md:h-40'
-    : 'w-44 h-44 sm:w-52 sm:h-52 md:w-60 md:h-60';
-
-  const titleSizeClass = isLandscape
-    ? 'text-3xl sm:text-4xl md:text-5xl'
-    : 'text-4xl sm:text-5xl md:text-6xl';
+  const qrSizePx = Math.round((isLandscape ? 160 : 225) * coverScale);
+  const titleFontPx = Math.round((isLandscape ? 46 : 56) * coverScale);
+  const subtitleFontPx = Math.round((isLandscape ? 16 : 19) * coverScale);
+  const urlFontPx = Math.round((isLandscape ? 14 : 16) * coverScale);
+  const padPx = Math.round((isLandscape ? 26 : 36) * coverScale);
+  const blockGapPx = Math.round((isLandscape ? 18 : 26) * coverScale);
 
   return (
     <div
-      className="w-full h-full flex flex-col justify-between p-6 sm:p-8 md:p-10 text-zinc-900 bg-white print:text-black print:bg-white select-none"
+      className="w-full h-full flex flex-col justify-between text-zinc-900 bg-white print:text-black print:bg-white select-none"
       style={{
+        padding: `${padPx}px`,
         textAlign: alignment,
         fontFamily: settings.fontFamily || 'Inter, sans-serif',
       }}
     >
       <div
-        className={`flex-1 flex flex-col justify-center ${alignment === 'center' ? 'items-center' : 'items-start'} ${isLandscape ? 'space-y-4 md:space-y-6' : 'space-y-6 md:space-y-8'} my-auto`}
+        className={`flex-1 flex flex-col justify-center ${alignment === 'center' ? 'items-center' : 'items-start'} my-auto`}
+        style={{ gap: `${blockGapPx}px` }}
       >
         {customImage && imagePosition === 'above-title' && (
-          <div className="max-w-xs max-h-28 sm:max-h-36 mb-2 overflow-hidden rounded-xl shadow-xs">
+          <div className="max-w-xs mb-1 overflow-hidden rounded-xl shadow-xs">
             <img
               src={customImage}
               alt={isFront ? 'Cover Artwork' : 'Back Cover Artwork'}
-              className="max-h-28 sm:max-h-36 w-auto object-contain mx-auto"
+              style={{ maxHeight: `${Math.round(130 * coverScale)}px` }}
+              className="w-auto object-contain mx-auto"
             />
           </div>
         )}
 
         <div className="w-full max-w-4xl px-2">
           <h1
-            className={`${titleSizeClass} font-black uppercase tracking-tight leading-tight text-zinc-900 print:text-black`}
-            style={settings.titleColor ? { color: settings.titleColor } : {}}
+            className="font-black uppercase tracking-tight leading-tight text-zinc-900 print:text-black"
+            style={{
+              fontSize: `${titleFontPx}px`,
+              ...(settings.titleColor ? { color: settings.titleColor } : {}),
+            }}
           >
             {displayTitle}
           </h1>
 
           {subtitle && (
-            <p className="mt-2 text-base sm:text-lg md:text-xl font-medium opacity-80 max-w-2xl mx-auto leading-snug">
+            <p
+              className="mt-2 font-medium opacity-80 max-w-2xl mx-auto leading-snug"
+              style={{ fontSize: `${subtitleFontPx}px` }}
+            >
               {subtitle}
             </p>
           )}
 
           {coverShowDedication !== false && coverDedication?.trim() && (
-            <div className="mt-4 mb-2 max-w-xl mx-auto px-4 py-2.5 rounded-lg bg-black/5 border border-black/10 italic text-sm sm:text-base font-serif opacity-90 leading-relaxed shadow-2xs">
+            <div
+              className="mt-4 mb-2 max-w-xl mx-auto px-4 py-2.5 rounded-lg bg-black/5 border border-black/10 italic font-serif opacity-90 leading-relaxed shadow-2xs"
+              style={{ fontSize: `${Math.round(15 * coverScale)}px` }}
+            >
               &ldquo;{coverDedication.trim()}&rdquo;
             </div>
           )}
 
           {displayUrl && (
             <div
-              className={`flex items-center gap-2 ${alignment === 'center' ? 'justify-center' : 'justify-start'} text-sm sm:text-base font-medium opacity-80 mt-2.5`}
+              className={`flex items-center gap-2 ${alignment === 'center' ? 'justify-center' : 'justify-start'} font-medium opacity-80 mt-2.5`}
+              style={{ fontSize: `${urlFontPx}px` }}
             >
-              <Book className="w-4 h-4 sm:w-5 sm:h-5 shrink-0 opacity-80" />
+              <Book className="w-4 h-4 shrink-0 opacity-80" />
               <span className="tracking-wide">{displayUrl}</span>
             </div>
           )}
@@ -166,29 +182,31 @@ export function CoverPageContent({
               <img
                 src={customImage}
                 alt={isFront ? 'Custom Cover Art' : 'Custom Back Cover Art'}
-                className={`${qrSizeClass} object-contain rounded-lg`}
+                style={{ width: `${qrSizePx}px`, height: `${qrSizePx}px` }}
+                className="object-contain rounded-lg"
               />
             </div>
           ) : (
             showQr &&
             qrCodeDataUrl && (
-              <div className="p-3 sm:p-4 bg-white rounded-2xl shadow-sm border border-black/5 print:border-none print:shadow-none print:bg-transparent transition-transform hover:scale-[1.02]">
+              <div className="p-3 bg-white rounded-2xl shadow-sm border border-black/5 print:border-none print:shadow-none print:bg-transparent transition-transform hover:scale-[1.02]">
                 <img
                   src={qrCodeDataUrl}
                   alt={`QR Code to ${qrTarget}`}
-                  className={`${qrSizeClass} object-contain`}
-                  style={{ mixBlendMode: 'multiply' }}
+                  style={{ width: `${qrSizePx}px`, height: `${qrSizePx}px`, mixBlendMode: 'multiply' }}
+                  className="object-contain"
                 />
               </div>
             )
           )}
 
           {customImage && imagePosition === 'below-qr' && showQr && (
-            <div className="mt-3 max-h-20 sm:max-h-24 overflow-hidden rounded-lg shadow-xs">
+            <div className="mt-3 overflow-hidden rounded-lg shadow-xs">
               <img
                 src={customImage}
                 alt={isFront ? 'Cover Graphic' : 'Back Cover Graphic'}
-                className="max-h-20 sm:max-h-24 w-auto object-contain mx-auto"
+                style={{ maxHeight: `${Math.round(88 * coverScale)}px` }}
+                className="w-auto object-contain mx-auto"
               />
             </div>
           )}
@@ -205,7 +223,10 @@ export function CoverPageContent({
               borderColor: settings.separatorLineColor || '#a1a1aa',
             }}
           />
-          <p className="text-[11px] sm:text-xs leading-relaxed opacity-75 max-w-2xl mx-auto whitespace-pre-line">
+          <p
+            className="leading-relaxed opacity-75 max-w-2xl mx-auto whitespace-pre-line"
+            style={{ fontSize: `${Math.max(9, Math.round(11.5 * coverScale))}px` }}
+          >
             {footerText}
           </p>
         </div>

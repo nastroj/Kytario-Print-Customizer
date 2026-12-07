@@ -19,6 +19,22 @@ export function getChangedSettingsList(
     changes.push({ key: 'pageFormat', label: 'Paper Format', section: 'layout' });
   if (draft.orientation !== applied.orientation)
     changes.push({ key: 'orientation', label: 'Orientation', section: 'layout' });
+  if ((draft.pagesPerSheet ?? 1) !== (applied.pagesPerSheet ?? 1))
+    changes.push({ key: 'pagesPerSheet', label: 'Pages per Sheet', section: 'layout' });
+  if ((draft.impositionMode ?? 'sequential') !== (applied.impositionMode ?? 'sequential'))
+    changes.push({ key: 'impositionMode', label: 'Imposition Mode', section: 'layout' });
+  if ((draft.sheetGapMm ?? 0) !== (applied.sheetGapMm ?? 0))
+    changes.push({ key: 'sheetGapMm', label: 'Sheet Cell Spacing', section: 'layout' });
+  if (Boolean(draft.showCropMarks) !== Boolean(applied.showCropMarks))
+    changes.push({ key: 'showCropMarks', label: 'Crop Marks', section: 'layout' });
+  if (Boolean(draft.showRegistrationMarks) !== Boolean(applied.showRegistrationMarks))
+    changes.push({
+      key: 'showRegistrationMarks',
+      label: 'Registration & Fold Marks',
+      section: 'layout',
+    });
+  if ((draft.cropMarkMarginMm ?? 6) !== (applied.cropMarkMarginMm ?? 6))
+    changes.push({ key: 'cropMarkMarginMm', label: 'Trim / Bleed Margin', section: 'layout' });
   if (draft.bookMode !== applied.bookMode)
     changes.push({ key: 'bookMode', label: 'Book Mode', section: 'layout' });
   if (draft.pageNumberPosition !== applied.pageNumberPosition)
@@ -233,8 +249,11 @@ export function UnappliedSettingsBanner({
           </div>
           <p className="text-[11px] text-amber-900/80 truncate">
             <span className="font-medium text-amber-950">Current layout:</span>{' '}
-            {currentSettings.pageFormat} {currentSettings.orientation},{' '}
-            {currentSettings.lyricsFontSize}pt lyrics
+            {currentSettings.pageFormat} {currentSettings.orientation}
+            {(currentSettings.pagesPerSheet ?? 1) > 1
+              ? ` (${currentSettings.pagesPerSheet}-up${currentSettings.pagesPerSheet === 2 && currentSettings.impositionMode === 'booklet' ? ' booklet' : ''})`
+              : ''}
+            , {currentSettings.lyricsFontSize}pt lyrics
             <span className="mx-1.5 opacity-40">•</span>
             <span className="font-medium text-amber-950">Pending:</span> {displayedLabels}
           </p>

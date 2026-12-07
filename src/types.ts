@@ -36,9 +36,33 @@ export interface SongbookData {
   [key: string]: any;
 }
 
+export type PageFormat =
+  | 'A3'
+  | 'A4'
+  | 'A5'
+  | 'A6'
+  | 'B4'
+  | 'B5'
+  | 'Letter'
+  | 'Legal'
+  | 'Tabloid'
+  | 'Statement'
+  | 'SRA3'
+  | 'SRA4';
+
+export type PagesPerSheet = 1 | 2 | 4 | 6 | 8;
+
+export type ImpositionMode = 'sequential' | 'booklet';
+
 export interface PrintSettings {
-  pageFormat: 'A4' | 'A5' | 'Letter';
+  pageFormat: PageFormat;
   orientation: 'portrait' | 'landscape';
+  pagesPerSheet?: PagesPerSheet; // 1 (default), 2, 4, 6, 8 pages per physical sheet
+  impositionMode?: ImpositionMode; // 'sequential' (default) or 'booklet' (saddle-stitch 2-up)
+  sheetGapMm?: number; // Spacing/gutter between pages on multi-page sheets in mm (default: 0)
+  showCropMarks?: boolean; // Prepress corner trim / crop marks + N-up cut ticks (default: false)
+  showRegistrationMarks?: boolean; // Center fold/spine ticks + registration crosshairs (default: false)
+  cropMarkMarginMm?: number; // Outer trim/bleed margin around crop marks in mm (default: 6)
   columns: number;
   titleColor: string;
   artistColor: string;
@@ -77,7 +101,7 @@ export interface PrintSettings {
   pageMarginTop?: number; // Top margin in mm (default: 6)
   pageMarginBottom?: number; // Bottom margin in mm (default: 6)
   pageMarginLeft?: number; // Left margin in mm (when bookMode is false, default: 5)
-  pageMarginRight?: number; // Right margin in mm (when bookMode is false, default: 5)
+  pageMarginRight?: number; // Right margin in mm (when bookMode is true, default: 5)
   pageMarginInner?: number; // Inner (binding/gutter) margin in mm (when bookMode is true, default: 5)
   pageMarginOuter?: number; // Outer margin in mm (when bookMode is true, default: 5)
   bookMode?: boolean; // Book mode (facing pages: inner/outer margins, alternating page numbers)

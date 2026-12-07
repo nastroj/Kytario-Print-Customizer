@@ -10,7 +10,7 @@ import {
   Sparkles,
   RotateCw,
 } from 'lucide-react';
-import { GenerationProgress, GeneratedFileInfo } from '../hooks/useBackgroundPdfGenerator';
+import type { GenerationProgress, GeneratedFileInfo } from '../hooks/useBackgroundPdfGenerator';
 
 interface BackgroundPdfProgressModalProps {
   isGenerating: boolean;

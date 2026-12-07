@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { FolderOpen, Music, Check, ChevronRight, X, Loader2 } from 'lucide-react';
-import { ProjectSongbookChoice } from '../utils/api';
+import type { ProjectSongbookChoice } from '../utils/api';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 
 interface ProjectSongbookSelectModalProps {

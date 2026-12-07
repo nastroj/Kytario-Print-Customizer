@@ -7,6 +7,7 @@ import React, {
   memo,
   useCallback,
 } from 'react';
+import { flushSync } from 'react-dom';
 import { SongbookData, PrintSettings, Song, ZoomMode } from '../types';
 import { SongDisplay } from './SongDisplay';
 import { FrontCoverPage } from './FrontCoverPage';
@@ -16,8 +17,14 @@ import {
   getDisplayColor,
   computeSongFitDebug,
   getPageMargins,
+  getLogicalPageMetrics,
+  buildSheetAssignments,
+  computeSheetMarksGeometry,
+  MM_TO_PX,
   balanceColumns,
   getColumnHeight,
+  type LogicalPageMetrics,
+  type SheetMarksGeometry,
 } from '../utils';
 import { isDebugHudConfigured } from '../config';
 import { BookOpen, Loader2, FileText, Bug, Search, X } from 'lucide-react';
@@ -57,22 +64,18 @@ interface TocPage {
   columns: number;
 }
 
+const INITIAL_EAGER_PAGES = 4;
+const OVERSCAN_BEFORE = 2;
+const OVERSCAN_AFTER = 3;
+
 // On-Screen Print Margin Guides & Physical Sheet Crop Marks Overlay
 const VirtualPage = memo(function VirtualPage({
   children,
-  isScaled,
-  scaledWidth,
-  scaledHeight,
-  defaultWidth,
   defaultHeight,
   id,
   shouldCenter = true,
 }: {
   children: React.ReactNode;
-  isScaled: boolean;
-  scaledWidth: number;
-  scaledHeight: number;
-  defaultWidth: string;
   defaultHeight: string;
   id?: string;
   shouldCenter?: boolean;
@@ -82,18 +85,114 @@ const VirtualPage = memo(function VirtualPage({
       id={id}
       className={`${shouldCenter ? 'mx-auto' : 'ml-0 mr-auto'} mb-6 sm:mb-10 print:mb-0 print:mx-0 shrink-0 song-page-outer-wrapper`}
       style={{
-        width: isScaled ? `${scaledWidth}px` : 'fit-content',
-        height: isScaled ? `${scaledHeight}px` : 'auto',
-        minHeight: isScaled ? `${scaledHeight}px` : defaultHeight,
-        minWidth: isScaled ? `${scaledWidth}px` : defaultWidth,
+        width: 'var(--preview-scaled-w)',
+        height: 'var(--preview-scaled-h)',
+        minHeight: 'var(--preview-scaled-h)',
+        minWidth: 'var(--preview-scaled-w)',
         position: 'relative',
         overflowAnchor: 'none',
         contentVisibility: 'auto',
-        containIntrinsicSize: isScaled ? `0 ${scaledHeight}px` : `0 ${defaultHeight}`,
+        containIntrinsicSize: `0 ${defaultHeight}`,
       }}
     >
       {children}
     </div>
+  );
+});
+
+// Lightweight placeholder card rendered for off-screen pages until scrolled into view
+const PagePlaceholder = memo(function PagePlaceholder({
+  cssWidth,
+  cssHeight,
+  label,
+}: {
+  cssWidth: string;
+  cssHeight: string;
+  label: string;
+}) {
+  return (
+    <div
+      className="bg-white text-zinc-400 shadow-md print:shadow-none border border-black/5 flex flex-col justify-between p-[10mm] overflow-hidden origin-top-left select-none"
+      style={{
+        width: cssWidth,
+        height: cssHeight,
+        minHeight: cssHeight,
+        maxHeight: cssHeight,
+        boxSizing: 'border-box',
+        transform: 'scale(var(--preview-scale, 1))',
+        transformOrigin: 'top left',
+        position: 'absolute',
+        top: 0,
+        left: 0,
+      }}
+    >
+      <div className="flex items-center justify-between">
+        <div className="h-3.5 w-36 rounded bg-zinc-100" />
+        <div className="h-6 w-6 rounded-[5px] bg-zinc-100" />
+      </div>
+      <div className="space-y-4 my-auto opacity-60">
+        <div className="space-y-2">
+          <div className="h-2.5 w-3/4 rounded bg-zinc-100" />
+          <div className="h-2.5 w-2/3 rounded bg-zinc-100" />
+          <div className="h-2.5 w-4/5 rounded bg-zinc-100" />
+          <div className="h-2.5 w-1/2 rounded bg-zinc-100" />
+        </div>
+        <div className="space-y-2">
+          <div className="h-2.5 w-2/3 rounded bg-zinc-100" />
+          <div className="h-2.5 w-5/6 rounded bg-zinc-100" />
+          <div className="h-2.5 w-3/5 rounded bg-zinc-100" />
+        </div>
+      </div>
+      <div className="text-[11px] font-medium text-zinc-400 text-center truncate">{label}</div>
+    </div>
+  );
+});
+
+// Crisp SVG overlay for prepress crop marks, N-up cut guides, center fold ticks & registration targets
+const SheetMarksOverlay = memo(function SheetMarksOverlay({
+  metrics,
+  marks,
+}: {
+  metrics: LogicalPageMetrics;
+  marks: SheetMarksGeometry;
+}) {
+  if (marks.lines.length === 0 && marks.targets.length === 0) return null;
+
+  return (
+    <svg
+      className="pointer-events-none absolute inset-0 w-full h-full z-20"
+      viewBox={`0 0 ${metrics.sheetWidthMm} ${metrics.sheetHeightMm}`}
+      preserveAspectRatio="none"
+      aria-hidden="true"
+    >
+      {marks.lines.map((line, idx) => {
+        const isCut = line.kind === 'cut';
+        const isFold = line.kind === 'fold';
+        return (
+          <line
+            key={idx}
+            x1={line.x1}
+            y1={line.y1}
+            x2={line.x2}
+            y2={line.y2}
+            stroke={isCut ? '#a1a1aa' : isFold ? '#52525b' : '#27272a'}
+            strokeWidth={isCut ? 0.18 : 0.22}
+            strokeDasharray={isCut ? '1.8 1.4' : isFold ? '2.2 1.6' : undefined}
+          />
+        );
+      })}
+      {marks.targets.map((target, idx) => {
+        const arm = target.r * 1.45;
+        return (
+          <g key={`reg-${idx}`} stroke="#18181b" strokeWidth={0.18} fill="none">
+            <circle cx={target.cx} cy={target.cy} r={target.r} />
+            <circle cx={target.cx} cy={target.cy} r={target.r * 0.4} />
+            <line x1={target.cx - arm} y1={target.cy} x2={target.cx + arm} y2={target.cy} />
+            <line x1={target.cx} y1={target.cy - arm} x2={target.cx} y2={target.cy + arm} />
+          </g>
+        );
+      })}
+    </svg>
   );
 });
 
@@ -106,12 +205,11 @@ interface SongPagesListProps {
   title: string;
   settings: PrintSettings;
   tocPages: TocPage[];
-  cssWidth: string;
-  cssHeight: string;
-  scaledWidth: number;
-  scaledHeight: number;
-  effectiveScale: number;
-  isScaled: boolean;
+  metrics: LogicalPageMetrics;
+  visibleStart: number;
+  visibleEnd: number;
+  renderAll: boolean;
+  onSlotMapChange?: (idToSlotIndex: Map<string, number>, totalSlots: number) => void;
   onScrollToSong: (id: string) => void;
   isDebugMode?: boolean;
   shouldCenter?: boolean;
@@ -121,35 +219,43 @@ interface SongPageProps {
   song: Song;
   i: number;
   settings: PrintSettings;
-  isScaled: boolean;
-  scaledWidth: number;
-  scaledHeight: number;
   cssWidth: string;
   cssHeight: string;
   shouldCenter: boolean;
   isDebugMode: boolean;
   pageContainerClass: string;
-  effectiveScale: number;
   tocPagesLength: number;
-  showFrontCover?: boolean;
-  showTableOfContents?: boolean;
+  isMounted: boolean;
 }
 
 const SongPage = memo(function SongPage({
   song,
   i,
   settings,
-  isScaled,
-  scaledWidth,
-  scaledHeight,
   cssWidth,
   cssHeight,
   shouldCenter,
   isDebugMode,
   pageContainerClass,
-  effectiveScale,
   tocPagesLength,
+  isMounted,
 }: SongPageProps) {
+  if (!isMounted) {
+    return (
+      <VirtualPage
+        id={`song-${i}`}
+        defaultHeight={cssHeight}
+        shouldCenter={shouldCenter}
+      >
+        <PagePlaceholder
+          cssWidth={cssWidth}
+          cssHeight={cssHeight}
+          label={`${i + 1}. ${song.title || song.name || 'Song'}`}
+        />
+      </VirtualPage>
+    );
+  }
+
   const songDocPageIndex =
     (settings.showFrontCover !== false ? 1 : 0) +
     (settings.showTableOfContents !== false ? tocPagesLength : 0) +
@@ -158,12 +264,7 @@ const SongPage = memo(function SongPage({
 
   return (
     <VirtualPage
-      key={`song-page-${song.id ?? 'item'}-${i}`}
       id={`song-${i}`}
-      isScaled={isScaled}
-      scaledWidth={scaledWidth}
-      scaledHeight={scaledHeight}
-      defaultWidth={cssWidth}
       defaultHeight={cssHeight}
       shouldCenter={shouldCenter}
     >
@@ -173,9 +274,9 @@ const SongPage = memo(function SongPage({
           width: cssWidth,
           height: cssHeight,
           padding: `${m.top}mm ${m.right}mm ${m.bottom}mm ${m.left}mm`,
-          transform: isScaled ? `scale(${effectiveScale})` : 'none',
+          transform: 'scale(var(--preview-scale, 1))',
           transformOrigin: 'top left',
-          position: isScaled ? 'absolute' : 'relative',
+          position: 'absolute',
           top: 0,
           left: 0,
         }}
@@ -200,16 +301,17 @@ const SongPagesList = memo(function SongPagesList({
   title,
   settings,
   tocPages,
-  cssWidth,
-  cssHeight,
-  scaledWidth,
-  scaledHeight,
-  effectiveScale,
-  isScaled,
+  metrics,
+  visibleStart,
+  visibleEnd,
+  renderAll,
+  onSlotMapChange,
   onScrollToSong,
   isDebugMode = false,
   shouldCenter = true,
 }: SongPagesListProps) {
+  const cssWidth = metrics.logicalCssWidth;
+  const cssHeight = metrics.logicalCssHeight;
   const numColWidth = useMemo(() => {
     if (songs.length >= 100) return '2.8em';
     if (songs.length >= 10) return '2.1em';
@@ -232,26 +334,424 @@ const SongPagesList = memo(function SongPagesList({
   const pageContainerClass =
     'bg-white text-zinc-900 shadow-md print:shadow-none border border-black/5';
 
+  const hasFrontCover = settings.showFrontCover !== false && songs.length > 0;
+  const hasBackCover = settings.showBackCover !== false && songs.length > 0;
+
+  const renderTocInner = (tocPage: TocPage) => {
+    const columnsData = tocPage.columnsData || balanceColumns(tocPage.items, tocPage.columns);
+    return (
+      <>
+        {/* Page Header */}
+        <div className="text-center shrink-0" style={{ marginBottom: '10px' }}>
+          {tocPage.isFirstPage ? (
+            <h1
+              className="font-bold uppercase tracking-tight toc-title-header truncate px-2"
+              style={{
+                color: getDisplayColor(settings.titleColor),
+                fontSize: `${Math.round(safeTitleSize * 1.15)}px`,
+                lineHeight: 1.2,
+              }}
+            >
+              {title}
+            </h1>
+          ) : (
+            <h2
+              className="font-bold uppercase tracking-tight toc-title-header truncate px-2"
+              style={{
+                color: getDisplayColor(settings.titleColor),
+                fontSize: `${Math.round(safeTitleSize * 1.15)}px`,
+                lineHeight: 1.2,
+              }}
+            >
+              {title}
+            </h2>
+          )}
+        </div>
+
+        {/* Columns of Song Titles (CSS Grid for balanced, unclipped columns) */}
+        <div
+          className="flex-1 min-h-0 grid toc-columns-body overflow-hidden"
+          style={{
+            gridTemplateColumns: `repeat(${tocPage.columns}, minmax(0, 1fr))`,
+            columnGap: tocPage.columns >= 3 ? '1.75rem' : '2.25rem',
+            color: getDisplayColor(settings.tocColor || settings.lyricsColor),
+            alignItems: 'start',
+            alignContent: 'start',
+          }}
+        >
+          {columnsData.map((colItems, colIdx) => (
+            <div key={colIdx} className="min-w-0 flex flex-col">
+              {colItems.map((item, itemIdx) => {
+                const fullTitle = `${item.originalIndex! + 1}. ${item.title}${item.artist ? ` - ${item.artist}` : ''}`;
+                return (
+                  <div
+                    key={`toc-col-${colIdx}-item-${item.originalIndex ?? itemIdx}-${itemIdx}`}
+                    className="shrink-0 max-w-full"
+                    style={{
+                      marginBottom: `${rowMarginBottomPx}px`,
+                      boxSizing: 'border-box',
+                    }}
+                  >
+                    {showDividers && item.groupLetter && itemIdx > 0 && (
+                      <div
+                        className="border-t w-full select-none"
+                        style={{
+                          height: '1px',
+                          marginTop: '3px',
+                          marginBottom: '3px',
+                          borderColor: getDisplayColor(settings.sectionLineColor || '#a1a1aa'),
+                          opacity: 0.35,
+                          boxSizing: 'border-box',
+                        }}
+                      />
+                    )}
+                    <a
+                      href={`#song-${item.originalIndex}`}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        onScrollToSong(`song-${item.originalIndex}`);
+                      }}
+                      title={fullTitle}
+                      className="flex items-center w-full max-w-full group cursor-pointer transition-colors hover:opacity-85 touch-manipulation active:opacity-60 overflow-hidden"
+                      style={{
+                        color: 'inherit',
+                        textDecoration: 'none',
+                        height: `${rowLineHeightPx + rowPaddingYPx * 2}px`,
+                        paddingTop: `${rowPaddingYPx}px`,
+                        paddingBottom: `${rowPaddingYPx}px`,
+                        lineHeight: `${rowLineHeightPx}px`,
+                        boxSizing: 'border-box',
+                      }}
+                    >
+                      {hasLetterGrouping && (
+                        <span
+                          className="shrink-0 font-bold select-none text-left toc-group-letter"
+                          style={{
+                            width: letterColWidth,
+                            minWidth: letterColWidth,
+                            color: getDisplayColor(settings.titleColor),
+                            opacity: 0.9,
+                            fontSize: '1.05em',
+                          }}
+                        >
+                          {item.groupLetter || ''}
+                        </span>
+                      )}
+                      <span
+                        className="shrink-0 text-right tabular-nums font-semibold pr-2 select-none toc-song-number"
+                        style={{
+                          width: numColWidth,
+                          color: getDisplayColor(settings.titleColor),
+                          opacity: 0.8,
+                        }}
+                      >
+                        {item.originalIndex! + 1}.
+                      </span>
+                      <span className="truncate flex-1 min-w-0">
+                        <span className="font-medium group-hover:underline toc-song-title">
+                          {item.title}
+                        </span>
+                        {item.artist && (
+                          <span
+                            className="font-normal ml-1.5 toc-song-artist"
+                            style={{
+                              color: getDisplayColor(
+                                settings.tocArtistColor || settings.artistColor || '#52525b',
+                              ),
+                              opacity: 0.85,
+                              fontSize: '0.92em',
+                            }}
+                          >
+                            - {item.artist}
+                          </span>
+                        )}
+                      </span>
+                    </a>
+                  </div>
+                );
+              })}
+            </div>
+          ))}
+        </div>
+      </>
+    );
+  };
+
+  type LogicalDescriptor =
+    | { id: string; kind: 'front-cover'; docPageIndex: number }
+    | { id: string; kind: 'toc'; tocPage: TocPage; docPageIndex: number }
+    | { id: string; kind: 'song'; song: Song; songIndex: number; docPageIndex: number }
+    | { id: string; kind: 'back-cover'; docPageIndex: number };
+
+  const composedSheetsData = useMemo(() => {
+    if (!metrics.isComposedSheet || songs.length === 0) return null;
+    const logicalPages: LogicalDescriptor[] = [];
+    if (hasFrontCover) {
+      logicalPages.push({
+        id: 'front-cover-page',
+        kind: 'front-cover',
+        docPageIndex: logicalPages.length,
+      });
+    }
+    for (const tocPage of tocPages) {
+      logicalPages.push({
+        id: tocPage.isFirstPage ? 'toc-page' : `toc-page-${tocPage.pageIndex}`,
+        kind: 'toc',
+        tocPage,
+        docPageIndex: logicalPages.length,
+      });
+    }
+    songs.forEach((song, i) => {
+      logicalPages.push({
+        id: `song-${i}`,
+        kind: 'song',
+        song,
+        songIndex: i,
+        docPageIndex: logicalPages.length,
+      });
+    });
+    if (hasBackCover) {
+      logicalPages.push({
+        id: 'back-cover-page',
+        kind: 'back-cover',
+        docPageIndex: logicalPages.length,
+      });
+    }
+    const { sheets } = buildSheetAssignments(logicalPages.length, settings, hasBackCover);
+    const marks = computeSheetMarksGeometry(metrics);
+    return { logicalPages, sheets, marks };
+  }, [metrics, songs, hasFrontCover, hasBackCover, tocPages, settings]);
+
+  // Report ID -> slot index mapping so anchor navigation can mount & scroll to any page on demand
+  useEffect(() => {
+    if (!onSlotMapChange) return;
+    const map = new Map<string, number>();
+    if (composedSheetsData && songs.length > 0) {
+      composedSheetsData.sheets.forEach((sheet, sheetSlotIdx) => {
+        map.set(`sheet-${sheet.sheetIndex}`, sheetSlotIdx);
+        for (const cell of sheet.cells) {
+          if (cell.logicalPageIndex !== null) {
+            const desc = composedSheetsData.logicalPages[cell.logicalPageIndex];
+            if (desc) map.set(desc.id, sheetSlotIdx);
+          }
+        }
+      });
+      onSlotMapChange(map, composedSheetsData.sheets.length);
+      return;
+    }
+
+    let slotIdx = 0;
+    if (hasFrontCover) {
+      map.set('front-cover-page', slotIdx++);
+    }
+    for (const tocPage of tocPages) {
+      map.set(tocPage.isFirstPage ? 'toc-page' : `toc-page-${tocPage.pageIndex}`, slotIdx++);
+    }
+    for (let i = 0; i < songs.length; i++) {
+      map.set(`song-${i}`, slotIdx++);
+    }
+    if (hasBackCover) {
+      map.set('back-cover-page', slotIdx++);
+    }
+    onSlotMapChange(map, slotIdx);
+  }, [composedSheetsData, songs.length, hasFrontCover, hasBackCover, tocPages, onSlotMapChange]);
+
+  const isSlotMounted = (slotIndex: number) =>
+    renderAll || (slotIndex >= visibleStart && slotIndex <= visibleEnd);
+
+  if (composedSheetsData && songs.length > 0) {
+    const { logicalPages, sheets, marks } = composedSheetsData;
+    return (
+      <>
+        {sheets.map((sheet, sheetSlotIdx) => {
+          const mounted = isSlotMounted(sheetSlotIdx);
+          return (
+            <VirtualPage
+              key={`sheet-${sheet.sheetIndex}`}
+              id={`sheet-${sheet.sheetIndex}`}
+              defaultHeight={metrics.sheetCssHeight}
+              shouldCenter={shouldCenter}
+            >
+              {mounted ? (
+                <div
+                  className={`${pageContainerClass} print-composed-sheet origin-top-left relative overflow-hidden bg-white`}
+                  style={{
+                    width: metrics.sheetCssWidth,
+                    height: metrics.sheetCssHeight,
+                    minHeight: metrics.sheetCssHeight,
+                    maxHeight: metrics.sheetCssHeight,
+                    boxSizing: 'border-box',
+                    transform: 'scale(var(--preview-scale, 1))',
+                    transformOrigin: 'top left',
+                    position: 'absolute',
+                    top: 0,
+                    left: 0,
+                  }}
+                >
+                  {sheet.cells.map((cell, cellIdx) => {
+                    const descriptor =
+                      cell.logicalPageIndex !== null ? logicalPages[cell.logicalPageIndex] : null;
+                    if (!descriptor) {
+                      return (
+                        <div
+                          key={`blank-${sheet.sheetIndex}-${cellIdx}`}
+                          style={{
+                            position: 'absolute',
+                            left: `${cell.xMm}mm`,
+                            top: `${cell.yMm}mm`,
+                            width: `${cell.widthMm}mm`,
+                            height: `${cell.heightMm}mm`,
+                          }}
+                          className="bg-white"
+                        />
+                      );
+                    }
+                    const m = getPageMargins(settings, descriptor.docPageIndex);
+                    return (
+                      <div
+                        key={descriptor.id}
+                        style={{
+                          position: 'absolute',
+                          left: `${cell.xMm}mm`,
+                          top: `${cell.yMm}mm`,
+                          width: `${cell.widthMm}mm`,
+                          height: `${cell.heightMm}mm`,
+                          overflow: 'hidden',
+                        }}
+                      >
+                        <div
+                          id={descriptor.id}
+                          className="print-sheet-cell-page flex flex-col overflow-hidden bg-white origin-top-left relative"
+                          style={{
+                            width: cssWidth,
+                            height: cssHeight,
+                            minHeight: cssHeight,
+                            maxHeight: cssHeight,
+                            boxSizing: 'border-box',
+                            padding: `${m.top}mm ${m.right}mm ${m.bottom}mm ${m.left}mm`,
+                            transform:
+                              metrics.cellFitScale !== 1
+                                ? `scale(${metrics.cellFitScale})`
+                                : undefined,
+                            transformOrigin: 'top left',
+                          }}
+                        >
+                          {descriptor.kind === 'front-cover' && (
+                            <FrontCoverPage
+                              title={title}
+                              url={url}
+                              shortUrl={shortUrl}
+                              slug={slug}
+                              settings={settings}
+                            />
+                          )}
+                          {descriptor.kind === 'toc' && renderTocInner(descriptor.tocPage)}
+                          {descriptor.kind === 'song' && (
+                            <SongDisplay
+                              song={descriptor.song}
+                              index={descriptor.songIndex}
+                              docPageIndex={descriptor.docPageIndex}
+                              settings={settings}
+                              isDebugMode={isDebugMode}
+                            />
+                          )}
+                          {descriptor.kind === 'back-cover' && (
+                            <BackCoverPage
+                              title={title}
+                              url={url}
+                              shortUrl={shortUrl}
+                              slug={slug}
+                              settings={settings}
+                            />
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+
+                  <SheetMarksOverlay metrics={metrics} marks={marks} />
+                </div>
+              ) : (
+                <PagePlaceholder
+                  cssWidth={metrics.sheetCssWidth}
+                  cssHeight={metrics.sheetCssHeight}
+                  label={`Sheet ${sheet.sheetIndex + 1} (${metrics.pagesPerSheet}-up)`}
+                />
+              )}
+            </VirtualPage>
+          );
+        })}
+      </>
+    );
+  }
+
+  let runningSlotIdx = 0;
+
   return (
     <>
       {/* FRONT COVER / TITLE PAGE (PAGE 1) */}
-      {settings.showFrontCover !== false &&
-        songs.length > 0 &&
+      {hasFrontCover &&
         (() => {
+          const slotIdx = runningSlotIdx++;
+          const mounted = isSlotMounted(slotIdx);
           const m = getPageMargins(settings, 0);
           return (
             <VirtualPage
               key="front-cover-page"
               id="front-cover-page"
-              isScaled={isScaled}
-              scaledWidth={scaledWidth}
-              scaledHeight={scaledHeight}
-              defaultWidth={cssWidth}
               defaultHeight={cssHeight}
               shouldCenter={shouldCenter}
             >
+              {mounted ? (
+                <div
+                  className={`${pageContainerClass} print-cover-container flex flex-col overflow-hidden origin-top-left relative`}
+                  style={{
+                    width: cssWidth,
+                    height: cssHeight,
+                    minHeight: cssHeight,
+                    maxHeight: cssHeight,
+                    boxSizing: 'border-box',
+                    padding: `${m.top}mm ${m.right}mm ${m.bottom}mm ${m.left}mm`,
+                    transform: 'scale(var(--preview-scale, 1))',
+                    transformOrigin: 'top left',
+                    position: 'absolute',
+                    top: 0,
+                    left: 0,
+                  }}
+                >
+                  <FrontCoverPage
+                    title={title}
+                    url={url}
+                    shortUrl={shortUrl}
+                    slug={slug}
+                    settings={settings}
+                  />
+                </div>
+              ) : (
+                <PagePlaceholder cssWidth={cssWidth} cssHeight={cssHeight} label="Front Cover" />
+              )}
+            </VirtualPage>
+          );
+        })()}
+
+      {/* INDEX / TABLE OF CONTENTS PAGES (PAGINATED) */}
+      {tocPages.map((tocPage) => {
+        const slotIdx = runningSlotIdx++;
+        const mounted = isSlotMounted(slotIdx);
+        const tocDocPageIndex = (hasFrontCover ? 1 : 0) + tocPage.pageIndex - 1;
+        const m = getPageMargins(settings, tocDocPageIndex);
+
+        return (
+          <VirtualPage
+            key={`toc-page-${tocPage.pageIndex}`}
+            id={tocPage.isFirstPage ? 'toc-page' : `toc-page-${tocPage.pageIndex}`}
+            defaultHeight={cssHeight}
+            shouldCenter={shouldCenter}
+          >
+            {mounted ? (
               <div
-                className={`${pageContainerClass} print-cover-container flex flex-col overflow-hidden origin-top-left relative`}
+                className={`${pageContainerClass} print-index-container flex flex-col overflow-hidden origin-top-left`}
                 style={{
                   width: cssWidth,
                   height: cssHeight,
@@ -259,223 +759,53 @@ const SongPagesList = memo(function SongPagesList({
                   maxHeight: cssHeight,
                   boxSizing: 'border-box',
                   padding: `${m.top}mm ${m.right}mm ${m.bottom}mm ${m.left}mm`,
-                  transform: isScaled ? `scale(${effectiveScale})` : 'none',
+                  transform: 'scale(var(--preview-scale, 1))',
                   transformOrigin: 'top left',
-                  position: isScaled ? 'absolute' : 'relative',
+                  position: 'absolute',
                   top: 0,
                   left: 0,
                 }}
               >
-                <FrontCoverPage
-                  title={title}
-                  url={url}
-                  shortUrl={shortUrl}
-                  slug={slug}
-                  settings={settings}
-                />
+                {renderTocInner(tocPage)}
               </div>
-            </VirtualPage>
-          );
-        })()}
-
-      {/* INDEX / TABLE OF CONTENTS PAGES (PAGINATED) */}
-      {tocPages.map((tocPage) => {
-        const columnsData = tocPage.columnsData || balanceColumns(tocPage.items, tocPage.columns);
-        const m = getPageMargins(settings, tocPage.pageIndex - 1);
-
-        return (
-          <VirtualPage
-            key={`toc-page-${tocPage.pageIndex}`}
-            id={tocPage.isFirstPage ? 'toc-page' : `toc-page-${tocPage.pageIndex}`}
-            isScaled={isScaled}
-            scaledWidth={scaledWidth}
-            scaledHeight={scaledHeight}
-            defaultWidth={cssWidth}
-            defaultHeight={cssHeight}
-            shouldCenter={shouldCenter}
-          >
-            <div
-              className={`${pageContainerClass} print-index-container flex flex-col overflow-hidden origin-top-left`}
-              style={{
-                width: cssWidth,
-                height: cssHeight,
-                minHeight: cssHeight,
-                maxHeight: cssHeight,
-                boxSizing: 'border-box',
-                padding: `${m.top}mm ${m.right}mm ${m.bottom}mm ${m.left}mm`,
-                transform: isScaled ? `scale(${effectiveScale})` : 'none',
-                transformOrigin: 'top left',
-                position: isScaled ? 'absolute' : 'relative',
-                top: 0,
-                left: 0,
-              }}
-            >
-              {/* Page Header */}
-              <div className="text-center shrink-0" style={{ marginBottom: '10px' }}>
-                {tocPage.isFirstPage ? (
-                  <h1
-                    className="font-bold uppercase tracking-tight toc-title-header truncate px-2"
-                    style={{
-                      color: getDisplayColor(settings.titleColor),
-                      fontSize: `${Math.round(safeTitleSize * 1.15)}px`,
-                      lineHeight: 1.2,
-                    }}
-                  >
-                    {title}
-                  </h1>
-                ) : (
-                  <h2
-                    className="font-bold uppercase tracking-tight toc-title-header truncate px-2"
-                    style={{
-                      color: getDisplayColor(settings.titleColor),
-                      fontSize: `${Math.round(safeTitleSize * 1.15)}px`,
-                      lineHeight: 1.2,
-                    }}
-                  >
-                    {title}
-                  </h2>
-                )}
-              </div>
-
-              {/* Columns of Song Titles (CSS Grid for balanced, unclipped columns) */}
-              <div
-                className="flex-1 min-h-0 grid toc-columns-body overflow-hidden"
-                style={{
-                  gridTemplateColumns: `repeat(${tocPage.columns}, minmax(0, 1fr))`,
-                  columnGap: tocPage.columns >= 3 ? '1.75rem' : '2.25rem',
-                  color: getDisplayColor(settings.tocColor || settings.lyricsColor),
-                  alignItems: 'start',
-                  alignContent: 'start',
-                }}
-              >
-                {columnsData.map((colItems, colIdx) => (
-                  <div key={colIdx} className="min-w-0 flex flex-col">
-                    {colItems.map((item, itemIdx) => {
-                      const fullTitle = `${item.originalIndex! + 1}. ${item.title}${item.artist ? ` - ${item.artist}` : ''}`;
-                      return (
-                        <div
-                          key={`toc-col-${colIdx}-item-${item.originalIndex ?? itemIdx}-${itemIdx}`}
-                          className="shrink-0 max-w-full"
-                          style={{
-                            marginBottom: `${rowMarginBottomPx}px`,
-                            boxSizing: 'border-box',
-                          }}
-                        >
-                          {showDividers && item.groupLetter && itemIdx > 0 && (
-                            <div
-                              className="border-t w-full select-none"
-                              style={{
-                                height: '1px',
-                                marginTop: '3px',
-                                marginBottom: '3px',
-                                borderColor: getDisplayColor(
-                                  settings.sectionLineColor || '#a1a1aa',
-                                ),
-                                opacity: 0.35,
-                                boxSizing: 'border-box',
-                              }}
-                            />
-                          )}
-                          <a
-                            href={`#song-${item.originalIndex}`}
-                            onClick={(e) => {
-                              e.preventDefault();
-                              e.stopPropagation();
-                              onScrollToSong(`song-${item.originalIndex}`);
-                            }}
-                            title={fullTitle}
-                            className="flex items-center w-full max-w-full group cursor-pointer transition-colors hover:opacity-85 touch-manipulation active:opacity-60 overflow-hidden"
-                            style={{
-                              color: 'inherit',
-                              textDecoration: 'none',
-                              height: `${rowLineHeightPx + rowPaddingYPx * 2}px`,
-                              paddingTop: `${rowPaddingYPx}px`,
-                              paddingBottom: `${rowPaddingYPx}px`,
-                              lineHeight: `${rowLineHeightPx}px`,
-                              boxSizing: 'border-box',
-                            }}
-                          >
-                            {hasLetterGrouping && (
-                              <span
-                                className="shrink-0 font-bold select-none text-left toc-group-letter"
-                                style={{
-                                  width: letterColWidth,
-                                  minWidth: letterColWidth,
-                                  color: getDisplayColor(settings.titleColor),
-                                  opacity: 0.9,
-                                  fontSize: '1.05em',
-                                }}
-                              >
-                                {item.groupLetter || ''}
-                              </span>
-                            )}
-                            <span
-                              className="shrink-0 text-right tabular-nums font-semibold pr-2 select-none toc-song-number"
-                              style={{
-                                width: numColWidth,
-                                color: getDisplayColor(settings.titleColor),
-                                opacity: 0.8,
-                              }}
-                            >
-                              {item.originalIndex! + 1}.
-                            </span>
-                            <span className="truncate flex-1 min-w-0">
-                              <span className="font-medium group-hover:underline toc-song-title">
-                                {item.title}
-                              </span>
-                              {item.artist && (
-                                <span
-                                  className="font-normal ml-1.5 toc-song-artist"
-                                  style={{
-                                    color: getDisplayColor(
-                                      settings.tocArtistColor || settings.artistColor || '#52525b',
-                                    ),
-                                    opacity: 0.85,
-                                    fontSize: '0.92em',
-                                  }}
-                                >
-                                  - {item.artist}
-                                </span>
-                              )}
-                            </span>
-                          </a>
-                        </div>
-                      );
-                    })}
-                  </div>
-                ))}
-              </div>
-            </div>
+            ) : (
+              <PagePlaceholder
+                cssWidth={cssWidth}
+                cssHeight={cssHeight}
+                label={`Table of Contents (${tocPage.pageIndex}/${tocPage.totalPages})`}
+              />
+            )}
           </VirtualPage>
         );
       })}
 
       {/* SONG PAGES */}
-      {songs.map((song, i) => (
-        <SongPage
-          key={`song-page-${song.id ?? 'item'}-${i}`}
-          song={song}
-          i={i}
-          settings={settings}
-          isScaled={isScaled}
-          scaledWidth={scaledWidth}
-          scaledHeight={scaledHeight}
-          cssWidth={cssWidth}
-          cssHeight={cssHeight}
-          shouldCenter={shouldCenter}
-          isDebugMode={isDebugMode}
-          pageContainerClass={pageContainerClass}
-          effectiveScale={effectiveScale}
-          tocPagesLength={tocPages.length}
-        />
-      ))}
+      {songs.map((song, i) => {
+        const slotIdx = runningSlotIdx++;
+        return (
+          <SongPage
+            key={`song-page-${song.id ?? 'item'}-${i}`}
+            song={song}
+            i={i}
+            settings={settings}
+            cssWidth={cssWidth}
+            cssHeight={cssHeight}
+            shouldCenter={shouldCenter}
+            isDebugMode={isDebugMode}
+            pageContainerClass={pageContainerClass}
+            tocPagesLength={tocPages.length}
+            isMounted={isSlotMounted(slotIdx)}
+          />
+        );
+      })}
 
       {/* Back Cover Page */}
-      {settings.showBackCover !== false &&
-        songs.length > 0 &&
+      {hasBackCover &&
         (() => {
+          const slotIdx = runningSlotIdx++;
+          const mounted = isSlotMounted(slotIdx);
           const backCoverDocPageIndex =
-            (settings.showFrontCover !== false ? 1 : 0) +
+            (hasFrontCover ? 1 : 0) +
             (settings.showTableOfContents !== false ? tocPages.length : 0) +
             songs.length;
           const m = getPageMargins(settings, backCoverDocPageIndex);
@@ -483,37 +813,37 @@ const SongPagesList = memo(function SongPagesList({
             <VirtualPage
               key="back-cover"
               id="back-cover-page"
-              isScaled={isScaled}
-              scaledWidth={scaledWidth}
-              scaledHeight={scaledHeight}
-              defaultWidth={cssWidth}
               defaultHeight={cssHeight}
               shouldCenter={shouldCenter}
             >
-              <div
-                className={`${pageContainerClass} print-cover-container flex flex-col overflow-hidden origin-top-left relative shadow-md ring-1 ring-black/5 print:shadow-none print:ring-0`}
-                style={{
-                  width: cssWidth,
-                  height: cssHeight,
-                  minHeight: cssHeight,
-                  maxHeight: cssHeight,
-                  boxSizing: 'border-box',
-                  padding: `${m.top}mm ${m.right}mm ${m.bottom}mm ${m.left}mm`,
-                  transform: isScaled ? `scale(${effectiveScale})` : 'none',
-                  transformOrigin: 'top left',
-                  position: isScaled ? 'absolute' : 'relative',
-                  top: 0,
-                  left: 0,
-                }}
-              >
-                <BackCoverPage
-                  title={title}
-                  url={url}
-                  shortUrl={shortUrl}
-                  slug={slug}
-                  settings={settings}
-                />
-              </div>
+              {mounted ? (
+                <div
+                  className={`${pageContainerClass} print-cover-container flex flex-col overflow-hidden origin-top-left relative shadow-md ring-1 ring-black/5 print:shadow-none print:ring-0`}
+                  style={{
+                    width: cssWidth,
+                    height: cssHeight,
+                    minHeight: cssHeight,
+                    maxHeight: cssHeight,
+                    boxSizing: 'border-box',
+                    padding: `${m.top}mm ${m.right}mm ${m.bottom}mm ${m.left}mm`,
+                    transform: 'scale(var(--preview-scale, 1))',
+                    transformOrigin: 'top left',
+                    position: 'absolute',
+                    top: 0,
+                    left: 0,
+                  }}
+                >
+                  <BackCoverPage
+                    title={title}
+                    url={url}
+                    shortUrl={shortUrl}
+                    slug={slug}
+                    settings={settings}
+                  />
+                </div>
+              ) : (
+                <PagePlaceholder cssWidth={cssWidth} cssHeight={cssHeight} label="Back Cover" />
+              )}
             </VirtualPage>
           );
         })()}
@@ -522,9 +852,9 @@ const SongPagesList = memo(function SongPagesList({
         <div
           className="mx-auto flex justify-center shrink-0 mb-6 sm:mb-10 print:hidden"
           style={{
-            width: isScaled ? `${scaledWidth}px` : 'fit-content',
-            height: isScaled ? `${scaledHeight}px` : 'auto',
-            minHeight: isScaled ? `${scaledHeight}px` : undefined,
+            width: 'var(--preview-scaled-w)',
+            height: 'var(--preview-scaled-h)',
+            minHeight: 'var(--preview-scaled-h)',
             position: 'relative',
           }}
         >
@@ -534,9 +864,9 @@ const SongPagesList = memo(function SongPagesList({
               width: cssWidth,
               height: cssHeight,
               minHeight: cssHeight,
-              transform: isScaled ? `scale(${effectiveScale})` : 'none',
+              transform: 'scale(var(--preview-scale, 1))',
               transformOrigin: 'top left',
-              position: isScaled ? 'absolute' : 'relative',
+              position: 'absolute',
               top: 0,
               left: 0,
             }}
@@ -1033,6 +1363,19 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
   });
   const [activeSongIndex, setActiveSongIndex] = useState<number>(0);
   const [activePageIndex, setActivePageIndex] = useState<number>(0);
+  const [visibleRange, setVisibleRange] = useState<{ start: number; end: number }>({
+    start: 0,
+    end: INITIAL_EAGER_PAGES - 1,
+  });
+  const idToSlotIndexRef = useRef<Map<string, number>>(new Map());
+  const totalSlotsRef = useRef<number>(0);
+  const handleSlotMapChange = useCallback(
+    (map: Map<string, number>, totalSlots: number) => {
+      idToSlotIndexRef.current = map;
+      totalSlotsRef.current = totalSlots;
+    },
+    [],
+  );
 
   // Throttled ResizeObserver using requestAnimationFrame for immediate frame-synchronized measurement
   useLayoutEffect(() => {
@@ -1075,58 +1418,12 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
     };
   }, []);
 
-  // Page Physical Dimensions in CSS and Pixels (96 DPI)
-  const {
-    width: cssWidth,
-    height: cssHeight,
-    basePxWidth,
-    basePxHeight,
-  } = useMemo(() => {
-    const isLand = settings.orientation === 'landscape';
-    const mmToPx = 3.779528; // Standard CSS pixels per mm
-
-    switch (settings.pageFormat) {
-      case 'A4':
-        return isLand
-          ? {
-              width: '297mm',
-              height: '210mm',
-              basePxWidth: 297 * mmToPx,
-              basePxHeight: 210 * mmToPx,
-            }
-          : {
-              width: '210mm',
-              height: '297mm',
-              basePxWidth: 210 * mmToPx,
-              basePxHeight: 297 * mmToPx,
-            };
-      case 'A5':
-        return isLand
-          ? {
-              width: '210mm',
-              height: '148mm',
-              basePxWidth: 210 * mmToPx,
-              basePxHeight: 148 * mmToPx,
-            }
-          : {
-              width: '148mm',
-              height: '210mm',
-              basePxWidth: 148 * mmToPx,
-              basePxHeight: 210 * mmToPx,
-            };
-      case 'Letter':
-        return isLand
-          ? { width: '11in', height: '8.5in', basePxWidth: 11 * 96, basePxHeight: 8.5 * 96 }
-          : { width: '8.5in', height: '11in', basePxWidth: 8.5 * 96, basePxHeight: 11 * 96 };
-      default:
-        return {
-          width: '210mm',
-          height: '297mm',
-          basePxWidth: 210 * mmToPx,
-          basePxHeight: 297 * mmToPx,
-        };
-    }
-  }, [settings.pageFormat, settings.orientation]);
+  // Physical sheet & logical cell metrics (shared with layoutEngine & pdfWorker)
+  const pageMetrics = useMemo(() => getLogicalPageMetrics(settings), [settings]);
+  const cssWidth = pageMetrics.sheetCssWidth;
+  const cssHeight = pageMetrics.sheetCssHeight;
+  const basePxWidth = pageMetrics.sheetWidthPx;
+  const basePxHeight = pageMetrics.sheetHeightPx;
 
   // Compute adaptive scales
   const isMobile = containerSize.width < 768;
@@ -1270,18 +1567,61 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
     };
   }, [setCustomZoom, setZoomMode]);
 
+  const computeWindowForScroll = useCallback(
+    (scrollTop: number, viewportHeight: number, step: number, totalCount: number) => {
+      if (totalCount <= 0) return { start: 0, end: -1 };
+      const safeStep = Math.max(1, step);
+      const firstVisible = Math.max(0, Math.floor(scrollTop / safeStep));
+      const lastVisible = Math.min(
+        totalCount - 1,
+        Math.ceil((scrollTop + Math.max(200, viewportHeight)) / safeStep),
+      );
+      const start = Math.max(0, firstVisible - OVERSCAN_BEFORE);
+      const end = Math.min(
+        totalCount - 1,
+        Math.max(start + INITIAL_EAGER_PAGES - 1, lastVisible + OVERSCAN_AFTER),
+      );
+      return { start, end };
+    },
+    [],
+  );
+
   const handleScrollTo = useCallback(
     (id: string) => {
       setIsSongNavOpen(false);
-      const element = document.getElementById(id);
-      if (element && containerRef.current) {
-        element.scrollIntoView({ behavior: 'auto', block: 'start' });
+      const slotIdx = idToSlotIndexRef.current.get(id);
+      if (slotIdx !== undefined) {
+        const totalSlots = Math.max(totalSlotsRef.current, slotIdx + 1);
+        const start = Math.max(0, slotIdx - OVERSCAN_BEFORE);
+        const end = Math.min(totalSlots - 1, slotIdx + OVERSCAN_AFTER);
+        setVisibleRange((prev) =>
+          prev.start === start && prev.end === end ? prev : { start, end },
+        );
+      }
+
+      const scrollTarget = () => {
+        const element = document.getElementById(id);
+        if (element && containerRef.current) {
+          element.scrollIntoView({ behavior: 'auto', block: 'start' });
+        } else if (slotIdx !== undefined) {
+          const sheetEl = document.getElementById(`sheet-${slotIdx}`);
+          if (sheetEl) {
+            sheetEl.scrollIntoView({ behavior: 'auto', block: 'start' });
+          }
+        }
         if (id.startsWith('song-')) {
           const idx = parseInt(id.replace('song-', ''), 10);
           if (!isNaN(idx)) {
             setActiveSongIndex(idx);
           }
         }
+      };
+
+      scrollTarget();
+      if (!document.getElementById(id) && typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(scrollTarget);
+        });
       }
     },
     [setIsSongNavOpen],
@@ -1405,11 +1745,10 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
       }
     }
 
-    const mmToPx = 3.779528;
-    const isLandscape = settings.orientation === 'landscape';
+    const isLandscape = pageMetrics.logicalOrientation === 'landscape';
     const tocColumns = isLandscape ? 3 : 2;
     const tocMargins = getPageMargins(settings);
-    const paddingTotalY = (tocMargins.top + tocMargins.bottom) * mmToPx;
+    const paddingTotalY = (tocMargins.top + tocMargins.bottom) * MM_TO_PX;
 
     const safeTocSize =
       Number(settings.tocFontSize) || Number(settings.lyricsFontSize) * 0.95 || 12;
@@ -1436,7 +1775,7 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
 
     const availableContentHeight = Math.max(
       80,
-      basePxHeight - paddingTotalY - headerHeight - bottomSafetyBuffer,
+      pageMetrics.logicalHeightPx - paddingTotalY - headerHeight - bottomSafetyBuffer,
     );
 
     const pages: TocPage[] = [];
@@ -1449,12 +1788,15 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
       const availH = availableContentHeight;
       const remaining = totalItems - offset;
 
-      // Start testing from theoretical max down to 1
+      // Binary search for the largest K that fits in availH without orphan group headers
       const maxPossible = Math.min(remaining, Math.ceil(availH / singleItemHeight) * tocColumns);
-      let K = maxPossible;
+      let lo = 1;
+      let hi = Math.max(1, maxPossible);
+      let K = 1;
 
-      while (K > 1) {
-        const candidateItems = items.slice(offset, offset + K);
+      while (lo <= hi) {
+        const mid = (lo + hi) >> 1;
+        const candidateItems = items.slice(offset, offset + mid);
         const cols = balanceColumns(candidateItems, tocColumns);
         const maxColH = Math.max(
           ...cols.map((c) =>
@@ -1463,17 +1805,15 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
         );
 
         if (maxColH <= availH) {
-          // Prevent leaving an orphan group header as the very last item of this page if more items follow
-          if (
-            offset + K < totalItems &&
-            candidateItems[candidateItems.length - 1].groupLetter &&
-            K > 1
-          ) {
-            K--;
-            continue;
-          }
-          break;
+          K = mid;
+          lo = mid + 1;
+        } else {
+          hi = mid - 1;
         }
+      }
+
+      // Prevent leaving an orphan group header as the very last item of this page if more items follow
+      if (K > 1 && offset + K < totalItems && items[offset + K - 1].groupLetter) {
         K--;
       }
 
@@ -1499,10 +1839,25 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
     }
 
     return pages;
-  }, [songs, settings, basePxHeight]);
+  }, [songs, settings, pageMetrics]);
 
-  // List of all page IDs in order of rendering
+  // List of all sheet/page IDs in order of rendering for keyboard navigation
   const allPageIds = useMemo(() => {
+    const logicalCount =
+      (settings.showFrontCover !== false && songs.length > 0 ? 1 : 0) +
+      tocPages.length +
+      songs.length +
+      (settings.showBackCover !== false && songs.length > 0 ? 1 : 0);
+
+    if (pageMetrics.isComposedSheet && songs.length > 0) {
+      const { sheets } = buildSheetAssignments(
+        logicalCount,
+        settings,
+        settings.showBackCover !== false && songs.length > 0,
+      );
+      return sheets.map((s) => `sheet-${s.sheetIndex}`);
+    }
+
     const ids: string[] = [];
     if (settings.showFrontCover !== false && songs.length > 0) {
       ids.push('front-cover-page');
@@ -1517,7 +1872,7 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
       ids.push('back-cover-page');
     }
     return ids;
-  }, [settings.showFrontCover, settings.showBackCover, songs, tocPages]);
+  }, [settings, songs, tocPages, pageMetrics.isComposedSheet]);
 
   const activePageIndexRef = useRef(activePageIndex);
   useEffect(() => {
@@ -1531,9 +1886,25 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
 
   const shouldCenter = scaledWidth <= containerSize.width;
 
-  const isScaled = Math.abs(effectiveScale - 1.0) > 0.005;
+  const pageMarginPx = containerSize.width < 640 ? 24 : 40;
+  const pageStep = scaledHeight + pageMarginPx;
 
-  // Track scroll position for "Back to Top" button and active song index with O(1) math
+  // Keep visible window synchronized when page count, zoom, or viewport height changes
+  useEffect(() => {
+    const el = containerRef.current;
+    const scrollTop = el ? el.scrollTop : 0;
+    const next = computeWindowForScroll(
+      scrollTop,
+      containerSize.height,
+      pageStep,
+      allPageIds.length,
+    );
+    setVisibleRange((prev) =>
+      prev.start === next.start && prev.end === next.end ? prev : next,
+    );
+  }, [computeWindowForScroll, containerSize.height, pageStep, allPageIds.length]);
+
+  // Track scroll position for "Back to Top" button, windowed page mounting, and active song index with O(1) math
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
@@ -1545,9 +1916,15 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
           if (el) {
             setShowScrollTop(el.scrollTop > 400);
 
-            const isMobileScreen = containerSize.width < 640;
-            const pageMarginVal = isMobileScreen ? 24 : 40;
-            const pageStep = (isScaled ? scaledHeight : basePxHeight) + pageMarginVal;
+            const nextWindow = computeWindowForScroll(
+              el.scrollTop,
+              containerSize.height,
+              pageStep,
+              allPageIds.length,
+            );
+            setVisibleRange((prev) =>
+              prev.start === nextWindow.start && prev.end === nextWindow.end ? prev : nextWindow,
+            );
 
             if (allPageIds.length > 0) {
               const computedPageIndex = Math.min(
@@ -1559,13 +1936,29 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
 
             // Determine currently active song in viewport with high-performance O(1) page step math
             if (songs.length > 0) {
-              const tocTotalHeight = (tocPages.length || 0) * pageStep;
-              const scrollFromSongs = Math.max(0, el.scrollTop - tocTotalHeight + pageStep * 0.3);
-              const computedIndex = Math.min(
-                songs.length - 1,
-                Math.max(0, Math.floor(scrollFromSongs / pageStep)),
-              );
-              setActiveSongIndex((prev) => (prev !== computedIndex ? computedIndex : prev));
+              if (pageMetrics.pagesPerSheet > 1) {
+                const currentSheetIdx = Math.max(
+                  0,
+                  Math.floor((el.scrollTop + pageStep * 0.45) / pageStep),
+                );
+                const leadingLogicalPages =
+                  (settings.showFrontCover !== false ? 1 : 0) + (tocPages.length || 0);
+                const approxLogicalIdx = currentSheetIdx * pageMetrics.pagesPerSheet;
+                const computedIndex = Math.min(
+                  songs.length - 1,
+                  Math.max(0, approxLogicalIdx - leadingLogicalPages),
+                );
+                setActiveSongIndex((prev) => (prev !== computedIndex ? computedIndex : prev));
+              } else {
+                const leadingHeight =
+                  ((settings.showFrontCover !== false ? 1 : 0) + (tocPages.length || 0)) * pageStep;
+                const scrollFromSongs = Math.max(0, el.scrollTop - leadingHeight + pageStep * 0.3);
+                const computedIndex = Math.min(
+                  songs.length - 1,
+                  Math.max(0, Math.floor(scrollFromSongs / pageStep)),
+                );
+                setActiveSongIndex((prev) => (prev !== computedIndex ? computedIndex : prev));
+              }
             }
           }
           ticking = false;
@@ -1578,12 +1971,13 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
     return () => el.removeEventListener('scroll', handleScroll);
   }, [
     songs.length,
-    isScaled,
-    scaledHeight,
-    basePxHeight,
-    containerSize.width,
+    pageStep,
+    containerSize.height,
+    computeWindowForScroll,
     tocPages.length,
     allPageIds.length,
+    pageMetrics.pagesPerSheet,
+    settings.showFrontCover,
   ]);
 
   const documentTitle = useMemo(() => {
@@ -1595,13 +1989,7 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
   }, [title]);
 
   const syncHeadPrintPageSetup = useCallback(
-    (
-      pageFormat: string,
-      orientation: string,
-      width: string,
-      height: string,
-      settings: PrintSettings,
-    ) => {
+    (metrics: LogicalPageMetrics, currentSettings: PrintSettings) => {
       if (typeof document === 'undefined') return;
       let styleEl = document.getElementById('kytario-print-page-setup') as HTMLStyleElement | null;
       if (!styleEl) {
@@ -1609,31 +1997,35 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
         styleEl.id = 'kytario-print-page-setup';
         document.head.appendChild(styleEl);
       }
-      const formatName = pageFormat === 'Letter' ? 'letter' : pageFormat;
 
-      // For double-sided book printing, we use @page :left and :right pseudo-classes
-      // to provide the print engine with precise margin information for registration.
-      const inner = settings.pageMarginInner ?? 5;
-      const outer = settings.pageMarginOuter ?? 5;
+      const width = metrics.sheetCssWidth;
+      const height = metrics.sheetCssHeight;
+      const orientation = metrics.sheetOrientation;
+      const sizeDecl = metrics.sheetCssPageKeyword
+        ? `size: ${metrics.sheetCssPageKeyword} ${orientation};\n        size: ${width} ${height};`
+        : `size: ${width} ${height};`;
+
+      // For single-page double-sided book printing, @page :left/:right carry binding margins.
+      // For composed N-up / crop-marked sheets, margins & imposition are already baked into each sheet!
+      const applyPageBookMargins = Boolean(currentSettings.bookMode && !metrics.isComposedSheet);
+      const inner = currentSettings.pageMarginInner ?? 5;
+      const outer = currentSettings.pageMarginOuter ?? 5;
 
       styleEl.textContent = `
       @page {
-        size: ${formatName} ${orientation};
-        size: ${width} ${height};
+        ${sizeDecl}
         margin: 0mm !important;
         bleed: 0mm;
         marks: none;
       }
       @page :first {
-        size: ${formatName} ${orientation};
-        size: ${width} ${height};
+        ${sizeDecl}
         margin: 0mm !important;
       }
       @page :left {
-        size: ${formatName} ${orientation};
-        size: ${width} ${height};
+        ${sizeDecl}
         ${
-          settings.bookMode
+          applyPageBookMargins
             ? `
           margin-left: ${outer}mm !important;
           margin-right: ${inner}mm !important;
@@ -1642,10 +2034,9 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
         }
       }
       @page :right {
-        size: ${formatName} ${orientation};
-        size: ${width} ${height};
+        ${sizeDecl}
         ${
-          settings.bookMode
+          applyPageBookMargins
             ? `
           margin-left: ${inner}mm !important;
           margin-right: ${outer}mm !important;
@@ -1662,15 +2053,21 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
         .song-page-outer-wrapper,
         .print-page-container,
         .print-index-container,
-        .print-cover-container {
+        .print-cover-container,
+        .print-composed-sheet {
           width: ${width} !important;
+          min-width: ${width} !important;
           height: ${height} !important;
           min-height: ${height} !important;
           max-height: ${height} !important;
         }
-        /* Ensure the containers themselves don't double up the margin if the @page margin is respected */
-        .print-page-container, .print-index-container, .print-cover-container {
-          ${settings.bookMode ? 'padding-left: 0 !important; padding-right: 0 !important;' : ''}
+        ${
+          applyPageBookMargins
+            ? `.print-page-container, .print-index-container, .print-cover-container {
+          padding-left: 0 !important;
+          padding-right: 0 !important;
+        }`
+            : ''
         }
       }
     `;
@@ -1678,16 +2075,10 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
     [],
   );
 
-  // Keep document head @page print rules in exact sync with current format and orientation
+  // Keep document head @page print rules in exact sync with current format, orientation & imposition
   useEffect(() => {
-    syncHeadPrintPageSetup(
-      settings.pageFormat,
-      settings.orientation,
-      cssWidth,
-      cssHeight,
-      settings,
-    );
-  }, [settings, cssWidth, cssHeight, syncHeadPrintPageSetup]);
+    syncHeadPrintPageSetup(pageMetrics, settings);
+  }, [pageMetrics, settings, syncHeadPrintPageSetup]);
 
   const cleanupPrint = useCallback(() => {
     if (printTimeoutRef.current) {
@@ -1711,17 +2102,14 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
   }, [onDownloadStatusChange]);
 
   // Global browser print event listeners (handles Direct Print, Ctrl+P, and Download as PDF)
+  // flushSync guarantees every virtualized page mounts into the DOM before the browser snapshots for print.
   useEffect(() => {
     const handleBeforePrint = () => {
-      syncHeadPrintPageSetup(
-        settings.pageFormat,
-        settings.orientation,
-        cssWidth,
-        cssHeight,
-        settings,
-      );
-      setIsPreparingPdf(true);
-      setIsPrinting(true);
+      flushSync(() => {
+        syncHeadPrintPageSetup(pageMetrics, settings);
+        setIsPreparingPdf(true);
+        setIsPrinting(true);
+      });
       try {
         originalTitleRef.current = document.title;
         document.title = documentTitle;
@@ -1736,7 +2124,7 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
       window.removeEventListener('beforeprint', handleBeforePrint);
       window.removeEventListener('afterprint', handleAfterPrint);
     };
-  }, [documentTitle, cleanupPrint, settings, cssWidth, cssHeight, syncHeadPrintPageSetup]);
+  }, [documentTitle, cleanupPrint, pageMetrics, settings, syncHeadPrintPageSetup]);
 
   // Cleanup timers on component unmount
   useEffect(() => {
@@ -1854,6 +2242,13 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
         <div
           ref={printableRef}
           id="songbook-printable-area"
+          style={
+            {
+              '--preview-scale': String(effectiveScale),
+              '--preview-scaled-w': `${scaledWidth}px`,
+              '--preview-scaled-h': `${scaledHeight}px`,
+            } as React.CSSProperties
+          }
           className={`songbook-print-root ${isPrinting ? 'is-printing-mode' : ''} animate-in fade-in duration-200 min-w-fit flex flex-col ${shouldCenter ? 'items-center' : 'items-start pl-4 sm:pl-8'} print:block print:h-auto print:min-h-0 print:w-full print:static print:overflow-visible print:m-0 print:p-0`}
         >
           <SongPagesList
@@ -1864,12 +2259,11 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
             slug={data.slug}
             settings={settings}
             tocPages={tocPages}
-            cssWidth={cssWidth}
-            cssHeight={cssHeight}
-            scaledWidth={scaledWidth}
-            scaledHeight={scaledHeight}
-            effectiveScale={effectiveScale}
-            isScaled={isScaled}
+            metrics={pageMetrics}
+            visibleStart={visibleRange.start}
+            visibleEnd={visibleRange.end}
+            renderAll={isPrinting}
+            onSlotMapChange={handleSlotMapChange}
             onScrollToSong={handleScrollTo}
             isDebugMode={isDebugFeatureEnabled && isDebugOpen}
             shouldCenter={shouldCenter}

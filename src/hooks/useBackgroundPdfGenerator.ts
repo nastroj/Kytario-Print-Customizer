@@ -27,25 +27,61 @@ export interface CachedPdfInfo {
   fingerprint: string;
 }
 
+interface ActivePdfJob {
+  jobId: number;
+  fingerprint: string;
+  silent: boolean;
+  waiters: Array<{ resolve: () => void; reject: (err: Error) => void }>;
+}
+
+function getAbsoluteAssetUrl(path: string): string {
+  const loc = window.location;
+  let basePath = loc.pathname;
+  if (!basePath.endsWith('/')) {
+    basePath = basePath.substring(0, basePath.lastIndexOf('/') + 1);
+  }
+  return loc.origin + basePath + path;
+}
+
+function triggerBlobDownload(blob: Blob, filename: string): void {
+  const blobUrl = URL.createObjectURL(blob);
+  const downloadLink = document.createElement('a');
+  downloadLink.href = blobUrl;
+  downloadLink.download = filename;
+  downloadLink.target = '_blank';
+  downloadLink.rel = 'noopener noreferrer';
+  document.body.appendChild(downloadLink);
+  downloadLink.click();
+  document.body.removeChild(downloadLink);
+  setTimeout(() => {
+    URL.revokeObjectURL(blobUrl);
+  }, 15000);
+}
+
 export function useBackgroundPdfGenerator() {
   const [isGenerating, setIsGenerating] = useState(false);
+  const [isPreRendering, setIsPreRendering] = useState(false);
   const [progress, setProgress] = useState<GenerationProgress | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [lastGenerated, setLastGenerated] = useState<GeneratedFileInfo | null>(null);
   const [cachedPdf, setCachedPdf] = useState<CachedPdfInfo | null>(null);
 
   const workerRef = useRef<Worker | null>(null);
+  const nextJobIdRef = useRef<number>(1);
+  const activeJobRef = useRef<ActivePdfJob | null>(null);
+  const latestProgressRef = useRef<GenerationProgress | null>(null);
+  const cachedPdfRef = useRef<CachedPdfInfo | null>(null);
+
+  useEffect(() => {
+    cachedPdfRef.current = cachedPdf;
+  }, [cachedPdf]);
 
   // Load persisted cached PDF from IndexedDB on mount and clean up worker on unmount
   useEffect(() => {
     loadGeneratedPdfFromStorage().then((stored) => {
       if (stored) {
+        cachedPdfRef.current = stored;
         setCachedPdf(stored);
-        setLastGenerated({
-          filename: stored.filename,
-          pageCount: stored.pageCount,
-          sizeFormatted: stored.sizeFormatted,
-        });
       }
     });
 
@@ -54,172 +90,275 @@ export function useBackgroundPdfGenerator() {
         workerRef.current.terminate();
         workerRef.current = null;
       }
+      activeJobRef.current = null;
     };
   }, []);
 
+  const ensureWorker = useCallback((): Worker => {
+    if (workerRef.current) {
+      return workerRef.current;
+    }
+
+    const worker = new Worker(new URL('../workers/pdfWorker.ts', import.meta.url), {
+      type: 'module',
+    });
+
+    worker.onmessage = (event: MessageEvent<WorkerOutMessage>) => {
+      const data = event.data;
+      const activeJob = activeJobRef.current;
+      const msgJobId = data.payload?.jobId;
+
+      if (!activeJob || (msgJobId !== undefined && msgJobId !== activeJob.jobId)) {
+        return;
+      }
+
+      if (data.type === 'PROGRESS') {
+        const { jobId: _ignoredJobId, ...progressPayload } = data.payload;
+        latestProgressRef.current = progressPayload;
+        if (!activeJob.silent) {
+          setProgress(progressPayload);
+        }
+      } else if (data.type === 'COMPLETE') {
+        const { pdfBytes, filename, pageCount, sizeBytes } = data.payload;
+        const sizeInKb = sizeBytes / 1024;
+        const sizeFormatted =
+          sizeInKb > 1024 ? `${(sizeInKb / 1024).toFixed(1)} MB` : `${Math.round(sizeInKb)} KB`;
+
+        const blob = new Blob([pdfBytes], { type: 'application/pdf' });
+        const newCachedPdf: CachedPdfInfo = {
+          blob,
+          filename,
+          pageCount,
+          sizeFormatted,
+          generatedAt: Date.now(),
+          fingerprint: activeJob.fingerprint,
+        };
+
+        cachedPdfRef.current = newCachedPdf;
+        setCachedPdf(newCachedPdf);
+        saveGeneratedPdfToStorage(newCachedPdf);
+
+        const wasSilent = activeJob.silent;
+        const waiters = activeJob.waiters;
+        activeJobRef.current = null;
+        latestProgressRef.current = null;
+
+        if (!wasSilent) {
+          triggerBlobDownload(blob, filename);
+          setLastGenerated({
+            filename,
+            pageCount,
+            sizeFormatted,
+          });
+          setIsGenerating(false);
+          setProgress(null);
+        } else {
+          setIsPreRendering(false);
+        }
+
+        // Keep worker warm & alive for instant subsequent runs
+        for (const w of waiters) {
+          w.resolve();
+        }
+      } else if (data.type === 'ERROR') {
+        const errMsg = data.payload.message || 'Error occurred during PDF generation.';
+        const wasSilent = activeJob.silent;
+        const waiters = activeJob.waiters;
+        activeJobRef.current = null;
+        latestProgressRef.current = null;
+
+        if (!wasSilent) {
+          setError(errMsg);
+          setIsGenerating(false);
+          setProgress(null);
+          for (const w of waiters) {
+            w.reject(new Error(errMsg));
+          }
+        } else {
+          console.warn('Background PDF pre-render skipped:', errMsg);
+          setIsPreRendering(false);
+          for (const w of waiters) {
+            w.resolve();
+          }
+        }
+      }
+    };
+
+    worker.onerror = (err) => {
+      const errMsg = err.message || 'Web Worker script execution failed.';
+      console.error('PDF Worker runtime error:', err);
+      const activeJob = activeJobRef.current;
+      activeJobRef.current = null;
+      latestProgressRef.current = null;
+
+      worker.terminate();
+      if (workerRef.current === worker) {
+        workerRef.current = null;
+      }
+
+      if (activeJob && !activeJob.silent) {
+        setError(errMsg);
+        setIsGenerating(false);
+        setProgress(null);
+        for (const w of activeJob.waiters) {
+          w.reject(new Error(errMsg));
+        }
+      } else {
+        setIsPreRendering(false);
+        if (activeJob) {
+          for (const w of activeJob.waiters) {
+            w.resolve();
+          }
+        }
+      }
+    };
+
+    workerRef.current = worker;
+    return worker;
+  }, []);
+
   const cancelPdfGeneration = useCallback(() => {
+    const activeJob = activeJobRef.current;
+    activeJobRef.current = null;
+    latestProgressRef.current = null;
+
     if (workerRef.current) {
       workerRef.current.terminate();
       workerRef.current = null;
     }
+
     setIsGenerating(false);
+    setIsPreRendering(false);
     setProgress(null);
+
+    if (activeJob) {
+      for (const w of activeJob.waiters) {
+        w.resolve();
+      }
+    }
+  }, []);
+
+  const cancelSilentPreRender = useCallback(() => {
+    const activeJob = activeJobRef.current;
+    if (!activeJob || !activeJob.silent) return;
+    activeJobRef.current = null;
+    latestProgressRef.current = null;
+    setIsPreRendering(false);
+    if (workerRef.current) {
+      workerRef.current.postMessage({
+        type: 'CANCEL',
+        payload: { jobId: activeJob.jobId },
+      } as WorkerInMessage);
+    }
+    for (const w of activeJob.waiters) {
+      w.resolve();
+    }
   }, []);
 
   const downloadCachedPdf = useCallback((): boolean => {
-    if (!cachedPdf) return false;
-    const blobUrl = URL.createObjectURL(cachedPdf.blob);
-    const downloadLink = document.createElement('a');
-    downloadLink.href = blobUrl;
-    downloadLink.download = cachedPdf.filename;
-    downloadLink.target = '_blank';
-    downloadLink.rel = 'noopener noreferrer';
-    document.body.appendChild(downloadLink);
-    downloadLink.click();
-    document.body.removeChild(downloadLink);
-    setTimeout(() => {
-      URL.revokeObjectURL(blobUrl);
-    }, 15000);
+    const target = cachedPdfRef.current || cachedPdf;
+    if (!target) return false;
+    triggerBlobDownload(target.blob, target.filename);
+    setLastGenerated({
+      filename: target.filename,
+      pageCount: target.pageCount,
+      sizeFormatted: target.sizeFormatted,
+    });
     return true;
   }, [cachedPdf]);
 
   const invalidateCachedPdf = useCallback(() => {
+    cachedPdfRef.current = null;
     setCachedPdf(null);
     saveGeneratedPdfToStorage(null);
   }, []);
 
-  const generatePdf = useCallback(
-    async (
+  const dispatchWorkerJob = useCallback(
+    (
       songbookData: SongbookData,
       settings: PrintSettings,
-      fingerprint: string = '',
+      fingerprint: string,
+      silent: boolean,
     ): Promise<void> => {
-      // Abort any existing generation
-      if (workerRef.current) {
-        workerRef.current.terminate();
-        workerRef.current = null;
+      // If a matching job is already running in the warm worker:
+      const existing = activeJobRef.current;
+      if (existing && existing.fingerprint === fingerprint) {
+        if (!silent && existing.silent) {
+          // Promote silent pre-render seamlessly into an active user download
+          existing.silent = false;
+          setIsPreRendering(false);
+          setIsGenerating(true);
+          setError(null);
+          setProgress(
+            latestProgressRef.current || {
+              percent: 10,
+              phase: 'fonts',
+              message: 'Finishing background PDF build...',
+            },
+          );
+        }
+        if (silent) {
+          return Promise.resolve();
+        }
+        return new Promise<void>((resolve, reject) => {
+          existing.waiters.push({ resolve, reject });
+        });
       }
 
-      setIsGenerating(true);
-      setError(null);
-      setProgress({
-        percent: 0,
-        phase: 'fonts',
-        message: 'Starting background Web Worker...',
-      });
+      // Cancel any superseded job cleanly inside the warm worker
+      if (existing) {
+        if (workerRef.current) {
+          workerRef.current.postMessage({
+            type: 'CANCEL',
+            payload: { jobId: existing.jobId },
+          } as WorkerInMessage);
+        }
+        for (const w of existing.waiters) {
+          w.resolve();
+        }
+        activeJobRef.current = null;
+      }
+
+      const jobId = ++nextJobIdRef.current;
+      latestProgressRef.current = null;
+
+      if (silent) {
+        setIsPreRendering(true);
+      } else {
+        setIsPreRendering(false);
+        setIsGenerating(true);
+        setError(null);
+        setProgress({
+          percent: 0,
+          phase: 'fonts',
+          message: 'Starting background Web Worker...',
+        });
+      }
 
       return new Promise<void>((resolve, reject) => {
         try {
-          // Robustly resolve font URLs relative to the current window location
-          // This avoids issues with GitHub Pages subpaths and missing trailing slashes
-          const getAbsoluteUrl = (path: string) => {
-            const loc = window.location;
-            let basePath = loc.pathname;
-            // If the path doesn't end with a slash, strip the last segment (e.g. index.html)
-            if (!basePath.endsWith('/')) {
-              basePath = basePath.substring(0, basePath.lastIndexOf('/') + 1);
-            }
-            return loc.origin + basePath + path;
+          const worker = ensureWorker();
+          const job: ActivePdfJob = {
+            jobId,
+            fingerprint,
+            silent,
+            waiters: [{ resolve, reject }],
           };
+          activeJobRef.current = job;
 
-          const fontRegularUrl = getAbsoluteUrl('fonts/Inter-Regular.ttf');
-          const fontBoldUrl = getAbsoluteUrl('fonts/Inter-Bold.ttf');
-          const fontItalicUrl = getAbsoluteUrl('fonts/Inter-Italic.ttf');
-          const fontBoldItalicUrl = getAbsoluteUrl('fonts/Inter-BoldItalic.ttf');
+          const fontRegularUrl = getAbsoluteAssetUrl('fonts/Inter-Regular.ttf');
+          const fontBoldUrl = getAbsoluteAssetUrl('fonts/Inter-Bold.ttf');
+          const fontItalicUrl = getAbsoluteAssetUrl('fonts/Inter-Italic.ttf');
+          const fontBoldItalicUrl = getAbsoluteAssetUrl('fonts/Inter-BoldItalic.ttf');
 
-          // Instantiate Vite web worker
-          const worker = new Worker(new URL('../workers/pdfWorker.ts', import.meta.url), {
-            type: 'module',
-          });
-          workerRef.current = worker;
-
-          worker.onmessage = (event: MessageEvent<WorkerOutMessage>) => {
-            const data = event.data;
-
-            if (data.type === 'PROGRESS') {
-              setProgress(data.payload);
-            } else if (data.type === 'COMPLETE') {
-              const { pdfBytes, filename, pageCount, sizeBytes } = data.payload;
-
-              // Format size nicely
-              const sizeInKb = sizeBytes / 1024;
-              const sizeFormatted =
-                sizeInKb > 1024
-                  ? `${(sizeInKb / 1024).toFixed(1)} MB`
-                  : `${Math.round(sizeInKb)} KB`;
-
-              // Download file directly
-              const blob = new Blob([pdfBytes], { type: 'application/pdf' });
-              const blobUrl = URL.createObjectURL(blob);
-              const downloadLink = document.createElement('a');
-              downloadLink.href = blobUrl;
-              downloadLink.download = filename;
-              downloadLink.target = '_blank';
-              downloadLink.rel = 'noopener noreferrer';
-              document.body.appendChild(downloadLink);
-              downloadLink.click();
-              document.body.removeChild(downloadLink);
-
-              // Revoke URL after a brief delay
-              setTimeout(() => {
-                URL.revokeObjectURL(blobUrl);
-              }, 15000);
-
-              // Cache the generated PDF for instant re-downloads until changes occur and persist to IndexedDB
-              const newCachedPdf = {
-                blob,
-                filename,
-                pageCount,
-                sizeFormatted,
-                generatedAt: Date.now(),
-                fingerprint,
-              };
-              setCachedPdf(newCachedPdf);
-              saveGeneratedPdfToStorage(newCachedPdf);
-
-              setLastGenerated({
-                filename,
-                pageCount,
-                sizeFormatted,
-              });
-
-              setIsGenerating(false);
-              setProgress(null);
-              worker.terminate();
-              workerRef.current = null;
-              resolve();
-            } else if (data.type === 'ERROR') {
-              const errMsg = data.payload.message || 'Error occurred during PDF generation.';
-              setError(errMsg);
-              setIsGenerating(false);
-              setProgress(null);
-              worker.terminate();
-              workerRef.current = null;
-              reject(new Error(errMsg));
-            }
-          };
-
-          worker.onerror = (err) => {
-            const errMsg = err.message || 'Web Worker script execution failed.';
-            console.error('PDF Worker runtime error:', err);
-            setError(errMsg);
-            setIsGenerating(false);
-            setProgress(null);
-            worker.terminate();
-            workerRef.current = null;
-            reject(new Error(errMsg));
-          };
-
-          // Bottleneck Audit: Zero-Copy Serialization Transfer
-          // For large songbooks, structured cloning of the entire object can block the main thread.
-          // Encoding to JSON string and transferring the binary buffer is significantly more efficient.
+          // Zero-copy binary transfer avoids structured cloning overhead on large songbooks
           const songbookJson = JSON.stringify(songbookData);
           const encodedData = new TextEncoder().encode(songbookJson);
 
-          // Send data to worker utilizing Transferable Objects for the encoded buffer
           const inMessage: WorkerInMessage = {
             type: 'GENERATE_PDF',
             payload: {
+              jobId,
               songbookDataTransferred: encodedData,
               settings,
               fontRegularUrl,
@@ -231,15 +370,46 @@ export function useBackgroundPdfGenerator() {
 
           worker.postMessage(inMessage, [encodedData.buffer]);
         } catch (err: any) {
-          const errMsg = err.message || 'Failed to initialize PDF worker.';
-          setError(errMsg);
-          setIsGenerating(false);
-          setProgress(null);
-          reject(err);
+          activeJobRef.current = null;
+          const errMsg = err?.message || 'Failed to initialize PDF worker.';
+          if (!silent) {
+            setError(errMsg);
+            setIsGenerating(false);
+            setProgress(null);
+            reject(err);
+          } else {
+            setIsPreRendering(false);
+            resolve();
+          }
         }
       });
     },
-    [],
+    [ensureWorker],
+  );
+
+  const preRenderPdf = useCallback(
+    async (
+      songbookData: SongbookData,
+      settings: PrintSettings,
+      fingerprint: string = '',
+    ): Promise<void> => {
+      if (cachedPdfRef.current && cachedPdfRef.current.fingerprint === fingerprint) {
+        return;
+      }
+      return dispatchWorkerJob(songbookData, settings, fingerprint, true);
+    },
+    [dispatchWorkerJob],
+  );
+
+  const generatePdf = useCallback(
+    async (
+      songbookData: SongbookData,
+      settings: PrintSettings,
+      fingerprint: string = '',
+    ): Promise<void> => {
+      return dispatchWorkerJob(songbookData, settings, fingerprint, false);
+    },
+    [dispatchWorkerJob],
   );
 
   const clearError = useCallback(() => setError(null), []);
@@ -247,14 +417,17 @@ export function useBackgroundPdfGenerator() {
 
   return {
     isGenerating,
+    isPreRendering,
     progress,
     error,
     lastGenerated,
     cachedPdf,
     generatePdf,
+    preRenderPdf,
     downloadCachedPdf,
     invalidateCachedPdf,
     cancelPdfGeneration,
+    cancelSilentPreRender,
     clearError,
     clearLastGenerated,
   };

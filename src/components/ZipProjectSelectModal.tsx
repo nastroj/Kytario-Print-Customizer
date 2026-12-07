@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Archive, Music, Check, Layers, ChevronRight, X, Loader2 } from 'lucide-react';
-import { ExtractedProject } from '../utils/zipParser';
+import type { ExtractedProject } from '../utils/zipParser';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 
 interface ZipProjectSelectModalProps {

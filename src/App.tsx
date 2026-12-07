@@ -7,15 +7,9 @@ import React, {
   useCallback,
   useMemo,
   startTransition,
-  Suspense,
-  lazy,
 } from 'react';
 import { Sidebar } from './components/Sidebar';
-// Code-splitting: the heavy preview module (layout engine + page rendering, ~2.2k lines)
-// is loaded on demand instead of blocking the initial import-screen bundle.
-const SongbookPreview = lazy(() =>
-  import('./components/SongbookPreview').then((m) => ({ default: m.SongbookPreview })),
-);
+import { SongbookPreview } from './components/SongbookPreview';
 import { ProgressBar } from './components/ProgressBar';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { OfflineIndicator } from './components/OfflineIndicator';
@@ -85,30 +79,16 @@ import {
   saveDraftSettingsToStorage,
 } from './utils/draftSettingsStorage';
 import { useBackgroundPdfGenerator } from './hooks/useBackgroundPdfGenerator';
-// Modal-only components: loaded on demand so they stay out of the initial chunk.
-const BackgroundPdfProgressModal = lazy(() =>
-  import('./components/BackgroundPdfProgressModal').then((m) => ({
-    default: m.BackgroundPdfProgressModal,
-  })),
-);
-const SongSelectionModal = lazy(() =>
-  import('./components/SongSelectionModal').then((m) => ({ default: m.SongSelectionModal })),
-);
-const ZipProjectSelectModal = lazy(() =>
-  import('./components/ZipProjectSelectModal').then((m) => ({ default: m.ZipProjectSelectModal })),
-);
-const ProjectSongbookSelectModal = lazy(() =>
-  import('./components/ProjectSongbookSelectModal').then((m) => ({
-    default: m.ProjectSongbookSelectModal,
-  })),
-);
+import { BackgroundPdfProgressModal } from './components/BackgroundPdfProgressModal';
+import { SongSelectionModal } from './components/SongSelectionModal';
+import { ZipProjectSelectModal } from './components/ZipProjectSelectModal';
+import { ProjectSongbookSelectModal } from './components/ProjectSongbookSelectModal';
 import { ImportTabs, type ImportTabId } from './components/import/ImportTabs';
 import { UrlImportPanel } from './components/import/UrlImportPanel';
 import { PasteImportPanel } from './components/import/PasteImportPanel';
 import { FileDropzonePanel } from './components/import/FileDropzonePanel';
 import { ResetSongbookDialog } from './components/ResetSongbookDialog';
 import { LoadLastSongbookDialog } from './components/LoadLastSongbookDialog';
-import { PreviewChunkFallback } from './components/PreviewChunkFallback';
 
 const defaultSettings: PrintSettings = DEFAULT_PRINT_SETTINGS;
 
@@ -349,12 +329,9 @@ export default function App() {
     };
   }, []);
 
-  // Show the prompt as soon as we are on the import screen with a known cached songbook
   useEffect(() => {
     if (!songbookData && lastSongbookMeta && !loadPromptDecisionRef.current) {
       setShowLoadLastPrompt(true);
-      // Preload the lazy preview chunk so clicking "Yes, Load" opens immediately
-      void import('./components/SongbookPreview');
     }
   }, [songbookData, lastSongbookMeta]);
 
@@ -643,29 +620,34 @@ export default function App() {
     };
 
     if (typeof requestAnimationFrame === 'function') {
-      requestAnimationFrame(() => requestAnimationFrame(applyNow));
+      requestAnimationFrame(applyNow);
     } else {
       applyNow();
     }
 
     // Safety fallback: guarantee the change is applied even if rAF never fires.
-    updateApplyTimerRef.current = setTimeout(applyNow, 120);
+    updateApplyTimerRef.current = setTimeout(applyNow, 60);
   }, []);
 
   // Background Web Worker PDF Generation Engine
   const {
     isGenerating: isGeneratingWorkerPdf,
+    isPreRendering: isPreRenderingWorkerPdf,
     progress: workerPdfProgress,
     error: workerPdfError,
     lastGenerated: workerPdfLastGenerated,
     cachedPdf: workerCachedPdf,
     generatePdf: generateWorkerPdf,
+    preRenderPdf: preRenderWorkerPdf,
     downloadCachedPdf: downloadWorkerCachedPdf,
     invalidateCachedPdf: invalidateWorkerCachedPdf,
     cancelPdfGeneration: cancelWorkerPdf,
+    cancelSilentPreRender: cancelSilentWorkerPreRender,
     clearError: clearWorkerPdfError,
     clearLastGenerated: clearWorkerPdfLastGenerated,
   } = useBackgroundPdfGenerator();
+
+  const lastPreRenderFingerprintRef = useRef<string>('');
 
   // Compute a stable fingerprint of the songbook data & applied settings
   const computeFingerprint = useCallback(
@@ -673,8 +655,13 @@ export default function App() {
       if (!data) return '';
       return JSON.stringify({
         title: data.title,
+        name: data.name,
+        urlToken: data.urlToken,
+        url: data.url,
         songCount: data.songs?.length,
-        songIds: data.songs?.map((s) => s.id || s.title),
+        songSigs: data.songs?.map(
+          (s) => `${s.id ?? ''}:${s.title ?? ''}:${(s.content || s.lyrics || s.text || '').length}`,
+        ),
         appliedSettings,
       });
     },
@@ -685,12 +672,83 @@ export default function App() {
     return computeFingerprint(exportData, settings);
   }, [exportData, settings, computeFingerprint]);
 
-  // Invalidate cache if exportData changes or applied settings change
+  // Invalidate cache & cancel stale pre-render only when an active songbook changes or settings differ
   useEffect(() => {
+    if (!exportData || !currentFingerprint) return;
     if (workerCachedPdf && workerCachedPdf.fingerprint !== currentFingerprint) {
       invalidateWorkerCachedPdf();
     }
-  }, [currentFingerprint, workerCachedPdf, invalidateWorkerCachedPdf]);
+    if (isPreRenderingWorkerPdf && lastPreRenderFingerprintRef.current !== currentFingerprint) {
+      cancelSilentWorkerPreRender();
+    }
+  }, [
+    exportData,
+    currentFingerprint,
+    workerCachedPdf,
+    invalidateWorkerCachedPdf,
+    isPreRenderingWorkerPdf,
+    cancelSilentWorkerPreRender,
+  ]);
+
+  // Silent idle background pre-rendering: compiles PDF after preview settles so Export is instant
+  useEffect(() => {
+    if (
+      !exportData ||
+      !exportData.songs ||
+      exportData.songs.length === 0 ||
+      !currentFingerprint ||
+      isLoadingJson ||
+      isUpdatingLayout ||
+      hasUnappliedSettings ||
+      isGeneratingWorkerPdf ||
+      isPreRenderingWorkerPdf
+    ) {
+      return;
+    }
+
+    if (
+      workerCachedPdf?.fingerprint === currentFingerprint ||
+      lastPreRenderFingerprintRef.current === currentFingerprint
+    ) {
+      return;
+    }
+
+    let idleHandle: number | null = null;
+    const timer = window.setTimeout(() => {
+      const start = () => {
+        lastPreRenderFingerprintRef.current = currentFingerprint;
+        preRenderWorkerPdf(exportData, settings, currentFingerprint);
+      };
+
+      const ric = (window as Window & { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number }).requestIdleCallback;
+      if (typeof ric === 'function') {
+        idleHandle = ric(start, { timeout: 1000 });
+      } else {
+        start();
+      }
+    }, 1100);
+
+    return () => {
+      window.clearTimeout(timer);
+      if (idleHandle !== null) {
+        const cic = (window as Window & { cancelIdleCallback?: (id: number) => void }).cancelIdleCallback;
+        if (typeof cic === 'function') {
+          cic(idleHandle);
+        }
+      }
+    };
+  }, [
+    exportData,
+    settings,
+    currentFingerprint,
+    isLoadingJson,
+    isUpdatingLayout,
+    hasUnappliedSettings,
+    isGeneratingWorkerPdf,
+    isPreRenderingWorkerPdf,
+    workerCachedPdf,
+    preRenderWorkerPdf,
+  ]);
 
   // PDF is ready for instant download when we have a valid cached PDF matching the current songbook + settings,
   // and there are no unapplied draft settings pending
@@ -712,9 +770,15 @@ export default function App() {
         return;
       }
 
-      // Otherwise, generate fresh PDF via Web Worker with current state fingerprint
+      // Otherwise, generate (or promote active pre-render) via Web Worker with current state fingerprint
       try {
-        showToast('Starting PDF generation... compiling pages in background thread.', 'info');
+        lastPreRenderFingerprintRef.current = currentFingerprint;
+        showToast(
+          isPreRenderingWorkerPdf && !forceRegenerate
+            ? 'Finishing background PDF build...'
+            : 'Starting PDF generation... compiling pages in background thread.',
+          'info',
+        );
         await generateWorkerPdf(exportData, settings, currentFingerprint);
       } catch (err: any) {
         showToast(err?.message || 'Background PDF generation failed', 'error');
@@ -724,6 +788,7 @@ export default function App() {
       exportData,
       settings,
       isPdfReady,
+      isPreRenderingWorkerPdf,
       downloadWorkerCachedPdf,
       workerCachedPdf,
       generateWorkerPdf,
@@ -882,8 +947,6 @@ export default function App() {
       const runId = ++loadRunIdRef.current;
       pendingPreviewFinalizeRef.current = null;
       setIsLoadingJson(true);
-      // Preload the lazy preview chunk in parallel while formatting steps animate
-      void import('./components/SongbookPreview');
 
       const songs = data.songs || data.items || [];
       if (songs.length === 0) {
@@ -914,8 +977,7 @@ export default function App() {
 
       let currentSong = 0;
       const totalSongs = songs.length;
-      // 12-16 update steps so the user sees smooth, detailed progression
-      const steps = Math.min(15, totalSongs);
+      const steps = Math.min(3, totalSongs);
       const chunkSize = Math.max(1, Math.ceil(totalSongs / steps));
 
       const stepProgress = () => {
@@ -933,93 +995,86 @@ export default function App() {
         });
 
         if (currentSong < totalSongs) {
-          requestAnimationFrame(() => setTimeout(stepProgress, 35));
+          requestAnimationFrame(stepProgress);
         } else {
-          // Song formatting done — show "Almost ready..." while preview chunk & pages mount
+          // Song formatting done — mount initial preview pages immediately
           setLoadingStatus({
             title: 'Almost ready...',
             subtitle: 'Preparing preview & page layouts...',
             progress: 95,
           });
 
-          setTimeout(() => {
-            if (loadRunIdRef.current !== runId) return;
-            let didFinalize = false;
-            const safetyTimer = setTimeout(() => {
-              if (!didFinalize) {
-                pendingPreviewFinalizeRef.current = null;
-                finalize();
-              }
-            }, 2500);
+          let didFinalize = false;
+          const safetyTimer = setTimeout(() => {
+            if (!didFinalize) {
+              pendingPreviewFinalizeRef.current = null;
+              finalize();
+            }
+          }, 1200);
 
-            const finalize = () => {
-              if (didFinalize || loadRunIdRef.current !== runId) {
-                clearTimeout(safetyTimer);
-                return;
-              }
-              didFinalize = true;
+          const finalize = () => {
+            if (didFinalize || loadRunIdRef.current !== runId) {
               clearTimeout(safetyTimer);
-              setLoadingStatus({
-                title: 'Ready!',
-                subtitle: 'Opening songbook preview...',
-                progress: 100,
-              });
-
-              setTimeout(() => {
-                if (loadRunIdRef.current !== runId) return;
-                setIsLoadingJson(false);
-                const songCount = songs.length;
-                const songsWithContent = songs.filter(
-                  (s) => s.content && s.content.trim().length > 0,
-                ).length;
-                const bookTitle = data.title || options.sourceLabel || 'Songbook';
-
-                if (options.sourceType === 'url') {
-                  if (songsWithContent === 0 && songCount > 0) {
-                    showToast(
-                      `Imported ${songCount} titles, but lyrics were not found. Try a different URL?`,
-                      'info',
-                    );
-                  } else {
-                    showToast(
-                      `Successfully imported "${bookTitle}" from Kytario (${songsWithContent}/${songCount} songs with lyrics)!`,
-                    );
-                  }
-                } else {
-                  showToast(
-                    `Successfully loaded "${bookTitle}" (${songCount} song${songCount === 1 ? '' : 's'})!`,
-                  );
-                }
-                setSelectedSongIds(new Set(songs.map((s) => s.id!)));
-              }, 160);
-            };
-
-            pendingPreviewFinalizeRef.current = finalize;
+              return;
+            }
+            didFinalize = true;
+            clearTimeout(safetyTimer);
             setLoadingStatus({
-              title: 'Almost ready...',
-              subtitle: 'Rendering pages & Table of Contents...',
-              progress: 97,
+              title: 'Ready!',
+              subtitle: 'Opening songbook preview...',
+              progress: 100,
             });
 
-            setSongbookData(data);
-            if (options.sourceType === 'url') {
-              setDraftSettings((prev) => ({
-                ...prev,
-                frontCoverTitle: undefined,
-                backCoverTitle: undefined,
-              }));
-              setSettings((prev) => ({
-                ...prev,
-                frontCoverTitle: undefined,
-                backCoverTitle: undefined,
-              }));
-            }
-            if (options.isRepaired) {
-              setRecoveryNotice(
-                `Successfully parsed and recovered ${options.recoveredCount} songs from formatted/truncated JSON data.`,
-              );
-            }
-          }, 60);
+            setTimeout(() => {
+              if (loadRunIdRef.current !== runId) return;
+              setIsLoadingJson(false);
+              const songCount = songs.length;
+              const songsWithContent = songs.filter(
+                (s) => s.content && s.content.trim().length > 0,
+              ).length;
+              const bookTitle = data.title || options.sourceLabel || 'Songbook';
+
+              if (options.sourceType === 'url') {
+                if (songsWithContent === 0 && songCount > 0) {
+                  showToast(
+                    `Imported ${songCount} titles, but lyrics were not found. Try a different URL?`,
+                    'info',
+                  );
+                } else {
+                  showToast(
+                    `Successfully imported "${bookTitle}" from Kytario (${songsWithContent}/${songCount} songs with lyrics)!`,
+                  );
+                }
+              } else {
+                showToast(
+                  `Successfully loaded "${bookTitle}" (${songCount} song${songCount === 1 ? '' : 's'})!`,
+                );
+              }
+            }, 45);
+          };
+
+          pendingPreviewFinalizeRef.current = finalize;
+          setSelectedSongIds(
+            new Set(songs.map((s, idx) => (s.id !== undefined && s.id !== null ? s.id : idx + 1))),
+          );
+          setSongbookData(data);
+          if (options.sourceType === 'url') {
+            setDraftSettings((prev) => ({
+              ...prev,
+              frontCoverTitle: undefined,
+              backCoverTitle: undefined,
+            }));
+            setSettings((prev) => ({
+              ...prev,
+              frontCoverTitle: undefined,
+              backCoverTitle: undefined,
+            }));
+          }
+          if (options.isRepaired) {
+            setRecoveryNotice(
+              `Successfully parsed and recovered ${options.recoveredCount} songs from formatted/truncated JSON data.`,
+            );
+          }
         }
       };
 
@@ -1494,10 +1549,16 @@ export default function App() {
     // effect when `songbookData` becomes null — no synchronous localStorage
     // removal needed here (that previously duplicated work on the critical path).
 
+    lastPreRenderFingerprintRef.current = '';
+
     // 3. Drop any cached generated PDF of the old songbook off the critical path.
     setTimeout(() => {
       try {
-        cancelWorkerPdf();
+        if (isGeneratingWorkerPdf) {
+          cancelWorkerPdf();
+        } else {
+          cancelSilentWorkerPreRender();
+        }
         invalidateWorkerCachedPdf();
         clearWorkerPdfLastGenerated();
       } catch {}
@@ -1521,40 +1582,36 @@ export default function App() {
 
         {/* Project Selection Modal for Multi-Project ZIP Archives */}
         {pendingZipResult !== null && (
-          <Suspense fallback={null}>
-            <ZipProjectSelectModal
-              isOpen
-              fileName={pendingZipResult.fileName}
-              projects={pendingZipResult.result.projects || []}
-              totalSongs={pendingZipResult.result.totalSongs || 0}
-              onSelectProject={(slug, onlyPublic) => handleSelectZipProject(slug, onlyPublic)}
-              onCancel={() => {
-                setPendingZipResult(null);
-                setIsLoadingJson(false);
-              }}
-            />
-          </Suspense>
+          <ZipProjectSelectModal
+            isOpen
+            fileName={pendingZipResult.fileName}
+            projects={pendingZipResult.result.projects || []}
+            totalSongs={pendingZipResult.result.totalSongs || 0}
+            onSelectProject={(slug, onlyPublic) => handleSelectZipProject(slug, onlyPublic)}
+            onCancel={() => {
+              setPendingZipResult(null);
+              setIsLoadingJson(false);
+            }}
+          />
         )}
 
         {/* Songbook Selection Modal for Multi-Songbook Kytario Projects */}
         {pendingProjectSelection !== null && (
-          <Suspense fallback={null}>
-            <ProjectSongbookSelectModal
-              isOpen
-              projectTitle={pendingProjectSelection.projectTitle || ''}
-              projectSlug={pendingProjectSelection.projectSlug || ''}
-              songbooks={pendingProjectSelection.songbooks || []}
-              onSelectSongbook={(songbook: ProjectSongbookChoice) => {
-                const nextUrl = songbook.url || `https://kytario.com/${songbook.token}`;
-                setPendingProjectSelection(null);
-                void handleKytarioUrlSubmit(nextUrl);
-              }}
-              onCancel={() => {
-                setPendingProjectSelection(null);
-                setIsLoadingJson(false);
-              }}
-            />
-          </Suspense>
+          <ProjectSongbookSelectModal
+            isOpen
+            projectTitle={pendingProjectSelection.projectTitle || ''}
+            projectSlug={pendingProjectSelection.projectSlug || ''}
+            songbooks={pendingProjectSelection.songbooks || []}
+            onSelectSongbook={(songbook: ProjectSongbookChoice) => {
+              const nextUrl = songbook.url || `https://kytario.com/${songbook.token}`;
+              setPendingProjectSelection(null);
+              void handleKytarioUrlSubmit(nextUrl);
+            }}
+            onCancel={() => {
+              setPendingProjectSelection(null);
+              setIsLoadingJson(false);
+            }}
+          />
         )}
 
         {/* Full-screen Loading Spinner Overlay while parsing and preparing songbook */}
@@ -1812,79 +1869,71 @@ export default function App() {
           tabIndex={-1}
           className="flex-1 flex flex-col min-h-0 print:block print:h-auto print:min-h-0 print:overflow-visible"
         >
-          <Suspense fallback={<PreviewChunkFallback settings={settings} />}>
-            <SongbookPreview
-              data={previewData}
-              settings={settings}
-              isUpdatingLayout={isUpdatingLayout || selectedSongIds !== deferredSelectedSongIds}
-              onDownloadStatusChange={setIsDownloadingPdf}
-              onOpenSettings={handleOpenSettings}
-              zoomMode={zoomMode}
-              setZoomMode={setZoomMode}
-              customZoom={customZoom}
-              setCustomZoom={setCustomZoom}
-              onScaleChange={setActiveScale}
-              isSongNavOpen={isSongNavOpen}
-              setIsSongNavOpen={setIsSongNavOpen}
-              onScrollToTopActionChange={handleScrollToTopActionChange}
-              onOpenManageSongs={() => setIsSongSelectionOpen(true)}
-              onPreviewReady={handlePreviewReady}
-            />
-          </Suspense>
+          <SongbookPreview
+            data={previewData}
+            settings={settings}
+            isUpdatingLayout={isUpdatingLayout || selectedSongIds !== deferredSelectedSongIds}
+            onDownloadStatusChange={setIsDownloadingPdf}
+            onOpenSettings={handleOpenSettings}
+            zoomMode={zoomMode}
+            setZoomMode={setZoomMode}
+            customZoom={customZoom}
+            setCustomZoom={setCustomZoom}
+            onScaleChange={setActiveScale}
+            isSongNavOpen={isSongNavOpen}
+            setIsSongNavOpen={setIsSongNavOpen}
+            onScrollToTopActionChange={handleScrollToTopActionChange}
+            onOpenManageSongs={() => setIsSongSelectionOpen(true)}
+            onPreviewReady={handlePreviewReady}
+          />
 
           {/* Project Selection Modal for Multi-Project ZIP Archives */}
           {pendingZipResult !== null && (
-            <Suspense fallback={null}>
-              <ZipProjectSelectModal
-                isOpen
-                fileName={pendingZipResult.fileName}
-                projects={pendingZipResult.result.projects || []}
-                totalSongs={pendingZipResult.result.totalSongs || 0}
-                onSelectProject={(slug, onlyPublic) => handleSelectZipProject(slug, onlyPublic)}
-                onCancel={() => {
-                  setPendingZipResult(null);
-                  setIsLoadingJson(false);
-                }}
-              />
-            </Suspense>
+            <ZipProjectSelectModal
+              isOpen
+              fileName={pendingZipResult.fileName}
+              projects={pendingZipResult.result.projects || []}
+              totalSongs={pendingZipResult.result.totalSongs || 0}
+              onSelectProject={(slug, onlyPublic) => handleSelectZipProject(slug, onlyPublic)}
+              onCancel={() => {
+                setPendingZipResult(null);
+                setIsLoadingJson(false);
+              }}
+            />
           )}
 
           {isSongSelectionOpen && (
-            <Suspense fallback={null}>
-              <SongSelectionModal
-                isOpen={isSongSelectionOpen}
-                songs={songbookData?.songs || []}
-                selectedSongIds={selectedSongIds}
-                onApply={(newSelectedIds) => {
-                  setIsSongSelectionOpen(false);
-                  runWithLayoutOverlay(() => {
-                    updateSelectedSongIds(newSelectedIds);
-                    showToast(
-                      `Showing ${newSelectedIds.size} visible song${newSelectedIds.size === 1 ? '' : 's'}`,
-                      'success',
-                    );
-                  });
-                }}
-                onCancel={() => setIsSongSelectionOpen(false)}
-              />
-            </Suspense>
+            <SongSelectionModal
+              isOpen={isSongSelectionOpen}
+              songs={songbookData?.songs || []}
+              selectedSongIds={selectedSongIds}
+              onApply={(newSelectedIds) => {
+                setIsSongSelectionOpen(false);
+                runWithLayoutOverlay(() => {
+                  updateSelectedSongIds(newSelectedIds);
+                  showToast(
+                    `Showing ${newSelectedIds.size} visible song${newSelectedIds.size === 1 ? '' : 's'}`,
+                    'success',
+                  );
+                });
+              }}
+              onCancel={() => setIsSongSelectionOpen(false)}
+            />
           )}
 
           {/* Background Web Worker PDF Generation Status Modal */}
-          <Suspense fallback={null}>
-            <BackgroundPdfProgressModal
-              isGenerating={isGeneratingWorkerPdf}
-              progress={workerPdfProgress}
-              error={workerPdfError}
-              lastGenerated={workerPdfLastGenerated}
-              isPdfReady={isPdfReady}
-              onDownloadAgain={() => handleDownloadPdf(false)}
-              onRegenerate={() => handleDownloadPdf(true)}
-              onCancel={cancelWorkerPdf}
-              onClearError={clearWorkerPdfError}
-              onClearLastGenerated={clearWorkerPdfLastGenerated}
-            />
-          </Suspense>
+          <BackgroundPdfProgressModal
+            isGenerating={isGeneratingWorkerPdf}
+            progress={workerPdfProgress}
+            error={workerPdfError}
+            lastGenerated={workerPdfLastGenerated}
+            isPdfReady={isPdfReady}
+            onDownloadAgain={() => handleDownloadPdf(false)}
+            onRegenerate={() => handleDownloadPdf(true)}
+            onCancel={cancelWorkerPdf}
+            onClearError={clearWorkerPdfError}
+            onClearLastGenerated={clearWorkerPdfLastGenerated}
+          />
         </main>
 
         {/* Floating Bottom Menu - Unified Toolbar in Exact Requested Order */}

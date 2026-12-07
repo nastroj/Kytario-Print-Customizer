@@ -17,9 +17,14 @@ import {
   groupWordChordChunks,
   balanceColumns,
   getColumnHeight,
+  getLogicalPageMetrics,
+  buildSheetAssignments,
+  computeSheetMarksGeometry,
+  MM_TO_PT,
 } from '../utils';
 
 export interface GeneratePdfPayload {
+  jobId?: number;
   songbookData?: SongbookData;
   songbookDataTransferred?: Uint8Array; // Support for zero-copy transferred buffer
   settings: PrintSettings;
@@ -29,14 +34,20 @@ export interface GeneratePdfPayload {
   fontBoldItalicUrl?: string;
 }
 
-export type WorkerInMessage = {
-  type: 'GENERATE_PDF';
-  payload: GeneratePdfPayload;
-};
+export type WorkerInMessage =
+  | {
+      type: 'GENERATE_PDF';
+      payload: GeneratePdfPayload;
+    }
+  | {
+      type: 'CANCEL';
+      payload?: { jobId?: number };
+    };
 
 export type WorkerProgressMessage = {
   type: 'PROGRESS';
   payload: {
+    jobId?: number;
     percent: number;
     phase: 'fonts' | 'cover' | 'toc' | 'songs' | 'finalizing';
     message: string;
@@ -49,6 +60,7 @@ export type WorkerProgressMessage = {
 export type WorkerCompleteMessage = {
   type: 'COMPLETE';
   payload: {
+    jobId?: number;
     pdfBytes: Uint8Array;
     filename: string;
     pageCount: number;
@@ -59,6 +71,7 @@ export type WorkerCompleteMessage = {
 export type WorkerErrorMessage = {
   type: 'ERROR';
   payload: {
+    jobId?: number;
     message: string;
   };
 };
@@ -89,36 +102,108 @@ function hexToPdfRgb(hex: string | undefined, defaultHex = '#18181b'): RGB {
   return rgb((isNaN(r) ? 0 : r) / 255, (isNaN(g) ? 0 : g) / 255, (isNaN(b) ? 0 : b) / 255);
 }
 
-// Helper: Page physical dimensions in standard PDF points (72 pt = 1 inch, 25.4 mm)
-function getPageDimensions(
-  format = 'A4',
-  orientation = 'portrait',
-): { width: number; height: number } {
-  const isLandscape = orientation === 'landscape';
-  let w = 595.28; // A4 pt: 210mm * 72 / 25.4
-  let h = 841.89; // A4 pt: 297mm * 72 / 25.4
+// Page dimensions are resolved centrally via getLogicalPageMetrics(settings) in utils/pageGeometry.ts
 
-  switch (format) {
-    case 'A5':
-      w = 419.53; // 148mm
-      h = 595.28; // 210mm
-      break;
-    case 'Letter':
-      w = 612.0; // 8.5in
-      h = 792.0; // 11in
-      break;
-    case 'A4':
-    default:
-      w = 595.28;
-      h = 841.89;
-      break;
+// Warm worker caches (persist across PDF exports in the same worker instance)
+const fontBytesCache = new Map<string, ArrayBuffer>();
+const fontWidthCaches = new Map<string, Map<number, Map<string, number>>>();
+const parsedSongCache = new Map<string, SongSection[]>();
+
+interface CachedSongLayout {
+  scale: number;
+  colCount: number;
+  columnPlan: ReturnType<typeof computeSmartColumnBalance>;
+  partitionedCols: ReturnType<typeof partitionSectionsIntoColumns>;
+  sectionFillingPlan: ReturnType<typeof computeSmartSectionFilling>;
+  pdfLineMarginPx: number;
+}
+const songLayoutCache = new Map<string, CachedSongLayout>();
+const MAX_PARSED_SONG_CACHE = 800;
+const MAX_SONG_LAYOUT_CACHE = 800;
+
+let activeJobId = 0;
+
+function getParsedSongCached(songText: string): SongSection[] {
+  const cached = parsedSongCache.get(songText);
+  if (cached) return cached;
+  const parsed = parseSongContent(songText);
+  if (parsedSongCache.size >= MAX_PARSED_SONG_CACHE) {
+    const oldestKey = parsedSongCache.keys().next().value;
+    if (oldestKey !== undefined) parsedSongCache.delete(oldestKey);
   }
-
-  return isLandscape ? { width: h, height: w } : { width: w, height: h };
+  parsedSongCache.set(songText, parsed);
+  return parsed;
 }
 
-// Fetch helper with fallback and validation to ensure valid font binary (not HTML 404)
+function attachFontWidthCache(font: any, cacheSlot: string): any {
+  if (!font || typeof font.widthOfTextAtSize !== 'function') return font;
+  let slotCache = fontWidthCaches.get(cacheSlot);
+  if (!slotCache) {
+    slotCache = new Map();
+    fontWidthCaches.set(cacheSlot, slotCache);
+  }
+  const origWidth = font.widthOfTextAtSize.bind(font);
+  font.widthOfTextAtSize = (text: string, size: number): number => {
+    if (!text) return 0;
+    if (text.length > 64) return origWidth(text, size);
+    const sizeKey = Math.round(size * 1000);
+    let sizeMap = slotCache!.get(sizeKey);
+    if (!sizeMap) {
+      sizeMap = new Map();
+      slotCache!.set(sizeKey, sizeMap);
+    }
+    const hit = sizeMap.get(text);
+    if (hit !== undefined) return hit;
+    const width = origWidth(text, size);
+    if (sizeMap.size < 12000) {
+      sizeMap.set(text, width);
+    }
+    return width;
+  };
+  return font;
+}
+
+function truncateTextToWidth(
+  text: string,
+  maxWidth: number,
+  font: any,
+  fontSize: number,
+  suffix = '...',
+): { text: string; width: number } {
+  if (!text) return { text: '', width: 0 };
+  const fullW = font.widthOfTextAtSize(text, fontSize);
+  if (fullW <= maxWidth) return { text, width: fullW };
+
+  const suffixW = font.widthOfTextAtSize(suffix, fontSize);
+  if (suffixW >= maxWidth) {
+    return { text: suffix, width: suffixW };
+  }
+
+  let lo = 1;
+  let hi = text.length;
+  let bestLen = 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    const candidate = text.slice(0, mid) + suffix;
+    const w = font.widthOfTextAtSize(candidate, fontSize);
+    if (w <= maxWidth) {
+      bestLen = mid;
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  const out = text.slice(0, bestLen) + suffix;
+  return { text: out, width: font.widthOfTextAtSize(out, fontSize) };
+}
+
+// Fetch helper with in-memory cache, fallback and validation to ensure valid font binary (not HTML 404)
 async function fetchFontBytes(primaryUrl: string, fallbackUrl?: string): Promise<ArrayBuffer> {
+  const cached = fontBytesCache.get(primaryUrl) || (fallbackUrl ? fontBytesCache.get(fallbackUrl) : undefined);
+  if (cached) {
+    return cached;
+  }
+
   const tryFetch = async (url: string): Promise<ArrayBuffer | null> => {
     try {
       const res = await fetch(url);
@@ -137,13 +222,19 @@ async function fetchFontBytes(primaryUrl: string, fallbackUrl?: string): Promise
   };
 
   let buf = await tryFetch(primaryUrl);
-  if (!buf && fallbackUrl) {
+  if (buf) {
+    fontBytesCache.set(primaryUrl, buf);
+    return buf;
+  }
+  if (fallbackUrl) {
     buf = await tryFetch(fallbackUrl);
+    if (buf) {
+      fontBytesCache.set(primaryUrl, buf);
+      fontBytesCache.set(fallbackUrl, buf);
+      return buf;
+    }
   }
-  if (!buf) {
-    throw new Error(`Failed to fetch valid font from ${primaryUrl}`);
-  }
-  return buf;
+  throw new Error(`Failed to fetch valid font from ${primaryUrl}`);
 }
 
 // ----------------------------------------------------------------------
@@ -285,7 +376,8 @@ async function renderFrontCoverPage(
   colSectionLine: RGB,
 ) {
   const isCustom = settings.frontCoverType === 'custom';
-  const isLandscape = settings.orientation === 'landscape';
+  const isLandscape = pageWidth >= pageHeight;
+  const coverScale = Math.min(1.42, Math.max(0.62, Math.min(pageWidth, pageHeight) / MM_TO_PT / 210));
 
   const bTitle =
     isCustom && settings.frontCoverTitle?.trim()
@@ -346,9 +438,12 @@ async function renderFrontCoverPage(
   // 1. Bottom Section (Footer Attribution)
   let bottomReservedH = 0;
   const footerLines = showFooter && footerText ? footerText.split('\n') : [];
-  const footerPt = isLandscape ? 7.5 : 8.5;
+  const footerPt = (isLandscape ? 7.5 : 8.5) * coverScale;
 
-  let footY = Math.max(marginPtBottom + (isLandscape ? 8 : 12), isLandscape ? 28 : 36);
+  let footY = Math.max(
+    marginPtBottom + (isLandscape ? 8 : 12) * coverScale,
+    (isLandscape ? 28 : 36) * coverScale,
+  );
   if (showFooter && footerLines.length > 0) {
     for (let i = footerLines.length - 1; i >= 0; i--) {
       const line = footerLines[i].trim().replace(/❤️/g, '♥');
@@ -362,11 +457,14 @@ async function renderFrontCoverPage(
         font: regularFont,
         color: colArtist,
       });
-      footY += footerPt + 3;
+      footY += footerPt + 3 * coverScale;
     }
 
-    const dividerY = footY + (isLandscape ? 6 : 10);
-    const divWidth = Math.min(pageWidth - marginPtLeft - marginPtRight, isLandscape ? 480 : 420);
+    const dividerY = footY + (isLandscape ? 6 : 10) * coverScale;
+    const divWidth = Math.min(
+      pageWidth - marginPtLeft - marginPtRight,
+      (isLandscape ? 480 : 420) * coverScale,
+    );
     const divStartX = alignment === 'center' ? (pageWidth - divWidth) / 2 : marginPtLeft;
     page.drawLine({
       start: { x: divStartX, y: dividerY },
@@ -375,18 +473,20 @@ async function renderFrontCoverPage(
       color: colSectionLine,
       opacity: 0.4,
     });
-    bottomReservedH = dividerY + 12;
+    bottomReservedH = dividerY + 12 * coverScale;
   } else {
-    bottomReservedH = marginPtBottom + 12;
+    bottomReservedH = marginPtBottom + 12 * coverScale;
   }
 
   // 2. Top Section (Title, Subtitle, URL, Header Image)
-  let topY = pageHeight - Math.max(marginPtTop + (isLandscape ? 15 : 25), isLandscape ? 60 : 100);
+  let topY =
+    pageHeight -
+    Math.max(marginPtTop + (isLandscape ? 15 : 25) * coverScale, (isLandscape ? 60 : 100) * coverScale);
 
   // If custom image above title
   if (embeddedImage && imagePosition === 'above-title') {
-    const maxLogoH = isLandscape ? 50 : 70;
-    const maxLogoW = 180;
+    const maxLogoH = (isLandscape ? 50 : 70) * coverScale;
+    const maxLogoW = 180 * coverScale;
     const scale = Math.min(maxLogoW / embeddedImage.width, maxLogoH / embeddedImage.height, 1);
     const imgW = embeddedImage.width * scale;
     const imgH = embeddedImage.height * scale;
@@ -397,16 +497,16 @@ async function renderFrontCoverPage(
       width: imgW,
       height: imgH,
     });
-    topY -= imgH + (isLandscape ? 12 : 18);
+    topY -= imgH + (isLandscape ? 12 : 18) * coverScale;
   }
 
   // Title
   const titleUpper = bTitle.toUpperCase();
   const maxTitleW = pageWidth - marginPtLeft - marginPtRight;
-  let titlePt = isLandscape ? 36 : 44;
+  let titlePt = (isLandscape ? 36 : 44) * coverScale;
   let titleW = boldFont.widthOfTextAtSize(titleUpper, titlePt);
-  while (titleW > maxTitleW && titlePt > 14) {
-    titlePt -= 2;
+  while (titleW > maxTitleW && titlePt > 10 * coverScale) {
+    titlePt -= 1.5;
     titleW = boldFont.widthOfTextAtSize(titleUpper, titlePt);
   }
 
@@ -418,11 +518,11 @@ async function renderFrontCoverPage(
     font: boldFont,
     color: colTitle,
   });
-  topY -= titlePt + (isLandscape ? 10 : 14);
+  topY -= titlePt + (isLandscape ? 10 : 14) * coverScale;
 
   // Subtitle
   if (subtitle) {
-    const subPt = isLandscape ? 11 : 13;
+    const subPt = (isLandscape ? 11 : 13) * coverScale;
     const subW = regularFont.widthOfTextAtSize(subtitle, subPt);
     const subX = alignment === 'center' ? (pageWidth - subW) / 2 : marginPtLeft;
     page.drawText(subtitle, {
@@ -432,12 +532,12 @@ async function renderFrontCoverPage(
       font: regularFont,
       color: colArtist,
     });
-    topY -= subPt + (isLandscape ? 8 : 10);
+    topY -= subPt + (isLandscape ? 8 : 10) * coverScale;
   }
 
   // Dedication
   if (dedicationText) {
-    const dedPt = isLandscape ? 10 : 12;
+    const dedPt = (isLandscape ? 10 : 12) * coverScale;
     const dedStr = `"${dedicationText}"`;
     const dedW = regularFont.widthOfTextAtSize(dedStr, dedPt);
     const dedX = alignment === 'center' ? (pageWidth - dedW) / 2 : marginPtLeft;
@@ -448,12 +548,12 @@ async function renderFrontCoverPage(
       font: regularFont,
       color: colArtist,
     });
-    topY -= dedPt + (isLandscape ? 10 : 14);
+    topY -= dedPt + (isLandscape ? 10 : 14) * coverScale;
   }
 
   // URL
   if (displayUrl) {
-    const urlPt = isLandscape ? 13 : 15;
+    const urlPt = (isLandscape ? 13 : 15) * coverScale;
     const urlW = regularFont.widthOfTextAtSize(displayUrl, urlPt);
     const urlX = alignment === 'center' ? (pageWidth - urlW) / 2 : marginPtLeft;
     page.drawText(displayUrl, {
@@ -463,16 +563,19 @@ async function renderFrontCoverPage(
       font: regularFont,
       color: colArtist,
     });
-    topY -= urlPt + (isLandscape ? 16 : 24);
+    topY -= urlPt + (isLandscape ? 16 : 24) * coverScale;
   }
 
   // 3. Middle Section: QR Code or Custom Image
-  const availableH = Math.max(80, topY - bottomReservedH);
+  const availableH = Math.max(60 * coverScale, topY - bottomReservedH);
   const targetCenterY = bottomReservedH + availableH / 2;
 
   if (embeddedImage && (imagePosition === 'replace-qr' || !showQr)) {
-    const maxImgH = Math.min(isLandscape ? 140 : 200, availableH * 0.85);
-    const maxImgW = Math.min(isLandscape ? 220 : 300, pageWidth - marginPtLeft - marginPtRight);
+    const maxImgH = Math.min((isLandscape ? 140 : 200) * coverScale, availableH * 0.85);
+    const maxImgW = Math.min(
+      (isLandscape ? 220 : 300) * coverScale,
+      pageWidth - marginPtLeft - marginPtRight,
+    );
     const scale = Math.min(maxImgW / embeddedImage.width, maxImgH / embeddedImage.height, 1);
     const imgW = embeddedImage.width * scale;
     const imgH = embeddedImage.height * scale;
@@ -493,7 +596,7 @@ async function renderFrontCoverPage(
       const qrPngBytes = qrCodeToPngBytes(qrMatrix, qrModuleCount);
       const qrImage = await doc.embedPng(qrPngBytes);
 
-      const qrPrintSize = Math.min(isLandscape ? 135 : 175, availableH * 0.78);
+      const qrPrintSize = Math.min((isLandscape ? 135 : 175) * coverScale, availableH * 0.78);
       const qrX = (pageWidth - qrPrintSize) / 2;
       const qrY = targetCenterY - qrPrintSize / 2;
 
@@ -505,13 +608,17 @@ async function renderFrontCoverPage(
       });
 
       if (embeddedImage && imagePosition === 'below-qr') {
-        const logoH = isLandscape ? 30 : 40;
-        const scale = Math.min(100 / embeddedImage.width, logoH / embeddedImage.height, 1);
+        const logoH = (isLandscape ? 30 : 40) * coverScale;
+        const scale = Math.min(
+          (100 * coverScale) / embeddedImage.width,
+          logoH / embeddedImage.height,
+          1,
+        );
         const w = embeddedImage.width * scale;
         const h = embeddedImage.height * scale;
         page.drawImage(embeddedImage, {
           x: (pageWidth - w) / 2,
-          y: qrY - h - 10,
+          y: qrY - h - 10 * coverScale,
           width: w,
           height: h,
         });
@@ -541,7 +648,8 @@ async function renderBackCoverPage(
   colArtist: RGB,
 ) {
   const isCustom = settings.backCoverType === 'custom';
-  const isLandscape = settings.orientation === 'landscape';
+  const isLandscape = pageWidth >= pageHeight;
+  const coverScale = Math.min(1.42, Math.max(0.62, Math.min(pageWidth, pageHeight) / MM_TO_PT / 210));
 
   const bTitle =
     isCustom && settings.backCoverTitle?.trim()
@@ -604,9 +712,12 @@ async function renderBackCoverPage(
   // 1. Bottom Section (Footer Attribution)
   let bottomReservedH = 0;
   const footerLines = showFooter && footerText ? footerText.split('\n') : [];
-  const footerPt = isLandscape ? 7.5 : 8.5;
+  const footerPt = (isLandscape ? 7.5 : 8.5) * coverScale;
 
-  let footY = Math.max(marginPtBottom + (isLandscape ? 8 : 12), isLandscape ? 28 : 36);
+  let footY = Math.max(
+    marginPtBottom + (isLandscape ? 8 : 12) * coverScale,
+    (isLandscape ? 28 : 36) * coverScale,
+  );
   if (showFooter && footerLines.length > 0) {
     for (let i = footerLines.length - 1; i >= 0; i--) {
       const line = footerLines[i].trim().replace(/❤️/g, '♥');
@@ -621,11 +732,14 @@ async function renderBackCoverPage(
         color: colArtist,
         opacity: 0.75,
       });
-      footY += footerPt + 3;
+      footY += footerPt + 3 * coverScale;
     }
 
-    const dividerY = footY + (isLandscape ? 6 : 10);
-    const divWidth = Math.min(pageWidth - marginPtLeft - marginPtRight, isLandscape ? 480 : 420);
+    const dividerY = footY + (isLandscape ? 6 : 10) * coverScale;
+    const divWidth = Math.min(
+      pageWidth - marginPtLeft - marginPtRight,
+      (isLandscape ? 480 : 420) * coverScale,
+    );
     const divStartX = alignment === 'center' ? (pageWidth - divWidth) / 2 : marginPtLeft;
     page.drawLine({
       start: { x: divStartX, y: dividerY },
@@ -634,17 +748,19 @@ async function renderBackCoverPage(
       color: colSeparator,
       opacity: 0.3,
     });
-    bottomReservedH = dividerY + 12;
+    bottomReservedH = dividerY + 12 * coverScale;
   } else {
-    bottomReservedH = marginPtBottom + 12;
+    bottomReservedH = marginPtBottom + 12 * coverScale;
   }
 
   // 2. Top Section (Title, Subtitle, URL, Header Image)
-  let topY = pageHeight - Math.max(marginPtTop + (isLandscape ? 15 : 25), isLandscape ? 60 : 100);
+  let topY =
+    pageHeight -
+    Math.max(marginPtTop + (isLandscape ? 15 : 25) * coverScale, (isLandscape ? 60 : 100) * coverScale);
 
   if (embeddedImage && imagePosition === 'above-title') {
-    const maxLogoH = isLandscape ? 50 : 70;
-    const maxLogoW = 180;
+    const maxLogoH = (isLandscape ? 50 : 70) * coverScale;
+    const maxLogoW = 180 * coverScale;
     const scale = Math.min(maxLogoW / embeddedImage.width, maxLogoH / embeddedImage.height, 1);
     const imgW = embeddedImage.width * scale;
     const imgH = embeddedImage.height * scale;
@@ -655,15 +771,15 @@ async function renderBackCoverPage(
       width: imgW,
       height: imgH,
     });
-    topY -= imgH + (isLandscape ? 12 : 18);
+    topY -= imgH + (isLandscape ? 12 : 18) * coverScale;
   }
 
   const titleUpper = bTitle.toUpperCase();
   const maxTitleW = pageWidth - marginPtLeft - marginPtRight;
-  let titlePt = isLandscape ? 36 : 44;
+  let titlePt = (isLandscape ? 36 : 44) * coverScale;
   let titleW = boldFont.widthOfTextAtSize(titleUpper, titlePt);
-  while (titleW > maxTitleW && titlePt > 14) {
-    titlePt -= 2;
+  while (titleW > maxTitleW && titlePt > 10 * coverScale) {
+    titlePt -= 1.5;
     titleW = boldFont.widthOfTextAtSize(titleUpper, titlePt);
   }
 
@@ -675,10 +791,10 @@ async function renderBackCoverPage(
     font: boldFont,
     color: colTitle,
   });
-  topY -= titlePt + (isLandscape ? 10 : 14);
+  topY -= titlePt + (isLandscape ? 10 : 14) * coverScale;
 
   if (subtitle) {
-    const subPt = isLandscape ? 11 : 13;
+    const subPt = (isLandscape ? 11 : 13) * coverScale;
     const subW = regularFont.widthOfTextAtSize(subtitle, subPt);
     const subX = alignment === 'center' ? (pageWidth - subW) / 2 : marginPtLeft;
     page.drawText(subtitle, {
@@ -689,11 +805,11 @@ async function renderBackCoverPage(
       color: colTitle,
       opacity: 0.8,
     });
-    topY -= subPt + (isLandscape ? 8 : 10);
+    topY -= subPt + (isLandscape ? 8 : 10) * coverScale;
   }
 
   if (dedicationText) {
-    const dedPt = isLandscape ? 10 : 12;
+    const dedPt = (isLandscape ? 10 : 12) * coverScale;
     const dedStr = `"${dedicationText}"`;
     const dedW = regularFont.widthOfTextAtSize(dedStr, dedPt);
     const dedX = alignment === 'center' ? (pageWidth - dedW) / 2 : marginPtLeft;
@@ -704,11 +820,11 @@ async function renderBackCoverPage(
       font: regularFont,
       color: colArtist,
     });
-    topY -= dedPt + (isLandscape ? 10 : 14);
+    topY -= dedPt + (isLandscape ? 10 : 14) * coverScale;
   }
 
   if (displayUrl) {
-    const urlPt = isLandscape ? 13 : 15;
+    const urlPt = (isLandscape ? 13 : 15) * coverScale;
     const urlW = regularFont.widthOfTextAtSize(displayUrl, urlPt);
     const urlX = alignment === 'center' ? (pageWidth - urlW) / 2 : marginPtLeft;
     page.drawText(displayUrl, {
@@ -719,16 +835,19 @@ async function renderBackCoverPage(
       color: colTitle,
       opacity: 0.8,
     });
-    topY -= urlPt + (isLandscape ? 16 : 24);
+    topY -= urlPt + (isLandscape ? 16 : 24) * coverScale;
   }
 
   // 3. Middle Section: QR Code or Custom Image
-  const availableH = Math.max(80, topY - bottomReservedH);
+  const availableH = Math.max(60 * coverScale, topY - bottomReservedH);
   const targetCenterY = bottomReservedH + availableH / 2;
 
   if (embeddedImage && (imagePosition === 'replace-qr' || !showQr)) {
-    const maxImgH = Math.min(isLandscape ? 140 : 200, availableH * 0.78);
-    const maxImgW = Math.min(isLandscape ? 220 : 300, pageWidth - marginPtLeft - marginPtRight);
+    const maxImgH = Math.min((isLandscape ? 140 : 200) * coverScale, availableH * 0.78);
+    const maxImgW = Math.min(
+      (isLandscape ? 220 : 300) * coverScale,
+      pageWidth - marginPtLeft - marginPtRight,
+    );
     const scale = Math.min(maxImgW / embeddedImage.width, maxImgH / embeddedImage.height, 1);
     const imgW = embeddedImage.width * scale;
     const imgH = embeddedImage.height * scale;
@@ -749,7 +868,7 @@ async function renderBackCoverPage(
       const qrPngBytes = qrCodeToPngBytes(qrMatrix, qrModuleCount);
       const qrImage = await doc.embedPng(qrPngBytes);
 
-      const qrPrintSize = Math.min(isLandscape ? 135 : 175, availableH * 0.78);
+      const qrPrintSize = Math.min((isLandscape ? 135 : 175) * coverScale, availableH * 0.78);
       const qrX = alignment === 'center' ? (pageWidth - qrPrintSize) / 2 : marginPtLeft;
       const qrY = targetCenterY - qrPrintSize / 2;
 
@@ -761,13 +880,17 @@ async function renderBackCoverPage(
       });
 
       if (embeddedImage && imagePosition === 'below-qr') {
-        const logoH = isLandscape ? 30 : 40;
-        const scale = Math.min(100 / embeddedImage.width, logoH / embeddedImage.height, 1);
+        const logoH = (isLandscape ? 30 : 40) * coverScale;
+        const scale = Math.min(
+          (100 * coverScale) / embeddedImage.width,
+          logoH / embeddedImage.height,
+          1,
+        );
         const w = embeddedImage.width * scale;
         const h = embeddedImage.height * scale;
         page.drawImage(embeddedImage, {
           x: (pageWidth - w) / 2,
-          y: qrY - h - 10,
+          y: qrY - h - 10 * coverScale,
           width: w,
           height: h,
         });
@@ -779,11 +902,50 @@ async function renderBackCoverPage(
 }
 
 self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
-  const { type, payload } = e.data;
+  const { type } = e.data;
+  if (type === 'CANCEL') {
+    const cancelJobId = e.data.payload?.jobId;
+    if (cancelJobId === undefined || cancelJobId === activeJobId) {
+      activeJobId++;
+    }
+    return;
+  }
   if (type !== 'GENERATE_PDF') return;
 
-  const postProgress = (progress: WorkerProgressMessage['payload']) => {
-    self.postMessage({ type: 'PROGRESS', payload: progress } as WorkerOutMessage);
+  const payload = e.data.payload;
+  const jobId = payload.jobId ?? ++activeJobId;
+  activeJobId = jobId;
+
+  let lastProgressAt = 0;
+  let lastProgressPhase = '';
+  const postProgress = (progress: Omit<WorkerProgressMessage['payload'], 'jobId'>, force = false) => {
+    if (jobId !== activeJobId) return;
+    const now = performance.now();
+    if (
+      !force &&
+      progress.percent < 100 &&
+      progress.phase === lastProgressPhase &&
+      now - lastProgressAt < 65
+    ) {
+      return;
+    }
+    lastProgressAt = now;
+    lastProgressPhase = progress.phase;
+    self.postMessage({
+      type: 'PROGRESS',
+      payload: { ...progress, jobId },
+    } as WorkerOutMessage);
+  };
+
+  let lastYieldAt = performance.now();
+  const yieldIfNeeded = async (): Promise<boolean> => {
+    if (jobId !== activeJobId) return false;
+    const now = performance.now();
+    if (now - lastYieldAt >= 30) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      lastYieldAt = performance.now();
+    }
+    return jobId === activeJobId;
   };
 
   try {
@@ -817,23 +979,22 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
     const totalSongs = rawSongs.length;
     const bookTitle = songbookData.title || songbookData.name || 'Songbook';
 
-    postProgress({
-      percent: 2,
-      phase: 'fonts',
-      message: 'Processing song metadata...',
-      totalSongs,
-    });
+    postProgress(
+      {
+        percent: 2,
+        phase: 'fonts',
+        message: 'Processing song metadata...',
+        totalSongs,
+      },
+      true,
+    );
 
-    // 0.5. Bottleneck Audit: Asynchronous Metadata Normalization
-    // Avoid blocking the worker thread for large songbooks during initial array mapping
-    const songs: Song[] = [];
-    const METADATA_CHUNK = 100;
+    // 0.5. Metadata Normalization with time-sliced yields
+    const songs: Song[] = new Array(rawSongs.length);
     for (let i = 0; i < rawSongs.length; i++) {
-      if (i > 0 && i % METADATA_CHUNK === 0) {
-        await new Promise((resolve) => setTimeout(resolve, 0));
-      }
+      if (i > 0 && i % 200 === 0 && !(await yieldIfNeeded())) return;
       const s = rawSongs[i];
-      songs.push({
+      songs[i] = {
         id: s.id || i + 1,
         title: s.title || s.name || `Song ${i + 1}`,
         name: s.title || s.name || `Song ${i + 1}`,
@@ -848,21 +1009,24 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
         originalKey: s.originalKey,
         capo: s.capo,
         tempo: s.tempo,
-      });
+      };
     }
 
-    postProgress({
-      percent: 5,
-      phase: 'fonts',
-      message: 'Loading embedded Unicode typography...',
-      totalSongs,
-    });
+    postProgress(
+      {
+        percent: 5,
+        phase: 'fonts',
+        message: 'Loading embedded Unicode typography...',
+        totalSongs,
+      },
+      true,
+    );
 
     // 1. Create PDF Document and register fontkit
     const doc = await PDFDocument.create();
     doc.registerFontkit(fontkit);
 
-    // 2. Fetch TrueType font files (Inter Regular, Bold, Italic & Bold Italic)
+    // 2. Fetch TrueType font files (cached in memory across warm worker runs)
     const [regularBytes, boldBytes, italicBytes, boldItalicBytes] = await Promise.all([
       fetchFontBytes(
         fontRegularUrl,
@@ -886,34 +1050,47 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
         : Promise.resolve(null),
     ]);
 
-    const regularFont = await doc.embedFont(regularBytes);
-    const boldFont = await doc.embedFont(boldBytes);
-    const italicFont = italicBytes ? await doc.embedFont(italicBytes) : regularFont;
-    const boldItalicFont = boldItalicBytes
-      ? await doc.embedFont(boldItalicBytes)
-      : italicBytes
-        ? await doc.embedFont(italicBytes)
+    if (jobId !== activeJobId) return;
+
+    const [regularFontRaw, boldFontRaw, italicFontRaw, boldItalicFontRaw] = await Promise.all([
+      doc.embedFont(regularBytes),
+      doc.embedFont(boldBytes),
+      italicBytes ? doc.embedFont(italicBytes) : Promise.resolve(null),
+      boldItalicBytes ? doc.embedFont(boldItalicBytes) : Promise.resolve(null),
+    ]);
+
+    if (jobId !== activeJobId) return;
+
+    const regularFont = attachFontWidthCache(regularFontRaw, 'regular');
+    const boldFont = attachFontWidthCache(boldFontRaw, 'bold');
+    const italicFont = italicFontRaw ? attachFontWidthCache(italicFontRaw, 'italic') : regularFont;
+    const boldItalicFont = boldItalicFontRaw
+      ? attachFontWidthCache(boldItalicFontRaw, 'boldItalic')
+      : italicFontRaw
+        ? italicFont
         : boldFont;
 
-    postProgress({
-      percent: 10,
-      phase: 'toc',
-      message: 'Calculating pagination & Table of Contents...',
-      totalSongs,
-    });
+    postProgress(
+      {
+        percent: 10,
+        phase: 'toc',
+        message: 'Calculating pagination & Table of Contents...',
+        totalSongs,
+      },
+      true,
+    );
 
     // Ratio between CSS pixels (96 DPI) and PDF points (72 DPI)
     // In preview, 1px on screen corresponds to 0.75 pt in PDF document space.
     // Applying this mathematical scale ensures 100% optical consistency with the CSS preview!
     const ptPerPx = 72 / 96; // 0.75
-    const mmToPt = 72 / 25.4; // 2.83464567
+    const mmToPt = MM_TO_PT;
 
-    // Page physical setup
-    const { width: pageWidth, height: pageHeight } = getPageDimensions(
-      settings.pageFormat,
-      settings.orientation,
-    );
-    const isLandscape = settings.orientation === 'landscape';
+    // Logical page setup (either physical sheet or N-up cell scaled proportionally)
+    const pageMetrics = getLogicalPageMetrics(settings);
+    const pageWidth = pageMetrics.logicalWidthPt;
+    const pageHeight = pageMetrics.logicalHeightPt;
+    const isLandscape = pageMetrics.logicalOrientation === 'landscape';
 
     // Palette (matching preview styles exactly)
     const colTitle = hexToPdfRgb(settings.titleColor, '#18181b');
@@ -1070,38 +1247,41 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
       const totalItems = tocItems.length;
 
       while (offset < totalItems) {
-        // Yield to the event loop every TOC page to keep worker responsive
-        if (tocPageNum > 1) {
-          await new Promise((resolve) => setTimeout(resolve, 0));
-        }
+        if (tocPageNum > 1 && !(await yieldIfNeeded())) return;
 
         const isFirst = tocPageNum === 1;
         const availH = availableHeightPt;
         const remaining = totalItems - offset;
 
         const maxPossible = Math.min(remaining, Math.ceil(availH / singleItemHeightPt) * tocCols);
-        let K = maxPossible;
+        let lo = 1;
+        let hi = maxPossible;
+        let K = 1;
 
-        while (K > 1) {
-          const candidateItems = tocItems.slice(offset, offset + K);
+        while (lo <= hi) {
+          const mid = (lo + hi) >> 1;
+          const candidateItems = tocItems.slice(offset, offset + mid);
           const cols = balanceColumns(candidateItems, tocCols);
-          const maxColH = Math.max(
-            ...cols.map((c) =>
-              getColumnHeight(c, showDividers, singleItemHeightPt, dividerTotalHeightPt),
-            ),
-          );
+          let maxColH = 0;
+          for (let cIdx = 0; cIdx < cols.length; cIdx++) {
+            const h = getColumnHeight(cols[cIdx], showDividers, singleItemHeightPt, dividerTotalHeightPt);
+            if (h > maxColH) maxColH = h;
+          }
 
           if (maxColH <= availH) {
-            if (
-              offset + K < totalItems &&
-              candidateItems[candidateItems.length - 1].groupLetter &&
-              K > 1
-            ) {
-              K--;
-              continue;
-            }
-            break;
+            K = mid;
+            lo = mid + 1;
+          } else {
+            hi = mid - 1;
           }
+        }
+
+        // Orphan letter group guard: avoid ending a non-final page with a lone group header letter
+        while (
+          K > 1 &&
+          offset + K < totalItems &&
+          tocItems[offset + K - 1].groupLetter
+        ) {
           K--;
         }
 
@@ -1212,29 +1392,25 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
               ? regularFont.widthOfTextAtSize(displayArtist, artistPt)
               : 0;
 
-            // If combined text overflows column width, smoothly truncate
+            // If combined text overflows column width, smoothly truncate via binary search
             if (titleW + artistW > maxTextW) {
               if (displayArtist) {
-                while (
-                  displayArtist.length > 3 &&
-                  titleW + regularFont.widthOfTextAtSize(displayArtist + '...', artistPt) > maxTextW
-                ) {
-                  displayArtist = displayArtist.slice(0, -1);
+                const availForArtist = maxTextW - titleW;
+                if (availForArtist > regularFont.widthOfTextAtSize('...', artistPt)) {
+                  const res = truncateTextToWidth(displayArtist, availForArtist, regularFont, artistPt);
+                  displayArtist = res.text;
+                  artistW = res.width;
+                } else {
+                  displayArtist = '';
+                  artistW = 0;
                 }
-                displayArtist += '...';
-                artistW = regularFont.widthOfTextAtSize(displayArtist, artistPt);
               }
               if (titleW + artistW > maxTextW) {
                 displayArtist = '';
                 artistW = 0;
-                while (
-                  displayTitle.length > 3 &&
-                  boldFont.widthOfTextAtSize(displayTitle + '...', tocItemPt) > maxTextW
-                ) {
-                  displayTitle = displayTitle.slice(0, -1);
-                }
-                displayTitle += '...';
-                titleW = boldFont.widthOfTextAtSize(displayTitle, tocItemPt);
+                const res = truncateTextToWidth(displayTitle, maxTextW, boldFont, tocItemPt);
+                displayTitle = res.text;
+                titleW = res.width;
               }
             }
 
@@ -1267,13 +1443,46 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
     // ----------------------------------------------------
     // 4. Song Pages (Exact parity with SongDisplay.tsx)
     // ----------------------------------------------------
-    const CHUNK_SIZE = 5;
+    const layoutSettingsSignature = JSON.stringify([
+      settings.pageFormat,
+      settings.orientation,
+      settings.pagesPerSheet,
+      settings.impositionMode,
+      settings.columns,
+      settings.smartFit,
+      settings.smartSectionFilling,
+      settings.maxLineHeight,
+      settings.sectionMarginCap,
+      settings.lineHeight,
+      settings.sectionMargin,
+      settings.maxScaleMultiplier,
+      settings.maxAutoFontSize,
+      settings.maxFontSizePx,
+      settings.showChords,
+      settings.lyricsFontSize,
+      settings.chordsFontSize,
+      settings.titleFontSize,
+      settings.artistFontSize,
+      settings.pageMargin,
+      settings.pageMarginTopBottom,
+      settings.pageMarginLeftRight,
+      settings.pageMarginTop,
+      settings.pageMarginBottom,
+      settings.pageMarginLeft,
+      settings.pageMarginRight,
+      settings.pageMarginInner,
+      settings.pageMarginOuter,
+      settings.bookMode,
+      settings.showSectionLines,
+      settings.lyricsItalic,
+      settings.chordsItalic,
+      pageMetrics.logicalWidthPt,
+      pageMetrics.logicalHeightPt,
+    ]);
+
     for (let sIdx = 0; sIdx < songs.length; sIdx++) {
-      // Yield to the event loop every few songs to keep the worker responsive to cancellation
-      // and allow progress messages to be dispatched smoothly
-      if (sIdx > 0 && sIdx % CHUNK_SIZE === 0) {
-        await new Promise((resolve) => setTimeout(resolve, 0));
-      }
+      // Time-sliced yield keeps worker responsive & immediately aborts superseded jobs
+      if (sIdx > 0 && !(await yieldIfNeeded())) return;
 
       const song = songs[sIdx];
       const songNum = sIdx + 1;
@@ -1288,7 +1497,7 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
       });
 
       const songText = song.text || song.content || song.lyrics || '';
-      const sections: SongSection[] = parseSongContent(songText);
+      const sections: SongSection[] = getParsedSongCached(songText);
 
       const {
         title: titleStr,
@@ -1297,13 +1506,14 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
         hasSubtitle,
       } = getSongHeadingParts(song, `Song ${songNum}`);
 
-      // Compute Smart Fit scale (vertical height budget, chords summing, max font bounds)
-      const scale = computeSmartFitScale(
-        sections,
-        settings,
-        Boolean(titleStr),
-        hasSubtitle,
-      );
+      // Note: computeSmartFitScale & column balancing depend on the song's content + layout settings,
+      // and column balancing additionally depends on availColHeightPx (calculated right after header)
+      const layoutBaseKey = `${layoutSettingsSignature}|${Boolean(titleStr)}|${hasSubtitle}|${songText}`;
+      const cachedLayoutBase = songLayoutCache.get(layoutBaseKey);
+
+      const scale = cachedLayoutBase
+        ? cachedLayoutBase.scale
+        : computeSmartFitScale(sections, settings, Boolean(titleStr), hasSubtitle);
 
       // Font sizes matching CSS preview variables exactly:
       // --title-size: settings.titleFontSize px
@@ -1443,23 +1653,66 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
         }
       }
 
-      // 4C. Columns and Smart Column Balancing
-      const colCount = getOptimalColumnCount(sections, settings);
-      const colGap = colCount > 1 ? 24 * ptPerPx : 0;
-      const colWidth = (printableWidth - (colCount - 1) * colGap) / colCount;
-
+      // 4C. Columns and Smart Column Balancing (reuses warm layout cache when available)
       const availColHeightPt = currentY - songMarginPtBottom;
       const availColHeightPx = availColHeightPt / ptPerPx;
+      const fullLayoutKey = `${layoutBaseKey}|${Math.round(availColHeightPx * 10)}`;
+      let cachedFullLayout = songLayoutCache.get(fullLayoutKey);
 
-      // Smart column balance plan (determines inter-section breaks & orphan guards)
-      const columnPlan = computeSmartColumnBalance(sections, settings, availColHeightPx, scale);
-      const partitionedCols = partitionSectionsIntoColumns(sections, columnPlan, colCount);
-      const sectionFillingPlan = computeSmartSectionFilling(
-        partitionedCols,
-        settings,
-        availColHeightPx,
-        scale,
-      );
+      if (!cachedFullLayout) {
+        const colCountCalc = getOptimalColumnCount(sections, settings);
+        const columnPlanCalc = computeSmartColumnBalance(
+          sections,
+          settings,
+          availColHeightPx,
+          scale,
+        );
+        const partitionedColsCalc = partitionSectionsIntoColumns(
+          sections,
+          columnPlanCalc,
+          colCountCalc,
+        );
+        const sectionFillingPlanCalc = computeSmartSectionFilling(
+          partitionedColsCalc,
+          settings,
+          availColHeightPx,
+          scale,
+        );
+        const pdfLineMarginPxCalc = computeSmartFitLineMargin(
+          sections,
+          settings,
+          Boolean(titleStr),
+          hasSubtitle,
+          scale,
+        );
+        cachedFullLayout = {
+          scale,
+          colCount: colCountCalc,
+          columnPlan: columnPlanCalc,
+          partitionedCols: partitionedColsCalc,
+          sectionFillingPlan: sectionFillingPlanCalc,
+          pdfLineMarginPx: pdfLineMarginPxCalc,
+        };
+        if (songLayoutCache.size >= MAX_SONG_LAYOUT_CACHE) {
+          const oldestKey = songLayoutCache.keys().next().value;
+          if (oldestKey !== undefined) songLayoutCache.delete(oldestKey);
+        }
+        songLayoutCache.set(fullLayoutKey, cachedFullLayout);
+        // Also populate base key so next lookup can hit scale directly even if margin parity shifts
+        if (!cachedLayoutBase) {
+          if (songLayoutCache.size >= MAX_SONG_LAYOUT_CACHE) {
+            const oldestKey = songLayoutCache.keys().next().value;
+            if (oldestKey !== undefined) songLayoutCache.delete(oldestKey);
+          }
+          songLayoutCache.set(layoutBaseKey, cachedFullLayout);
+        }
+      }
+
+      const colCount = cachedFullLayout.colCount;
+      const colGap = colCount > 1 ? 24 * ptPerPx : 0;
+      const colWidth = (printableWidth - (colCount - 1) * colGap) / colCount;
+      const columnPlan = cachedFullLayout.columnPlan;
+      const sectionFillingPlan = cachedFullLayout.sectionFillingPlan;
 
       // Section markers column width calculation
       const hasAnyMarkers = sections.some((s) => Boolean(s.marker && s.marker.trim()));
@@ -1490,13 +1743,7 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
       const chordHeightPt = chordsPt;
       const lyricHeightPt = lyricsPt;
       const chordSpacingPt = 2 * ptPerPx;
-      const pdfLineMarginPx = computeSmartFitLineMargin(
-        sections,
-        settings,
-        Boolean(titleStr),
-        hasSubtitle,
-        scale,
-      );
+      const pdfLineMarginPx = cachedFullLayout.pdfLineMarginPx;
 
       const colStartY = currentY;
       let currentCol = 0;
@@ -1903,36 +2150,134 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
       );
     }
 
-    postProgress({
-      percent: 95,
-      phase: 'finalizing',
-      message: 'Compiling PDF binary and compressing streams...',
-      totalSongs,
-    });
+    // 5. Optional N-up / Booklet Imposition & Prepress Crop/Registration Marks Pass
+    let finalDoc = doc;
+    if (pageMetrics.isComposedSheet && doc.getPageCount() > 0) {
+      postProgress(
+        {
+          percent: 97,
+          phase: 'finalizing',
+          message: 'Imposing print sheets & drawing crop marks...',
+          totalSongs,
+        },
+        true,
+      );
 
-    // 5. Save and return PDF bytes
+      const sheetDoc = await PDFDocument.create();
+      const embeddedPages = await sheetDoc.embedPages(doc.getPages());
+      const hasBackCover = settings.showBackCover !== false && songs.length > 0;
+      const { sheets } = buildSheetAssignments(embeddedPages.length, settings, hasBackCover);
+      const marks = computeSheetMarksGeometry(pageMetrics);
+      const sheetW = pageMetrics.sheetWidthPt;
+      const sheetH = pageMetrics.sheetHeightPt;
 
-    const pdfBytes = await doc.save();
+      const colCrop = rgb(0.15, 0.15, 0.17);
+      const colCut = rgb(0.63, 0.63, 0.67);
+      const colFold = rgb(0.32, 0.32, 0.36);
+
+      for (let sIdx = 0; sIdx < sheets.length; sIdx++) {
+        if (sIdx > 0 && !(await yieldIfNeeded())) return;
+        const sheet = sheets[sIdx];
+        const sPage = sheetDoc.addPage([sheetW, sheetH]);
+
+        for (const cell of sheet.cells) {
+          if (cell.logicalPageIndex !== null && embeddedPages[cell.logicalPageIndex]) {
+            sPage.drawPage(embeddedPages[cell.logicalPageIndex], {
+              x: cell.xMm * MM_TO_PT,
+              y: sheetH - (cell.yMm + cell.heightMm) * MM_TO_PT,
+              width: cell.widthMm * MM_TO_PT,
+              height: cell.heightMm * MM_TO_PT,
+            });
+          }
+        }
+
+        for (const line of marks.lines) {
+          sPage.drawLine({
+            start: { x: line.x1 * MM_TO_PT, y: sheetH - line.y1 * MM_TO_PT },
+            end: { x: line.x2 * MM_TO_PT, y: sheetH - line.y2 * MM_TO_PT },
+            thickness: line.kind === 'cut' ? 0.5 : 0.6,
+            color: line.kind === 'cut' ? colCut : line.kind === 'fold' ? colFold : colCrop,
+            dashArray: line.kind === 'cut' ? [5, 4] : line.kind === 'fold' ? [6, 4.5] : undefined,
+          });
+        }
+
+        for (const target of marks.targets) {
+          const cxPt = target.cx * MM_TO_PT;
+          const cyPt = sheetH - target.cy * MM_TO_PT;
+          const rPt = target.r * MM_TO_PT;
+          const armPt = rPt * 1.45;
+          sPage.drawCircle({
+            x: cxPt,
+            y: cyPt,
+            size: rPt,
+            borderWidth: 0.6,
+            borderColor: colCrop,
+          });
+          sPage.drawCircle({
+            x: cxPt,
+            y: cyPt,
+            size: rPt * 0.35,
+            borderWidth: 0.5,
+            borderColor: colCrop,
+          });
+          sPage.drawLine({
+            start: { x: cxPt - armPt, y: cyPt },
+            end: { x: cxPt + armPt, y: cyPt },
+            thickness: 0.55,
+            color: colCrop,
+          });
+          sPage.drawLine({
+            start: { x: cxPt, y: cyPt - armPt },
+            end: { x: cxPt, y: cyPt + armPt },
+            thickness: 0.55,
+            color: colCrop,
+          });
+        }
+      }
+
+      finalDoc = sheetDoc;
+    }
+
+    if (jobId !== activeJobId) return;
+
+    postProgress(
+      {
+        percent: 99,
+        phase: 'finalizing',
+        message: 'Compiling PDF binary...',
+        totalSongs,
+      },
+      true,
+    );
+
+    // 6. Save and return PDF bytes (disable object stream recompression for faster JS serialization)
+    const pdfBytes = await finalDoc.save({ useObjectStreams: false });
+    if (jobId !== activeJobId) return;
+
     const cleanBookTitle = bookTitle
       .trim()
       .replace(/[/\\?%*:|"<>]/g, '-')
       .replace(/\s+/g, '_');
     const filename = `${cleanBookTitle || 'Kytario_Songbook'}.pdf`;
 
-    postProgress({
-      percent: 100,
-      phase: 'finalizing',
-      message: 'PDF completed!',
-      totalSongs,
-    });
+    postProgress(
+      {
+        percent: 100,
+        phase: 'finalizing',
+        message: 'PDF completed!',
+        totalSongs,
+      },
+      true,
+    );
 
-    const totalPages = doc.getPageCount();
+    const totalPages = finalDoc.getPageCount();
 
     // Post complete message with zero-copy transferable Uint8Array buffer
     (self as any).postMessage(
       {
         type: 'COMPLETE',
         payload: {
+          jobId,
           pdfBytes,
           filename,
           pageCount: totalPages,
@@ -1942,10 +2287,12 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
       [pdfBytes.buffer],
     );
   } catch (err: any) {
+    if (jobId !== activeJobId) return;
     console.error('PDF Worker generation error:', err);
     self.postMessage({
       type: 'ERROR',
       payload: {
+        jobId,
         message: err.message || 'An unexpected error occurred in the PDF generation worker.',
       },
     } as WorkerOutMessage);
