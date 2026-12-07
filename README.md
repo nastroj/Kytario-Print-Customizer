@@ -1,16 +1,22 @@
 # Kytario Print Customizer 🎸
 
-**Version:** 1.9.6  
+**Version:** 1.9.7  
 **License:** MIT  
-**Deployment:** [Render](https://render.com)
+**Deployment:** [kytario-print-customizer.vercel.app](https://kytario-print-customizer.vercel.app)
 
 A modern, high-performance web application designed to transform Kytario songbooks into clean, beautifully formatted, print-ready PDF collections. Features intelligent auto-scaling, customizable multi-column layouts, automatic Table of Contents generation, custom front and back covers, and background vector PDF compilation.
 
-> **Deployment:** Render automatically builds and deploys changes pushed to the connected branch. GitHub Pages deployment is not used.
+> **Deployment:** Deployed on Vercel at [kytario-print-customizer.vercel.app](https://kytario-print-customizer.vercel.app). Changes pushed to the connected branch are automatically built and deployed.
 
 ---
 
-## 🌟 What's New in v1.9.6
+## 🌟 What's New in v1.9.7
+
+- **Song Navigation Buttons (`<` and `>`)**: Added one-tap previous and next song navigation controls in the first row of the floating bottom toolbar (to the right of "Go to Top"), allowing quick sequential navigation through songs with auto-disabling at the ends.
+- **Material 3 Centered Bottom Toolbar**: Centered both rows of the floating bottom toolbar horizontally on mobile and small screens for a clean, balanced layout.
+- **Vercel Production Deployment**: Updated production deployment target and API proxy routes for [kytario-print-customizer.vercel.app](https://kytario-print-customizer.vercel.app).
+
+### Carried over from v1.9.6
 
 - **Windows 11–Style Color Picker (Android & Desktop)**: Replaced the basic native color picker with a touch-friendly modal featuring a 2D saturation/brightness spectrum, hue rainbow bar, Old/New split preview, `#HEX` + switchable `RGB` / `HSV` numeric fields, print-safe presets, recent colors, and one-tap **Default** reset.
 - **Periodic Draft Auto-Save & Crash Recovery**: Automatically persists unapplied print settings drafts to `localStorage` every 5 seconds (and on tab hide / `pagehide` / `beforeunload`), restoring pending customizations with a recovery banner after unexpected crashes and clearing drafts on Apply, Save, Discard, or Reset.
@@ -146,20 +152,15 @@ A modern, high-performance web application designed to transform Kytario songboo
 
 ---
 
-## ☁️ Render Deployment (No Cloudflare Worker Needed)
+## ☁️ Vercel Deployment
 
-Because this project includes `server.ts` (Express serving both the built app and `/api/proxy/kytario`), you can deploy the entire app to [Render](https://render.com) using the included [`render.yaml`](render.yaml) Blueprint:
+This project is deployed to [Vercel](https://kytario-print-customizer.vercel.app) using the included [`vercel.json`](vercel.json) configuration:
 
-1. In the [Render Dashboard](https://dashboard.render.com), create a Blueprint from this repository and deploy the included [`render.yaml`](render.yaml).
-2. Render automatically builds and deploys pushes to the connected branch (`autoDeploy: true`).
-3. If configuring a **Web Service** manually instead of using the Blueprint:
-   - **Runtime:** `Node`
-   - **Build Command:** `npm ci --include=dev && npm run build`
-   - **Start Command:** `npm start`
-   - **Health Check Path:** `/health`
-   - **Environment Variables:** `NODE_ENV=production`, `DISABLE_HMR=true`
-
-> **Note:** Render's free tier spins down after ~15 minutes of inactivity (causing a 30–50s wake-up delay on the first request), after which URL imports, songbook titles, and playlists run at full server-side speed.
+- **Live URL:** [https://kytario-print-customizer.vercel.app](https://kytario-print-customizer.vercel.app)
+- **Framework:** Vite
+- **Build Command:** `npm run build`
+- **Output Directory:** `dist`
+- **Serverless API Proxy:** Automatically routes `/api/proxy/kytario/*` through Vercel Functions (`api/proxy.ts`), ensuring high-speed CORS proxies for online songbook imports without cold-start spin-downs.
 
 ---
 

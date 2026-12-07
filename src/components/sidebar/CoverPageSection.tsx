@@ -140,7 +140,7 @@ export const CoverPageSection = React.memo(function CoverPageSection({
   };
 
   return (
-    <div className="space-y-3 pt-3 border-t border-black/5">
+    <div className="space-y-3 pt-3 border-t border-stone-200/80">
       {isSectionOpen && (
         <div className="space-y-3 animate-in fade-in duration-150">
           {/* =========================================================================
@@ -148,7 +148,7 @@ export const CoverPageSection = React.memo(function CoverPageSection({
              ========================================================================= */}
           <div
             ref={frontCoverRef}
-            className="p-2.5 bg-zinc-50 rounded-lg border border-black/5 transition-all"
+            className="p-3 bg-[#F4F0E8] rounded-2xl border border-stone-200/80 transition-all"
           >
             <div
               onClick={handleToggleFrontCover}
@@ -158,19 +158,20 @@ export const CoverPageSection = React.memo(function CoverPageSection({
                 <div className="flex items-center gap-2 flex-wrap">
                   <span
                     id={`showFrontCover-label-${idSuffix}`}
-                    className="text-xs font-semibold text-zinc-800"
+                    className="text-xs font-semibold text-stone-800"
                   >
                     Front Cover Page
                   </span>
                   <span
-                    className={`text-[10px] font-medium px-1.5 py-0.2 rounded-md ${
+                    className={`text-[11px] font-medium ${
                       draftSettings.showFrontCover === false
-                        ? 'bg-zinc-200/50 text-zinc-500'
+                        ? 'text-stone-400'
                         : draftSettings.frontCoverType === 'custom'
-                          ? 'bg-amber-500/10 text-amber-700 font-semibold'
-                          : 'bg-blue-500/10 text-blue-700'
+                          ? 'text-amber-700 font-semibold'
+                          : 'text-stone-500'
                     }`}
                   >
+                    ·{' '}
                     {draftSettings.showFrontCover === false
                       ? 'Hidden'
                       : draftSettings.frontCoverType === 'custom'
@@ -178,7 +179,7 @@ export const CoverPageSection = React.memo(function CoverPageSection({
                         : 'Auto (Kytario)'}
                   </span>
                 </div>
-                <p className="text-[10.5px] text-zinc-500 leading-tight truncate">
+                <p className="text-[10.5px] text-stone-500 leading-tight truncate">
                   Opening title & attribution page
                 </p>
               </div>
@@ -209,29 +210,29 @@ export const CoverPageSection = React.memo(function CoverPageSection({
               <div className="space-y-2.5 pt-2.5 mt-2.5 border-t border-black/5 animate-in fade-in duration-150">
                 {/* Type Toggle: Auto (Kytario) vs Custom */}
                 <div>
-                  <label className="text-[10px] font-semibold text-zinc-500 uppercase tracking-wider block mb-1">
+                  <label className="text-[10px] font-semibold text-stone-500 uppercase tracking-wider block mb-1">
                     Front Cover Style
                   </label>
-                  <div className="grid grid-cols-2 gap-1 bg-zinc-200/70 p-1 rounded-lg">
+                  <div className="grid grid-cols-2 gap-1 bg-[#E7E1D6] p-1 rounded-xl">
                     <button
                       type="button"
                       onClick={() => onSettingChange('frontCoverType', 'auto')}
-                      className={`flex items-center justify-center gap-1.5 py-1 px-2 rounded-md text-xs font-medium transition-all cursor-pointer ${
+                      className={`flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg text-xs font-medium transition-all cursor-pointer ${
                         (draftSettings.frontCoverType || 'auto') === 'auto'
-                          ? 'bg-white text-zinc-900 shadow-2xs font-semibold'
-                          : 'text-zinc-600 hover:text-zinc-900'
+                          ? 'bg-[#FAF8F5] text-stone-900 shadow-2xs font-semibold'
+                          : 'text-stone-600 hover:text-stone-900'
                       }`}
                     >
-                      <Sparkles className="w-3 h-3 text-amber-500" />
+                      <Sparkles className="w-3 h-3 text-amber-600" />
                       <span>Auto (Kytario)</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => onSettingChange('frontCoverType', 'custom')}
-                      className={`flex items-center justify-center gap-1.5 py-1 px-2 rounded-md text-xs font-medium transition-all cursor-pointer ${
+                      className={`flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg text-xs font-medium transition-all cursor-pointer ${
                         draftSettings.frontCoverType === 'custom'
-                          ? 'bg-white text-zinc-900 shadow-2xs font-semibold'
-                          : 'text-zinc-600 hover:text-zinc-900'
+                          ? 'bg-[#FAF8F5] text-stone-900 shadow-2xs font-semibold'
+                          : 'text-stone-600 hover:text-stone-900'
                       }`}
                     >
                       <FileText className="w-3 h-3" />
@@ -242,19 +243,19 @@ export const CoverPageSection = React.memo(function CoverPageSection({
 
                 {/* Informational banner when Auto is selected */}
                 {(draftSettings.frontCoverType || 'auto') === 'auto' ? (
-                  <div className="p-2.5 bg-blue-50/60 rounded-lg border border-blue-200/50 text-[11px] text-blue-900 space-y-1">
-                    <p className="font-semibold flex items-center gap-1">
-                      <Sparkles className="w-3 h-3 text-blue-600" />
+                  <div className="p-2.5 bg-amber-100/55 rounded-xl border border-amber-300/60 text-[11px] text-stone-800 space-y-1">
+                    <p className="font-semibold flex items-center gap-1 text-amber-950">
+                      <Sparkles className="w-3 h-3 text-amber-700" />
                       Auto-generated Cover
                     </p>
-                    <p className="text-blue-700/80 leading-relaxed text-[10px]">
+                    <p className="text-stone-600 leading-relaxed text-[10.5px]">
                       Automatically renders songbook title, short link, centered QR code, and
                       standard German notation guide. Switch to <strong>Custom Page</strong> to
                       override texts, add custom artwork, or customize the layout.
                     </p>
                   </div>
                 ) : (
-                  <div className="space-y-2.5 p-2 bg-white rounded-lg border border-black/5">
+                  <div className="space-y-2.5 p-2.5 bg-[#FAF8F5] rounded-xl border border-stone-200/80">
                     {/* Custom Cover Form */}
                     {/* Custom Title */}
                     <div>
@@ -467,7 +468,7 @@ export const CoverPageSection = React.memo(function CoverPageSection({
            ========================================================================= */}
           <div
             ref={backCoverRef}
-            className="p-2.5 bg-zinc-50 rounded-lg border border-black/5 transition-all"
+            className="p-3 bg-[#F4F0E8] rounded-2xl border border-stone-200/80 transition-all"
           >
             <div
               onClick={handleToggleBackCover}
@@ -477,19 +478,20 @@ export const CoverPageSection = React.memo(function CoverPageSection({
                 <div className="flex items-center gap-2 flex-wrap">
                   <span
                     id={`showBackCover-label-${idSuffix}`}
-                    className="text-xs font-semibold text-zinc-800"
+                    className="text-xs font-semibold text-stone-800"
                   >
                     Back Cover Page
                   </span>
                   <span
-                    className={`text-[10px] font-medium px-1.5 py-0.2 rounded-md ${
+                    className={`text-[11px] font-medium ${
                       draftSettings.showBackCover === false
-                        ? 'bg-zinc-200/50 text-zinc-500'
+                        ? 'text-stone-400'
                         : draftSettings.backCoverType === 'custom'
-                          ? 'bg-amber-500/10 text-amber-700 font-semibold'
-                          : 'bg-blue-500/10 text-blue-700'
+                          ? 'text-amber-700 font-semibold'
+                          : 'text-stone-500'
                     }`}
                   >
+                    ·{' '}
                     {draftSettings.showBackCover === false
                       ? 'Hidden'
                       : draftSettings.backCoverType === 'custom'
@@ -497,7 +499,7 @@ export const CoverPageSection = React.memo(function CoverPageSection({
                         : 'Auto (Standard)'}
                   </span>
                 </div>
-                <p className="text-[10.5px] text-zinc-500 leading-tight truncate">
+                <p className="text-[10.5px] text-stone-500 leading-tight truncate">
                   Closing rear page & epilogue
                 </p>
               </div>
@@ -511,7 +513,7 @@ export const CoverPageSection = React.memo(function CoverPageSection({
                     ariaLabel="Enable back cover page"
                   />
                 </div>
-                <div className="p-0.5 text-zinc-400 group-hover:text-zinc-700 transition-colors">
+                <div className="p-0.5 text-stone-400 group-hover:text-stone-700 transition-colors">
                   {isBackCoverOpen ? (
                     <ChevronDown className="w-4 h-4" />
                   ) : (
@@ -522,32 +524,32 @@ export const CoverPageSection = React.memo(function CoverPageSection({
             </div>
 
             {isBackCoverOpen && (
-              <div className="space-y-2.5 pt-2.5 mt-2.5 border-t border-black/5 animate-in fade-in duration-150">
+              <div className="space-y-2.5 pt-2.5 mt-2.5 border-t border-stone-200/80 animate-in fade-in duration-150">
                 {/* Back Cover Style: Auto vs Custom */}
                 <div>
-                  <label className="text-[10px] font-semibold text-zinc-500 uppercase tracking-wider block mb-1">
+                  <label className="text-[10px] font-semibold text-stone-500 uppercase tracking-wider block mb-1">
                     Back Cover Style
                   </label>
-                  <div className="grid grid-cols-2 gap-1 bg-zinc-200/70 p-1 rounded-lg">
+                  <div className="grid grid-cols-2 gap-1 bg-[#E7E1D6] p-1 rounded-xl">
                     <button
                       type="button"
                       onClick={() => onSettingChange('backCoverType', 'auto')}
-                      className={`flex items-center justify-center gap-1.5 py-1 px-2 rounded-md text-xs font-medium transition-all cursor-pointer ${
+                      className={`flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg text-xs font-medium transition-all cursor-pointer ${
                         (draftSettings.backCoverType || 'auto') === 'auto'
-                          ? 'bg-white text-zinc-900 shadow-2xs font-semibold'
-                          : 'text-zinc-600 hover:text-zinc-900'
+                          ? 'bg-[#FAF8F5] text-stone-900 shadow-2xs font-semibold'
+                          : 'text-stone-600 hover:text-stone-900'
                       }`}
                     >
-                      <Sparkles className="w-3 h-3 text-amber-500" />
+                      <Sparkles className="w-3 h-3 text-amber-600" />
                       <span>Auto (Standard)</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => onSettingChange('backCoverType', 'custom')}
-                      className={`flex items-center justify-center gap-1.5 py-1 px-2 rounded-md text-xs font-medium transition-all cursor-pointer ${
+                      className={`flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg text-xs font-medium transition-all cursor-pointer ${
                         draftSettings.backCoverType === 'custom'
-                          ? 'bg-white text-zinc-900 shadow-2xs font-semibold'
-                          : 'text-zinc-600 hover:text-zinc-900'
+                          ? 'bg-[#FAF8F5] text-stone-900 shadow-2xs font-semibold'
+                          : 'text-stone-600 hover:text-stone-900'
                       }`}
                     >
                       <FileText className="w-3 h-3" />
@@ -557,19 +559,19 @@ export const CoverPageSection = React.memo(function CoverPageSection({
                 </div>
 
                 {(draftSettings.backCoverType || 'auto') === 'auto' ? (
-                  <div className="p-2.5 bg-blue-50/60 rounded-lg border border-blue-200/50 text-[11px] text-blue-900 space-y-1">
-                    <p className="font-semibold flex items-center gap-1">
-                      <Sparkles className="w-3 h-3 text-blue-600" />
+                  <div className="p-2.5 bg-amber-100/55 rounded-xl border border-amber-300/60 text-[11px] text-stone-800 space-y-1">
+                    <p className="font-semibold flex items-center gap-1 text-amber-950">
+                      <Sparkles className="w-3 h-3 text-amber-700" />
                       Auto-generated Back Cover
                     </p>
-                    <p className="text-blue-700/80 leading-relaxed text-[10px]">
+                    <p className="text-stone-600 leading-relaxed text-[10.5px]">
                       Renders default back cover layout with QR code, German notation guide, and
                       attributions. Switch to <strong>Custom Page</strong> to override texts, add
                       custom artwork, or customize layout.
                     </p>
                   </div>
                 ) : (
-                  <div className="space-y-2.5 p-2 bg-white rounded-lg border border-black/5">
+                  <div className="space-y-2.5 p-2.5 bg-[#FAF8F5] rounded-xl border border-stone-200/80">
                     <div>
                       <label className="text-[11px] font-semibold text-zinc-600 block mb-1">
                         Back Cover Title

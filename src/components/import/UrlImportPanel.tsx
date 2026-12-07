@@ -48,11 +48,11 @@ export function UrlImportPanel({
   );
 
   return (
-    <div className="space-y-4 py-4" role="group" aria-label="Import from Kytario URL">
-      <div className="space-y-2">
+    <div className="space-y-4 py-2" role="group" aria-label="Import from Kytario URL">
+      <div className="space-y-1.5">
         <label
           htmlFor="kytario-url-input"
-          className="text-xs font-bold text-zinc-700 uppercase tracking-wider ml-1 block"
+          className="text-xs font-bold text-stone-700 uppercase tracking-wider ml-1 block"
         >
           Kytario Songbook Link or Code
         </label>
@@ -71,9 +71,9 @@ export function UrlImportPanel({
           disabled={isProcessing}
           aria-describedby="kytario-url-help"
           aria-busy={isProcessing}
-          className="w-full rounded-lg border border-black/10 p-3 text-sm focus:border-zinc-800 focus:outline-none focus:ring-1 focus:ring-zinc-800 bg-zinc-50 disabled:opacity-60"
+          className="w-full rounded-2xl border border-stone-300/80 p-3.5 text-sm focus:border-amber-600 focus:outline-none focus:ring-2 focus:ring-amber-600 bg-[#FAF8F5] text-stone-900 disabled:opacity-60 transition-all min-h-[46px]"
         />
-        <p id="kytario-url-help" className="text-[11px] text-zinc-600 ml-1">
+        <p id="kytario-url-help" className="text-[11px] text-stone-500 ml-1">
           Paste a public Kytario songbook link or its short code, then press Enter to import.
         </p>
       </div>
@@ -82,16 +82,16 @@ export function UrlImportPanel({
         onClick={onSubmit}
         disabled={isProcessing}
         aria-busy={isProcessing}
-        className={`w-full text-white text-xs sm:text-sm font-bold py-2.5 sm:py-3 rounded-lg transition-colors flex items-center justify-center gap-2 shadow-sm ${
+        className={`w-full text-[#FAF8F5] text-xs sm:text-sm font-bold py-3 rounded-2xl transition-all flex items-center justify-center gap-2 shadow-sm min-h-[46px] cursor-pointer ${
           isProcessing
-            ? 'bg-zinc-800 pointer-events-none'
-            : 'bg-zinc-900 hover:bg-zinc-800 cursor-pointer'
+            ? 'bg-stone-800 pointer-events-none'
+            : 'bg-[#1C1917] hover:bg-stone-800 active:bg-stone-950'
         }`}
       >
         {isProcessing ? (
-          <Loader2 className="w-4 h-4 animate-spin text-white" aria-hidden="true" />
+          <Loader2 className="w-4 h-4 animate-spin text-[#FAF8F5]" aria-hidden="true" />
         ) : (
-          <Globe className="w-4 h-4" aria-hidden="true" />
+          <Globe className="w-4 h-4 text-amber-400" aria-hidden="true" />
         )}
         <span>{isProcessing ? 'Fetching Data...' : 'Import from Kytario'}</span>
       </button>

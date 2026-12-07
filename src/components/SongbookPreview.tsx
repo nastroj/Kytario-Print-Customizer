@@ -27,7 +27,17 @@ import {
   type SheetMarksGeometry,
 } from '../utils';
 import { isDebugHudConfigured } from '../config';
-import { BookOpen, Loader2, FileText, Bug, Search, X } from 'lucide-react';
+import { Loader2, FileText, BookOpen, Bug } from 'lucide-react';
+import { TocBottomSheet } from './TocBottomSheet';
+
+export interface SongNavigationState {
+  onPrevSong: () => void;
+  onNextSong: () => void;
+  canPrevSong: boolean;
+  canNextSong: boolean;
+  currentSongNumber: number;
+  totalSongs: number;
+}
 
 interface SongbookPreviewProps {
   data: SongbookData;
@@ -36,6 +46,7 @@ interface SongbookPreviewProps {
   onOpenSettings?: () => void;
   onDownloadStatusChange?: (isDownloading: boolean) => void;
   onScrollToTopActionChange?: (action: (() => void) | null) => void;
+  onSongNavigationChange?: (nav: SongNavigationState | null) => void;
   zoomMode?: ZoomMode;
   setZoomMode?: (mode: ZoomMode) => void;
   customZoom?: number;
@@ -1089,6 +1100,9 @@ const songbookPreviewComparator = (
   if (prevProps.onScrollToTopActionChange !== nextProps.onScrollToTopActionChange) {
     return false;
   }
+  if (prevProps.onSongNavigationChange !== nextProps.onSongNavigationChange) {
+    return false;
+  }
 
   // Compare songbook data content
   if (!areSongbookDataEquivalent(prevProps.data, nextProps.data)) {
@@ -1098,197 +1112,6 @@ const songbookPreviewComparator = (
   return true;
 };
 
-interface QuickSongNavigatorProps {
-  songs: Song[];
-  settings: PrintSettings;
-  isSongNavOpen: boolean;
-  onScrollTo: (id: string) => void;
-  onClose?: () => void;
-}
-
-const QuickSongNavigator = memo(function QuickSongNavigator({
-  songs,
-  settings,
-  isSongNavOpen,
-  onScrollTo,
-  onClose,
-}: QuickSongNavigatorProps) {
-  const [search, setSearch] = useState('');
-  const [pageInput, setPageInput] = useState('1');
-
-  // Song pages are numbered starting from 1 (matching the page number badge printed on each song page)
-  // Covers and Table of Contents (ToC) are not counted in this page number
-  const totalPages = Math.max(1, songs.length);
-
-  const handleGoToPage = () => {
-    const p = parseInt(pageInput, 10);
-    if (isNaN(p) || songs.length === 0) return;
-
-    // Clamp between 1 and the total number of song pages
-    const targetPage = Math.max(1, Math.min(songs.length, p));
-
-    // Scroll directly to the song whose printed page number matches targetPage (1-indexed)
-    onScrollTo(`song-${targetPage - 1}`);
-    onClose?.();
-  };
-
-  const filtered = useMemo(() => {
-    const q = search.toLowerCase().trim();
-    if (!q) return songs;
-    return songs.filter((s, idx) => {
-      const title = (s.title || s.name || '').toLowerCase();
-      const artist = (s.artist || s.author || s.authorLabel || '').toLowerCase();
-      const num = String(idx + 1);
-      return title.includes(q) || artist.includes(q) || num === q;
-    });
-  }, [songs, search]);
-
-  if (!isSongNavOpen || songs.length === 0) return null;
-
-  return (
-    <>
-      {/* Click outside backdrop for easy closing */}
-      <div
-        className="fixed inset-0 z-40 bg-black/25 backdrop-blur-2xs print:hidden"
-        onClick={onClose}
-      />
-
-      {/* Floating Navigator Card */}
-      <div
-        id="song-nav-modal"
-        onClick={(e) => e.stopPropagation()}
-        className="fixed bottom-[4.5rem] sm:bottom-[5rem] right-[max(1rem,calc(50%-15rem))] sm:right-[max(1rem,calc(50%-18rem))] w-[92vw] max-w-sm sm:w-80 bg-white/95 backdrop-blur-xl border border-zinc-200/90 text-zinc-800 rounded-2xl shadow-2xl p-3 space-y-2 z-50 text-xs animate-in fade-in slide-in-from-bottom-2 duration-150 print:hidden"
-      >
-        {/* Header */}
-        <div className="flex items-center justify-between pb-1.5 border-b border-zinc-100">
-          <div className="flex items-center gap-1.5 font-bold text-zinc-900 text-xs">
-            <BookOpen className="w-4 h-4 text-amber-600" />
-            <span>Table of Contents & Jump</span>
-            <span className="text-[10px] font-mono text-zinc-400 bg-zinc-100 px-1.5 py-0.2 rounded-md">
-              {songs.length}
-            </span>
-          </div>
-          {onClose && (
-            <button
-              type="button"
-              onClick={onClose}
-              className="text-zinc-400 hover:text-zinc-700 hover:bg-zinc-100 p-1 rounded-lg transition-colors cursor-pointer"
-              aria-label="Close Navigator"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          )}
-        </div>
-
-        {/* Quick Jump Button: Table of Contents (ToC) */}
-        {settings.showTableOfContents !== false && (
-          <button
-            type="button"
-            onClick={() => {
-              onScrollTo('toc-page');
-              onClose?.();
-            }}
-            className="w-full flex items-center justify-between p-2 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 active:bg-amber-500/25 text-amber-950 font-bold text-xs transition-colors border border-amber-500/25 cursor-pointer shadow-2xs group"
-            title="Jump to Table of Contents"
-          >
-            <div className="flex items-center gap-1.5 truncate">
-              <BookOpen className="w-3.5 h-3.5 text-amber-700 group-hover:scale-110 transition-transform shrink-0" />
-              <span className="truncate">Table of Contents</span>
-            </div>
-            <span className="text-[10px] font-semibold text-amber-800 bg-amber-100/90 px-1.5 py-0.5 rounded-md shrink-0">
-              ToC
-            </span>
-          </button>
-        )}
-
-        {/* Go to Page Input Box */}
-        <div className="flex items-center justify-between bg-zinc-50 border border-zinc-200/90 rounded-xl px-2.5 py-1.5">
-          <span className="font-semibold text-zinc-700 flex items-center gap-1.5">
-            <span>Go to page (1–{totalPages}):</span>
-          </span>
-          <div className="flex items-center gap-1.5">
-            <input
-              type="number"
-              min={1}
-              max={totalPages}
-              value={pageInput}
-              onChange={(e) => setPageInput(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  handleGoToPage();
-                }
-              }}
-              className="w-14 bg-white border border-zinc-300 rounded-lg px-2 py-1 text-center font-mono text-xs focus:outline-none focus:ring-2 focus:ring-zinc-900"
-              title={`Enter song page number (1 to ${totalPages})`}
-            />
-            <button
-              type="button"
-              onClick={handleGoToPage}
-              className="bg-zinc-900 hover:bg-zinc-800 active:bg-zinc-950 text-white px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer"
-            >
-              Go
-            </button>
-          </div>
-        </div>
-
-        {/* Filter songs input */}
-        <div className="relative">
-          <Search className="absolute left-2.5 top-2.5 w-3.5 h-3.5 text-zinc-400 pointer-events-none" />
-          <input
-            type="text"
-            placeholder="Search song or artist..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="w-full bg-zinc-50 border border-zinc-200 rounded-xl pl-8 pr-7 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-zinc-900 focus:border-transparent transition-all"
-          />
-          {search && (
-            <button
-              type="button"
-              onClick={() => setSearch('')}
-              className="absolute right-2.5 top-2 text-zinc-400 hover:text-zinc-600 p-0.5 cursor-pointer"
-            >
-              <X className="w-3 h-3" />
-            </button>
-          )}
-        </div>
-
-        {/* Song List */}
-        <div className="max-h-52 sm:max-h-60 overflow-y-auto space-y-0.5 pr-1 divide-y divide-zinc-50">
-          {filtered.length === 0 ? (
-            <div className="py-6 text-center text-zinc-400 text-xs">
-              No songs found matching &ldquo;{search}&rdquo;
-            </div>
-          ) : (
-            filtered.map((s, idx) => {
-              const originalIndex = songs.indexOf(s) + 1;
-              const sTitle = s.title || s.name || `Song #${originalIndex}`;
-              return (
-                <button
-                  key={s.id !== undefined && s.id !== null ? `${s.id}-${idx}` : idx}
-                  onClick={() => {
-                    onScrollTo(`song-${originalIndex - 1}`);
-                    onClose?.();
-                  }}
-                  className="w-full px-2 py-1.5 rounded-lg text-left text-zinc-700 hover:bg-zinc-100/90 active:bg-zinc-200 hover:text-zinc-950 transition-colors truncate flex items-center gap-2 cursor-pointer group"
-                >
-                  <span className="w-6 font-mono text-[10px] text-zinc-400 font-semibold shrink-0 text-right group-hover:text-zinc-600">
-                    {originalIndex}.
-                  </span>
-                  <div className="min-w-0 flex-1 truncate">
-                    <span className="font-medium truncate block text-xs">{sTitle}</span>
-                    {s.artist && (
-                      <span className="text-[10px] text-zinc-400 truncate block">{s.artist}</span>
-                    )}
-                  </div>
-                </button>
-              );
-            })
-          )}
-        </div>
-      </div>
-    </>
-  );
-});
 
 const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
   data,
@@ -1296,6 +1119,7 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
   isUpdatingLayout = false,
   onDownloadStatusChange,
   onScrollToTopActionChange,
+  onSongNavigationChange,
   zoomMode: propsZoomMode,
   setZoomMode: propsSetZoomMode,
   customZoom: propsCustomZoom,
@@ -1684,9 +1508,40 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
   }, []);
 
   useEffect(() => {
-    onScrollToTopActionChange?.(showScrollTop ? scrollToTop : null);
+    onScrollToTopActionChange?.(scrollToTop);
     return () => onScrollToTopActionChange?.(null);
-  }, [onScrollToTopActionChange, scrollToTop, showScrollTop]);
+  }, [onScrollToTopActionChange, scrollToTop]);
+
+  const handlePrevSong = useCallback(() => {
+    if (songs.length === 0) return;
+    const targetIdx = Math.max(0, activeSongIndex - 1);
+    setActiveSongIndex(targetIdx);
+    handleScrollTo(`song-${targetIdx}`);
+  }, [songs.length, activeSongIndex, handleScrollTo]);
+
+  const handleNextSong = useCallback(() => {
+    if (songs.length === 0) return;
+    const targetIdx = Math.min(songs.length - 1, activeSongIndex + 1);
+    setActiveSongIndex(targetIdx);
+    handleScrollTo(`song-${targetIdx}`);
+  }, [songs.length, activeSongIndex, handleScrollTo]);
+
+  useEffect(() => {
+    if (!onSongNavigationChange) return;
+    if (songs.length === 0) {
+      onSongNavigationChange(null);
+      return;
+    }
+    onSongNavigationChange({
+      onPrevSong: handlePrevSong,
+      onNextSong: handleNextSong,
+      canPrevSong: activeSongIndex > 0,
+      canNextSong: activeSongIndex < songs.length - 1,
+      currentSongNumber: activeSongIndex + 1,
+      totalSongs: songs.length,
+    });
+    return () => onSongNavigationChange(null);
+  }, [onSongNavigationChange, songs.length, activeSongIndex, handlePrevSong, handleNextSong]);
 
   // Calculate dynamic pagination for Table of Contents (Memoized for high performance)
   const tocPages = useMemo(() => {
@@ -2203,15 +2058,15 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
           role="status"
           aria-live="polite"
           aria-busy="true"
-          className="fixed inset-0 z-[150] bg-zinc-900/25 backdrop-blur-sm flex items-center justify-center p-4 print:hidden select-none pointer-events-auto animate-in fade-in duration-150"
+          className="fixed inset-0 z-[150] bg-stone-950/35 backdrop-blur-xs flex items-center justify-center p-4 print:hidden select-none pointer-events-auto animate-in fade-in duration-150"
         >
-          <div className="bg-white/95 rounded-2xl shadow-2xl border border-black/10 px-6 py-4 flex items-center gap-3.5 backdrop-blur-md">
-            <Loader2 className="w-5 h-5 text-amber-500 animate-spin shrink-0" />
+          <div className="bg-[#FAF8F5]/95 rounded-3xl shadow-2xl border border-stone-200/80 px-6 py-4 flex items-center gap-3.5 backdrop-blur-md">
+            <Loader2 className="w-5 h-5 text-amber-600 animate-spin shrink-0" />
             <div className="flex flex-col text-left">
-              <span className="text-sm font-bold text-zinc-900 leading-tight">
+              <span className="text-sm font-semibold text-stone-900 leading-tight">
                 Updating preview...
               </span>
-              <span className="text-xs text-zinc-500 mt-0.5 leading-tight">
+              <span className="text-xs text-stone-500 mt-0.5 leading-tight">
                 Recalculating page layouts
               </span>
             </div>
@@ -2223,14 +2078,14 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
       <div
         ref={containerRef}
         style={{ overflowAnchor: 'none' }}
-        className="relative flex-1 overflow-y-auto overflow-x-auto bg-zinc-50 p-3 sm:p-8 pb-28 sm:pb-36 print:p-0 print:m-0 print:bg-white print:h-auto print:min-h-0 print:overflow-visible print:block print:static print-scroll-container"
+        className="relative flex-1 overflow-y-auto overflow-x-auto bg-[#F4F0E8] p-3 sm:p-8 pb-28 sm:pb-36 print:p-0 print:m-0 print:bg-white print:h-auto print:min-h-0 print:overflow-visible print:block print:static print-scroll-container"
       >
         {(isPreparingPdf || isPrinting) && (
           <div
             id="preview-downloading-pdf-pill"
-            className="fixed top-14 left-1/2 -translate-x-1/2 z-50 print:hidden flex items-center gap-2.5 bg-blue-600 text-white px-4 py-2 rounded-full shadow-xl border border-blue-500/80 backdrop-blur-md animate-in fade-in slide-in-from-top-3 text-xs font-bold select-none pointer-events-none"
+            className="fixed top-14 left-1/2 -translate-x-1/2 z-50 print:hidden flex items-center gap-2.5 bg-[#1C1917] text-[#FAF8F5] px-4 py-2 rounded-2xl shadow-xl border border-stone-700/60 backdrop-blur-md animate-in fade-in slide-in-from-top-3 text-xs font-semibold select-none pointer-events-none"
           >
-            <Loader2 className="w-4 h-4 animate-spin text-white" />
+            <Loader2 className="w-4 h-4 animate-spin text-amber-400" />
             <span>
               Preparing {settings.pageFormat}{' '}
               {settings.orientation === 'landscape' ? 'Landscape' : 'Portrait'} PDF...
@@ -2274,11 +2129,11 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
         <div className="h-28 sm:h-24 print:hidden" />
       </div>
 
-      {/* Quick Song Navigator Popover */}
-      <QuickSongNavigator
+      {/* Unified Material 3 Table of Contents & Jump Bottom Sheet */}
+      <TocBottomSheet
         songs={songs}
         settings={settings}
-        isSongNavOpen={isSongNavOpen}
+        isOpen={isSongNavOpen}
         onScrollTo={handleScrollTo}
         onClose={() => setIsSongNavOpen?.(false)}
       />

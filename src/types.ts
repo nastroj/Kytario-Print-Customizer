@@ -54,9 +54,12 @@ export type PagesPerSheet = 1 | 2 | 4 | 6 | 8;
 
 export type ImpositionMode = 'sequential' | 'booklet';
 
+export type PdfResolution = 'high' | 'low';
+
 export interface PrintSettings {
   pageFormat: PageFormat;
   orientation: 'portrait' | 'landscape';
+  pdfResolution?: PdfResolution; // 'high' (print quality, full images + 4 font faces) or 'low' (compact file size, compressed images + 2 base fonts)
   pagesPerSheet?: PagesPerSheet; // 1 (default), 2, 4, 6, 8 pages per physical sheet
   impositionMode?: ImpositionMode; // 'sequential' (default) or 'booklet' (saddle-stitch 2-up)
   sheetGapMm?: number; // Spacing/gutter between pages on multi-page sheets in mm (default: 0)

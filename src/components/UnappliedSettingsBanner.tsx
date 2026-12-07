@@ -19,6 +19,8 @@ export function getChangedSettingsList(
     changes.push({ key: 'pageFormat', label: 'Paper Format', section: 'layout' });
   if (draft.orientation !== applied.orientation)
     changes.push({ key: 'orientation', label: 'Orientation', section: 'layout' });
+  if ((draft.pdfResolution ?? 'high') !== (applied.pdfResolution ?? 'high'))
+    changes.push({ key: 'pdfResolution', label: 'PDF Export Resolution', section: 'layout' });
   if ((draft.pagesPerSheet ?? 1) !== (applied.pagesPerSheet ?? 1))
     changes.push({ key: 'pagesPerSheet', label: 'Pages per Sheet', section: 'layout' });
   if ((draft.impositionMode ?? 'sequential') !== (applied.impositionMode ?? 'sequential'))
@@ -233,28 +235,28 @@ export function UnappliedSettingsBanner({
       id="unapplied-settings-banner"
       role="status"
       aria-live="polite"
-      className="bg-amber-500/10 border-t border-amber-500/25 text-amber-950 px-3.5 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-3 shrink-0 print:hidden z-20 shadow-xs animate-in fade-in slide-in-from-bottom-2 duration-200"
+      className="bg-amber-100/80 border-t border-amber-300/70 text-amber-950 px-4 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-3 shrink-0 print:hidden z-20 animate-in fade-in slide-in-from-bottom-2 duration-200"
     >
       {/* Indicator info on current layout vs draft state */}
       <div className="flex items-center gap-2.5 min-w-0 flex-1">
-        <div className="w-7 h-7 rounded-lg bg-amber-500/20 text-amber-700 flex items-center justify-center shrink-0">
+        <div className="w-8 h-8 rounded-2xl bg-amber-200/80 text-amber-900 flex items-center justify-center shrink-0">
           <AlertCircle className="w-4 h-4" />
         </div>
         <div className="min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-xs font-bold text-amber-950">Unapplied Settings Changes</span>
-            <span className="text-[10px] font-bold text-amber-800 bg-amber-500/20 px-1.5 py-0.5 rounded-md">
-              {count} {count === 1 ? 'change' : 'changes'} pending
+            <span className="text-xs font-semibold text-amber-950">Unapplied Settings Changes</span>
+            <span className="text-[11px] font-semibold text-amber-900 tabular-nums">
+              · {count} {count === 1 ? 'change' : 'changes'} pending
             </span>
           </div>
-          <p className="text-[11px] text-amber-900/80 truncate">
+          <p className="text-[11px] text-amber-950/80 truncate">
             <span className="font-medium text-amber-950">Current layout:</span>{' '}
             {currentSettings.pageFormat} {currentSettings.orientation}
             {(currentSettings.pagesPerSheet ?? 1) > 1
               ? ` (${currentSettings.pagesPerSheet}-up${currentSettings.pagesPerSheet === 2 && currentSettings.impositionMode === 'booklet' ? ' booklet' : ''})`
               : ''}
             , {currentSettings.lyricsFontSize}pt lyrics
-            <span className="mx-1.5 opacity-40">•</span>
+            <span className="mx-1.5 opacity-40">·</span>
             <span className="font-medium text-amber-950">Pending:</span> {displayedLabels}
           </p>
         </div>
@@ -266,7 +268,7 @@ export function UnappliedSettingsBanner({
           <button
             type="button"
             onClick={onOpenSettings}
-            className="hidden lg:flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg text-zinc-700 hover:text-zinc-900 bg-white/80 hover:bg-white border border-black/10 transition-colors shadow-2xs cursor-pointer"
+            className="hidden lg:flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl text-stone-800 bg-[#FAF8F5] hover:bg-[#EFEAE0] border border-stone-300/80 transition-colors cursor-pointer"
             title="Review modified settings in panel"
           >
             <SlidersHorizontal className="w-3.5 h-3.5" />
@@ -279,7 +281,7 @@ export function UnappliedSettingsBanner({
           id="banner-discard-settings-btn"
           onClick={onDiscard}
           disabled={isUpdatingLayout}
-          className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg text-zinc-700 hover:text-zinc-900 bg-white/80 hover:bg-white border border-black/10 transition-colors shadow-2xs cursor-pointer disabled:opacity-50"
+          className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl text-stone-800 bg-[#FAF8F5] hover:bg-[#EFEAE0] border border-stone-300/80 transition-colors cursor-pointer disabled:opacity-50"
           title="Discard pending changes and keep current layout"
         >
           <RotateCcw className="w-3.5 h-3.5" />
@@ -291,7 +293,7 @@ export function UnappliedSettingsBanner({
           id="banner-update-settings-btn"
           onClick={onApply}
           disabled={isUpdatingLayout}
-          className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-lg text-white bg-zinc-900 hover:bg-black transition-colors shadow-xs cursor-pointer disabled:opacity-50"
+          className="flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-xl text-[#FAF8F5] bg-[#1C1917] hover:bg-stone-800 transition-colors shadow-2xs cursor-pointer disabled:opacity-50"
           title="Apply pending settings changes and recalculate layout"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${isUpdatingLayout ? 'animate-spin' : ''}`} />

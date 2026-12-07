@@ -22,6 +22,13 @@ import {
   computeSheetMarksGeometry,
   MM_TO_PT,
 } from '../utils';
+import {
+  encodeQrMatrixToPng,
+  getPdfResolutionProfile,
+  PdfResolutionProfile,
+} from '../utils/pdfResolution';
+import { autoCompressPdfDocument } from '../utils/pdfCompression';
+import type { SongbookRenderSection } from '../utils/pdfProgressTypes';
 
 export interface GeneratePdfPayload {
   jobId?: number;
@@ -50,10 +57,17 @@ export type WorkerProgressMessage = {
     jobId?: number;
     percent: number;
     phase: 'fonts' | 'cover' | 'toc' | 'songs' | 'finalizing';
+    section?: SongbookRenderSection;
     message: string;
+    currentPage?: number;
+    estimatedTotalPages?: number;
     currentSongIndex?: number;
     totalSongs?: number;
     currentSongTitle?: string;
+    includeFrontCover?: boolean;
+    includeToc?: boolean;
+    includeBackCover?: boolean;
+    includeImposition?: boolean;
   };
 };
 
@@ -238,122 +252,101 @@ async function fetchFontBytes(primaryUrl: string, fallbackUrl?: string): Promise
 }
 
 // ----------------------------------------------------------------------
-// MINIMAL PNG ENCODER for QR code (1-shot embed instead of per-module drawRectangle)
+// COVER IMAGE HELPER (resolution-aware embedding / OffscreenCanvas downsampling & per-doc deduplication)
 // ----------------------------------------------------------------------
-function qrCodeToPngBytes(matrix: Uint8Array, size: number): Uint8Array {
-  const pixels = new Uint8Array(size * size);
-  for (let i = 0; i < size * size; i++) pixels[i] = matrix[i] ? 0 : 255;
+const coverImageCacheByDoc = new WeakMap<PDFDocument, Map<string, Promise<any | null>>>();
 
-  const stride = size + 1;
-  const raw = new Uint8Array(size * stride);
-  let off = 0;
-  for (let r = 0; r < size; r++) {
-    raw[off++] = 0;
-    raw.set(pixels.subarray(r * size, (r + 1) * size), off);
-    off += size;
+async function embedCoverImageUncached(
+  doc: PDFDocument,
+  dataUrl: string,
+  resolutionProfile: PdfResolutionProfile,
+): Promise<any | null> {
+  try {
+    const commaIdx = dataUrl.indexOf(',');
+    const base64Str = commaIdx >= 0 ? dataUrl.slice(commaIdx + 1) : dataUrl;
+    const binaryStr = atob(base64Str);
+    const imgBytes = new Uint8Array(binaryStr.length);
+    for (let i = 0; i < binaryStr.length; i++) {
+      imgBytes[i] = binaryStr.charCodeAt(i);
+    }
+
+    const isPng = dataUrl.startsWith('data:image/png');
+
+    if (
+      resolutionProfile.reencodeCoverImagesAsJpeg &&
+      typeof createImageBitmap === 'function' &&
+      typeof OffscreenCanvas !== 'undefined'
+    ) {
+      try {
+        const mime = isPng ? 'image/png' : 'image/jpeg';
+        const srcBlob = new Blob([imgBytes], { type: mime });
+        const bitmap = await createImageBitmap(srcBlob);
+        try {
+          const maxDim = resolutionProfile.maxCoverImagePx;
+          let targetW = bitmap.width;
+          let targetH = bitmap.height;
+          if (targetW > maxDim || targetH > maxDim) {
+            if (targetW >= targetH) {
+              targetH = Math.max(1, Math.round((targetH * maxDim) / targetW));
+              targetW = maxDim;
+            } else {
+              targetW = Math.max(1, Math.round((targetW * maxDim) / targetH));
+              targetH = maxDim;
+            }
+          }
+
+          const canvas = new OffscreenCanvas(targetW, targetH);
+          const ctx = canvas.getContext('2d');
+          if (ctx) {
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'medium';
+            // Paint white background so transparent PNGs convert cleanly to compact JPEG
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fillRect(0, 0, targetW, targetH);
+            ctx.drawImage(bitmap, 0, 0, targetW, targetH);
+            const outBlob = await canvas.convertToBlob({
+              type: 'image/jpeg',
+              quality: resolutionProfile.coverImageJpegQuality,
+            });
+            const outBytes = new Uint8Array(await outBlob.arrayBuffer());
+            return await doc.embedJpg(outBytes);
+          }
+        } finally {
+          bitmap.close();
+        }
+      } catch (resampleErr) {
+        console.warn('Worker image downsampling fallback to original bytes:', resampleErr);
+      }
+    }
+
+    if (isPng) {
+      return await doc.embedPng(imgBytes);
+    }
+    return await doc.embedJpg(imgBytes);
+  } catch (e) {
+    console.error('Failed to embed cover image in PDF:', e);
+    return null;
   }
+}
 
-  const MAX = 65535;
-  const blocks: Uint8Array[] = [];
-  for (let p = 0; p < raw.length; p += MAX) {
-    const chunk = raw.subarray(p, Math.min(p + MAX, raw.length));
-    const last = p + MAX >= raw.length;
-    const hdr = new Uint8Array(5);
-    hdr[0] = last ? 1 : 0;
-    const len = chunk.length;
-    hdr[1] = len & 0xff;
-    hdr[2] = (len >>> 8) & 0xff;
-    hdr[3] = ~len & 0xff;
-    hdr[4] = (~len >>> 8) & 0xff;
-    blocks.push(hdr, new Uint8Array(chunk));
+function embedCoverImage(
+  doc: PDFDocument,
+  dataUrl: string,
+  resolutionProfile: PdfResolutionProfile,
+): Promise<any | null> {
+  let docCache = coverImageCacheByDoc.get(doc);
+  if (!docCache) {
+    docCache = new Map();
+    coverImageCacheByDoc.set(doc, docCache);
   }
-
-  let a = 1,
-    b = 0;
-  for (let i = 0; i < raw.length; i++) {
-    a = (a + raw[i]) % 65521;
-    b = (b + a) % 65521;
+  const cacheKey = `${resolutionProfile.resolution}|${dataUrl}`;
+  const existing = docCache.get(cacheKey);
+  if (existing) {
+    return existing;
   }
-  const adler = new Uint8Array([(b >>> 8) & 0xff, b & 0xff, (a >>> 8) & 0xff, a & 0xff]);
-
-  const idatParts: Uint8Array[] = [new Uint8Array([0x78, 0x01]), ...blocks, adler];
-  let idatLen = 0;
-  for (const p of idatParts) idatLen += p.length;
-  const idat = new Uint8Array(idatLen);
-  off = 0;
-  for (const p of idatParts) {
-    idat.set(p, off);
-    off += p.length;
-  }
-
-  const crcTable = new Uint32Array(256);
-  for (let i = 0; i < 256; i++) {
-    let c = i;
-    for (let j = 0; j < 8; j++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-    crcTable[i] = c;
-  }
-  const crc32 = (buf: Uint8Array) => {
-    let crc = 0xffffffff;
-    for (let i = 0; i < buf.length; i++) crc = crcTable[(crc ^ buf[i]) & 0xff] ^ (crc >>> 8);
-    return crc ^ 0xffffffff;
-  };
-
-  const chunk = (type: string, data: Uint8Array): Uint8Array => {
-    const t = new Uint8Array(4);
-    for (let i = 0; i < 4; i++) t[i] = type.charCodeAt(i);
-    const dlen = data.length;
-    const len = new Uint8Array([
-      (dlen >>> 24) & 0xff,
-      (dlen >>> 16) & 0xff,
-      (dlen >>> 8) & 0xff,
-      dlen & 0xff,
-    ]);
-    const crcInput = new Uint8Array(4 + dlen);
-    crcInput.set(t);
-    crcInput.set(data, 4);
-    const crc = crc32(crcInput);
-    const crcBuf = new Uint8Array([
-      (crc >>> 24) & 0xff,
-      (crc >>> 16) & 0xff,
-      (crc >>> 8) & 0xff,
-      crc & 0xff,
-    ]);
-    const out = new Uint8Array(12 + dlen);
-    out.set(len);
-    out.set(t, 4);
-    out.set(data, 8);
-    out.set(crcBuf, 8 + dlen);
-    return out;
-  };
-
-  const ihdr = new Uint8Array(13);
-  ihdr[0] = (size >>> 24) & 0xff;
-  ihdr[1] = (size >>> 16) & 0xff;
-  ihdr[2] = (size >>> 8) & 0xff;
-  ihdr[3] = size & 0xff;
-  ihdr[4] = (size >>> 24) & 0xff;
-  ihdr[5] = (size >>> 16) & 0xff;
-  ihdr[6] = (size >>> 8) & 0xff;
-  ihdr[7] = size & 0xff;
-  ihdr[8] = 8;
-  ihdr[9] = 0;
-  ihdr[10] = 0;
-  ihdr[11] = 0;
-  ihdr[12] = 0;
-
-  const sig = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-  const iend = chunk('IEND', new Uint8Array(0));
-
-  const parts: Uint8Array[] = [sig, chunk('IHDR', ihdr), chunk('IDAT', idat), iend];
-  let total = 0;
-  for (const p of parts) total += p.length;
-  const png = new Uint8Array(total);
-  off = 0;
-  for (const p of parts) {
-    png.set(p, off);
-    off += p.length;
-  }
-  return png;
+  const pending = embedCoverImageUncached(doc, dataUrl, resolutionProfile);
+  docCache.set(cacheKey, pending);
+  return pending;
 }
 
 // ----------------------------------------------------------------------
@@ -374,6 +367,7 @@ async function renderFrontCoverPage(
   colTitle: RGB,
   colArtist: RGB,
   colSectionLine: RGB,
+  resolutionProfile: PdfResolutionProfile,
 ) {
   const isCustom = settings.frontCoverType === 'custom';
   const isLandscape = pageWidth >= pageHeight;
@@ -414,26 +408,10 @@ async function renderFrontCoverPage(
 
   const page = doc.addPage([pageWidth, pageHeight]);
 
-  // Embed custom image if available
-  let embeddedImage: any = null;
-  if (customImage) {
-    try {
-      const commaIdx = customImage.indexOf(',');
-      const base64Str = commaIdx >= 0 ? customImage.slice(commaIdx + 1) : customImage;
-      const binaryStr = atob(base64Str);
-      const imgBytes = new Uint8Array(binaryStr.length);
-      for (let i = 0; i < binaryStr.length; i++) {
-        imgBytes[i] = binaryStr.charCodeAt(i);
-      }
-      if (customImage.startsWith('data:image/png')) {
-        embeddedImage = await doc.embedPng(imgBytes);
-      } else {
-        embeddedImage = await doc.embedJpg(imgBytes);
-      }
-    } catch (e) {
-      console.error('Failed to embed custom cover image in PDF:', e);
-    }
-  }
+  // Embed custom image if available (resolution-aware)
+  const embeddedImage = customImage
+    ? await embedCoverImage(doc, customImage, resolutionProfile)
+    : null;
 
   // 1. Bottom Section (Footer Attribution)
   let bottomReservedH = 0;
@@ -593,7 +571,11 @@ async function renderFrontCoverPage(
       const qrData = QRCode.create(qrTarget, { errorCorrectionLevel: 'M' });
       const qrModuleCount = qrData.modules.size;
       const qrMatrix = qrData.modules.data;
-      const qrPngBytes = qrCodeToPngBytes(qrMatrix, qrModuleCount);
+      const qrPngBytes = encodeQrMatrixToPng(
+        qrMatrix,
+        qrModuleCount,
+        resolutionProfile.qrPixelScale,
+      );
       const qrImage = await doc.embedPng(qrPngBytes);
 
       const qrPrintSize = Math.min((isLandscape ? 135 : 175) * coverScale, availableH * 0.78);
@@ -646,6 +628,7 @@ async function renderBackCoverPage(
   marginPtBottom: number,
   colTitle: RGB,
   colArtist: RGB,
+  resolutionProfile: PdfResolutionProfile,
 ) {
   const isCustom = settings.backCoverType === 'custom';
   const isLandscape = pageWidth >= pageHeight;
@@ -689,25 +672,9 @@ async function renderBackCoverPage(
 
   const page = doc.addPage([pageWidth, pageHeight]);
 
-  let embeddedImage: any = null;
-  if (customImage) {
-    try {
-      const commaIdx = customImage.indexOf(',');
-      const base64Str = commaIdx >= 0 ? customImage.slice(commaIdx + 1) : customImage;
-      const binaryStr = atob(base64Str);
-      const imgBytes = new Uint8Array(binaryStr.length);
-      for (let i = 0; i < binaryStr.length; i++) {
-        imgBytes[i] = binaryStr.charCodeAt(i);
-      }
-      if (customImage.startsWith('data:image/png')) {
-        embeddedImage = await doc.embedPng(imgBytes);
-      } else {
-        embeddedImage = await doc.embedJpg(imgBytes);
-      }
-    } catch (e) {
-      console.error('Failed to embed custom back cover image in PDF:', e);
-    }
-  }
+  const embeddedImage = customImage
+    ? await embedCoverImage(doc, customImage, resolutionProfile)
+    : null;
 
   // 1. Bottom Section (Footer Attribution)
   let bottomReservedH = 0;
@@ -865,7 +832,11 @@ async function renderBackCoverPage(
       const qrData = QRCode.create(qrTarget, { errorCorrectionLevel: 'M' });
       const qrModuleCount = qrData.modules.size;
       const qrMatrix = qrData.modules.data;
-      const qrPngBytes = qrCodeToPngBytes(qrMatrix, qrModuleCount);
+      const qrPngBytes = encodeQrMatrixToPng(
+        qrMatrix,
+        qrModuleCount,
+        resolutionProfile.qrPixelScale,
+      );
       const qrImage = await doc.embedPng(qrPngBytes);
 
       const qrPrintSize = Math.min((isLandscape ? 135 : 175) * coverScale, availableH * 0.78);
@@ -918,22 +889,32 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
 
   let lastProgressAt = 0;
   let lastProgressPhase = '';
+  let lastProgressSection = '';
+  let sectionFlags: {
+    includeFrontCover?: boolean;
+    includeToc?: boolean;
+    includeBackCover?: boolean;
+    includeImposition?: boolean;
+  } = {};
   const postProgress = (progress: Omit<WorkerProgressMessage['payload'], 'jobId'>, force = false) => {
     if (jobId !== activeJobId) return;
     const now = performance.now();
+    const nextSection = progress.section ?? '';
     if (
       !force &&
       progress.percent < 100 &&
       progress.phase === lastProgressPhase &&
-      now - lastProgressAt < 65
+      nextSection === lastProgressSection &&
+      now - lastProgressAt < 50
     ) {
       return;
     }
     lastProgressAt = now;
     lastProgressPhase = progress.phase;
+    lastProgressSection = nextSection;
     self.postMessage({
       type: 'PROGRESS',
-      payload: { ...progress, jobId },
+      payload: { ...sectionFlags, ...progress, jobId },
     } as WorkerOutMessage);
   };
 
@@ -978,12 +959,34 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
       [];
     const totalSongs = rawSongs.length;
     const bookTitle = songbookData.title || songbookData.name || 'Songbook';
+    const hasFrontCover = settings.showFrontCover !== false && totalSongs > 0;
+    const hasToc =
+      settings.showTableOfContents !== false &&
+      settings.showToc !== false &&
+      settings.showIndex !== false &&
+      totalSongs > 0;
+    const hasBackCover = settings.showBackCover !== false && totalSongs > 0;
+    const pageMetrics = getLogicalPageMetrics(settings);
+    const hasImposition = Boolean(pageMetrics.isComposedSheet && totalSongs > 0);
+
+    sectionFlags = {
+      includeFrontCover: hasFrontCover,
+      includeToc: hasToc,
+      includeBackCover: hasBackCover,
+      includeImposition: hasImposition,
+    };
+
+    let estimatedTotalPages =
+      (hasFrontCover ? 1 : 0) + (hasToc ? 1 : 0) + totalSongs + (hasBackCover ? 1 : 0);
 
     postProgress(
       {
         percent: 2,
         phase: 'fonts',
+        section: 'setup',
         message: 'Processing song metadata...',
+        currentPage: 0,
+        estimatedTotalPages,
         totalSongs,
       },
       true,
@@ -1016,17 +1019,23 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
       {
         percent: 5,
         phase: 'fonts',
+        section: 'setup',
         message: 'Loading embedded Unicode typography...',
+        currentPage: 0,
+        estimatedTotalPages,
         totalSongs,
       },
       true,
     );
+
+    const resolutionProfile = getPdfResolutionProfile(settings.pdfResolution);
 
     // 1. Create PDF Document and register fontkit
     const doc = await PDFDocument.create();
     doc.registerFontkit(fontkit);
 
     // 2. Fetch TrueType font files (cached in memory across warm worker runs)
+    // In 'low' resolution mode, embed only Regular + Bold base fonts (~50% fewer font binaries while preserving full Unicode/Czech support)
     const [regularBytes, boldBytes, italicBytes, boldItalicBytes] = await Promise.all([
       fetchFontBytes(
         fontRegularUrl,
@@ -1036,13 +1045,13 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
         fontBoldUrl,
         'https://cdn.jsdelivr.net/fontsource/fonts/inter@latest/latin-700-normal.ttf',
       ),
-      fontItalicUrl
+      resolutionProfile.embedItalicFonts && fontItalicUrl
         ? fetchFontBytes(
             fontItalicUrl,
             'https://cdn.jsdelivr.net/fontsource/fonts/inter@latest/latin-400-italic.ttf',
           ).catch(() => null)
         : Promise.resolve(null),
-      fontBoldItalicUrl
+      resolutionProfile.embedItalicFonts && fontBoldItalicUrl
         ? fetchFontBytes(
             fontBoldItalicUrl,
             'https://cdn.jsdelivr.net/fontsource/fonts/inter@latest/latin-700-italic.ttf',
@@ -1053,10 +1062,10 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
     if (jobId !== activeJobId) return;
 
     const [regularFontRaw, boldFontRaw, italicFontRaw, boldItalicFontRaw] = await Promise.all([
-      doc.embedFont(regularBytes),
-      doc.embedFont(boldBytes),
-      italicBytes ? doc.embedFont(italicBytes) : Promise.resolve(null),
-      boldItalicBytes ? doc.embedFont(boldItalicBytes) : Promise.resolve(null),
+      doc.embedFont(regularBytes, { subset: true }),
+      doc.embedFont(boldBytes, { subset: true }),
+      italicBytes ? doc.embedFont(italicBytes, { subset: true }) : Promise.resolve(null),
+      boldItalicBytes ? doc.embedFont(boldItalicBytes, { subset: true }) : Promise.resolve(null),
     ]);
 
     if (jobId !== activeJobId) return;
@@ -1072,9 +1081,12 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
 
     postProgress(
       {
-        percent: 10,
-        phase: 'toc',
-        message: 'Calculating pagination & Table of Contents...',
+        percent: 7,
+        phase: 'fonts',
+        section: 'setup',
+        message: 'Preparing layout geometry...',
+        currentPage: 0,
+        estimatedTotalPages,
         totalSongs,
       },
       true,
@@ -1087,7 +1099,6 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
     const mmToPt = MM_TO_PT;
 
     // Logical page setup (either physical sheet or N-up cell scaled proportionally)
-    const pageMetrics = getLogicalPageMetrics(settings);
     const pageWidth = pageMetrics.logicalWidthPt;
     const pageHeight = pageMetrics.logicalHeightPt;
     const isLandscape = pageMetrics.logicalOrientation === 'landscape';
@@ -1112,12 +1123,18 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
     // 2.5 FRONT COVER / TITLE PAGE (PAGE 1)
     // ----------------------------------------------------
     if (settings.showFrontCover !== false && songs.length > 0) {
-      postProgress({
-        percent: 8,
-        phase: 'cover',
-        message: 'Generating cover page...',
-        totalSongs,
-      });
+      postProgress(
+        {
+          percent: 8,
+          phase: 'cover',
+          section: 'front-cover',
+          message: 'Rendering Front Cover...',
+          currentPage: 1,
+          estimatedTotalPages,
+          totalSongs,
+        },
+        true,
+      );
 
       const frontMargins = getPageMargins(settings, 0);
       const frontPtLeft = frontMargins.left * mmToPt;
@@ -1140,6 +1157,7 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
         colTitle,
         colArtist,
         colSectionLine,
+        resolutionProfile,
       );
     }
 
@@ -1299,6 +1317,9 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
         tocPageNum++;
       }
 
+      estimatedTotalPages =
+        (hasFrontCover ? 1 : 0) + tocPagesData.length + totalSongs + (hasBackCover ? 1 : 0);
+
       // Render TOC Pages
       for (let p = 0; p < tocPagesData.length; p++) {
         const tocPageInfo = tocPagesData[p];
@@ -1311,6 +1332,21 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
         const pColWidth = (pPrintableWidth - (tocCols - 1) * tocColGap) / tocCols;
 
         const page = doc.addPage([pageWidth, pageHeight]);
+        postProgress(
+          {
+            percent: Math.round(10 + ((p + 1) / Math.max(1, tocPagesData.length)) * 4),
+            phase: 'toc',
+            section: 'toc',
+            message:
+              tocPagesData.length > 1
+                ? `Rendering Table of Contents (page ${p + 1}/${tocPagesData.length})...`
+                : 'Rendering Table of Contents...',
+            currentPage: doc.getPageCount(),
+            estimatedTotalPages,
+            totalSongs,
+          },
+          true,
+        );
         let currentY = pageHeight - pMarginPtTop;
 
         // Header Centered (consistent layout across all TOC pages, matching preview)
@@ -1476,6 +1512,7 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
       settings.showSectionLines,
       settings.lyricsItalic,
       settings.chordsItalic,
+      resolutionProfile.resolution,
       pageMetrics.logicalWidthPt,
       pageMetrics.logicalHeightPt,
     ]);
@@ -1486,15 +1523,6 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
 
       const song = songs[sIdx];
       const songNum = sIdx + 1;
-
-      postProgress({
-        percent: Math.round(15 + ((sIdx + 1) / totalSongs) * 78),
-        phase: 'songs',
-        message: `Rendering song ${songNum}/${totalSongs}: ${song.title}`,
-        currentSongIndex: songNum,
-        totalSongs,
-        currentSongTitle: song.title,
-      });
 
       const songText = song.text || song.content || song.lyrics || '';
       const sections: SongSection[] = getParsedSongCached(songText);
@@ -1539,6 +1567,26 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
 
       // Add fresh page
       let page = doc.addPage([pageWidth, pageHeight]);
+      const currentSongPage = doc.getPageCount();
+      estimatedTotalPages = Math.max(
+        estimatedTotalPages,
+        currentSongPage + (totalSongs - songNum) + (hasBackCover ? 1 : 0),
+      );
+
+      postProgress(
+        {
+          percent: Math.round(15 + (songNum / totalSongs) * 78),
+          phase: 'songs',
+          section: 'songs',
+          message: `Rendering song ${songNum}/${totalSongs}: ${song.title}`,
+          currentPage: currentSongPage,
+          estimatedTotalPages,
+          currentSongIndex: songNum,
+          totalSongs,
+          currentSongTitle: song.title,
+        },
+        sIdx === 0 || songNum === totalSongs,
+      );
       let currentY = pageHeight - songMarginPtTop;
 
       // 4A. Song Number Badge (26px x 26px dark rounded box)
@@ -1826,6 +1874,22 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
               secSegmentStartY = colY;
             } else {
               page = doc.addPage([pageWidth, pageHeight]);
+              const overflowPageNum = doc.getPageCount();
+              estimatedTotalPages = Math.max(
+                estimatedTotalPages,
+                overflowPageNum + (totalSongs - songNum) + (hasBackCover ? 1 : 0),
+              );
+              postProgress({
+                percent: Math.round(15 + (songNum / totalSongs) * 78),
+                phase: 'songs',
+                section: 'songs',
+                message: `Rendering song ${songNum}/${totalSongs}: ${song.title}`,
+                currentPage: overflowPageNum,
+                estimatedTotalPages,
+                currentSongIndex: songNum,
+                totalSongs,
+                currentSongTitle: song.title,
+              });
               currentCol = 0;
               colY = pageHeight - songMarginPtTop - 20 * ptPerPx;
               secSegmentStartY = colY;
@@ -1881,6 +1945,22 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
               secSegmentStartY = colY;
             } else {
               page = doc.addPage([pageWidth, pageHeight]);
+              const overflowPageNum = doc.getPageCount();
+              estimatedTotalPages = Math.max(
+                estimatedTotalPages,
+                overflowPageNum + (totalSongs - songNum) + (hasBackCover ? 1 : 0),
+              );
+              postProgress({
+                percent: Math.round(15 + (songNum / totalSongs) * 78),
+                phase: 'songs',
+                section: 'songs',
+                message: `Rendering song ${songNum}/${totalSongs}: ${song.title}`,
+                currentPage: overflowPageNum,
+                estimatedTotalPages,
+                currentSongIndex: songNum,
+                totalSongs,
+                currentSongTitle: song.title,
+              });
               currentCol = 0;
               colY = pageHeight - songMarginPtTop - 22 * ptPerPx;
               page.drawText(`${titleStr} (continued)`, {
@@ -2120,12 +2200,20 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
     // BACK COVER PAGE (OPTIONAL)
     // ----------------------------------------------------------------------
     if (settings.showBackCover !== false && songs.length > 0) {
-      postProgress({
-        percent: 95,
-        phase: 'finalizing',
-        message: 'Generating back cover page...',
-        totalSongs,
-      });
+      const backCoverPageNum = doc.getPageCount() + 1;
+      estimatedTotalPages = backCoverPageNum;
+      postProgress(
+        {
+          percent: 95,
+          phase: 'finalizing',
+          section: 'back-cover',
+          message: 'Rendering Back Cover...',
+          currentPage: backCoverPageNum,
+          estimatedTotalPages: backCoverPageNum,
+          totalSongs,
+        },
+        true,
+      );
       const backCoverPageIndex = doc.getPageCount();
       const backMargins = getPageMargins(settings, backCoverPageIndex);
       const backPtLeft = backMargins.left * mmToPt;
@@ -2147,29 +2235,34 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
         backPtBottom,
         colTitle,
         colArtist,
+        resolutionProfile,
       );
     }
 
     // 5. Optional N-up / Booklet Imposition & Prepress Crop/Registration Marks Pass
     let finalDoc = doc;
     if (pageMetrics.isComposedSheet && doc.getPageCount() > 0) {
-      postProgress(
-        {
-          percent: 97,
-          phase: 'finalizing',
-          message: 'Imposing print sheets & drawing crop marks...',
-          totalSongs,
-        },
-        true,
-      );
-
+      // Flush subsetted font streams before copying logical pages into the imposed sheet document
+      await doc.flush();
       const sheetDoc = await PDFDocument.create();
       const embeddedPages = await sheetDoc.embedPages(doc.getPages());
-      const hasBackCover = settings.showBackCover !== false && songs.length > 0;
       const { sheets } = buildSheetAssignments(embeddedPages.length, settings, hasBackCover);
       const marks = computeSheetMarksGeometry(pageMetrics);
       const sheetW = pageMetrics.sheetWidthPt;
       const sheetH = pageMetrics.sheetHeightPt;
+
+      postProgress(
+        {
+          percent: 96,
+          phase: 'finalizing',
+          section: 'imposition',
+          message: `Imposing print sheets (${sheets.length} ${sheets.length === 1 ? 'sheet' : 'sheets'})...`,
+          currentPage: 1,
+          estimatedTotalPages: sheets.length,
+          totalSongs,
+        },
+        true,
+      );
 
       const colCrop = rgb(0.15, 0.15, 0.17);
       const colCut = rgb(0.63, 0.63, 0.67);
@@ -2179,6 +2272,18 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
         if (sIdx > 0 && !(await yieldIfNeeded())) return;
         const sheet = sheets[sIdx];
         const sPage = sheetDoc.addPage([sheetW, sheetH]);
+        postProgress(
+          {
+            percent: Math.round(96 + ((sIdx + 1) / Math.max(1, sheets.length)) * 2),
+            phase: 'finalizing',
+            section: 'imposition',
+            message: `Imposing print sheet ${sIdx + 1}/${sheets.length}...`,
+            currentPage: sIdx + 1,
+            estimatedTotalPages: sheets.length,
+            totalSongs,
+          },
+          sIdx === sheets.length - 1,
+        );
 
         for (const cell of sheet.cells) {
           if (cell.logicalPageIndex !== null && embeddedPages[cell.logicalPageIndex]) {
@@ -2240,18 +2345,26 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
 
     if (jobId !== activeJobId) return;
 
+    const finalPageCount = finalDoc.getPageCount();
+
     postProgress(
       {
-        percent: 99,
+        percent: 98,
         phase: 'finalizing',
-        message: 'Compiling PDF binary...',
+        section: 'compressing',
+        message: 'Auto-compressing PDF for sharing...',
+        currentPage: finalPageCount,
+        estimatedTotalPages: finalPageCount,
         totalSongs,
       },
       true,
     );
 
-    // 6. Save and return PDF bytes (disable object stream recompression for faster JS serialization)
-    const pdfBytes = await finalDoc.save({ useObjectStreams: false });
+    // 6. Automatic lossless compression pass (flush, stream deflate, orphan pruning, object streams)
+    const compressionResult = await autoCompressPdfDocument(finalDoc, {
+      useObjectStreams: resolutionProfile.useObjectStreams,
+    });
+    const pdfBytes = compressionResult.pdfBytes;
     if (jobId !== activeJobId) return;
 
     const cleanBookTitle = bookTitle
@@ -2264,13 +2377,16 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
       {
         percent: 100,
         phase: 'finalizing',
+        section: 'compressing',
         message: 'PDF completed!',
+        currentPage: finalPageCount,
+        estimatedTotalPages: finalPageCount,
         totalSongs,
       },
       true,
     );
 
-    const totalPages = finalDoc.getPageCount();
+    const totalPages = finalPageCount;
 
     // Post complete message with zero-copy transferable Uint8Array buffer
     (self as any).postMessage(

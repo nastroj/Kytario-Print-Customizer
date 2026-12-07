@@ -70,7 +70,7 @@ export function ImportTabs({ activeTab, onTabChange }: ImportTabsProps) {
     <div
       role="tablist"
       aria-label="Songbook import method"
-      className="flex border-b border-black/5 overflow-x-auto no-scrollbar"
+      className="flex gap-1 overflow-x-auto no-scrollbar"
     >
       {TABS.map((tab, index) => {
         const Icon = tab.icon;
@@ -88,14 +88,14 @@ export function ImportTabs({ activeTab, onTabChange }: ImportTabsProps) {
             tabIndex={isSelected ? 0 : -1}
             onClick={() => onTabChange(tab.id)}
             onKeyDown={(e) => handleKeyDown(e, index)}
-            className={`flex-1 min-w-[80px] py-2.5 text-[11px] sm:text-xs font-semibold border-b-2 flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
+            className={`flex-1 min-w-[90px] min-h-[42px] px-3 py-2 text-xs font-semibold rounded-xl flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap ${
               isSelected
-                ? 'border-zinc-900 text-zinc-900'
-                : 'border-transparent text-zinc-400 hover:text-zinc-700'
+                ? 'bg-[#FAF8F5] text-stone-900 shadow-xs border border-stone-300/80 font-bold'
+                : 'text-stone-600 hover:text-stone-900 hover:bg-[#EAE4D9]/60 border border-transparent'
             }`}
           >
-            <Icon className="w-3.5 h-3.5" />
-            {tab.label}
+            <Icon className={`w-4 h-4 ${isSelected ? 'text-amber-700' : 'text-stone-500'}`} />
+            <span>{tab.label}</span>
           </button>
         );
       })}

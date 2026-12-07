@@ -95,7 +95,7 @@ export const Stepper = React.memo(function Stepper({
 
   return (
     <div
-      className={`flex items-center border border-black/10 bg-zinc-100 hover:bg-zinc-200 rounded-lg overflow-hidden shrink-0 shadow-2xs focus-within:ring-1 focus-within:ring-zinc-800 transition-colors ${
+      className={`flex items-center border border-stone-300/80 bg-[#EAE4D9] hover:bg-[#E2DBD0] rounded-xl overflow-hidden shrink-0 focus-within:ring-2 focus-within:ring-amber-600 transition-colors ${
         disabled ? 'opacity-50 pointer-events-none' : ''
       } ${className}`}
     >
@@ -103,7 +103,7 @@ export const Stepper = React.memo(function Stepper({
         type="button"
         onClick={handleDecrement}
         disabled={disabled || value <= min}
-        className="w-7.5 h-7.5 flex items-center justify-center text-zinc-600 hover:bg-zinc-200 hover:text-zinc-900 active:bg-zinc-300 disabled:opacity-30 disabled:hover:bg-transparent transition-colors cursor-pointer"
+        className="w-8 h-8 flex items-center justify-center text-stone-700 hover:bg-[#DFD7C8] hover:text-stone-900 active:bg-[#D5CCB9] disabled:opacity-30 disabled:hover:bg-transparent transition-colors cursor-pointer"
         title="Decrease value"
         aria-label={ariaLabel ? `Decrease ${ariaLabel}` : 'Decrease value'}
       >
@@ -138,11 +138,11 @@ export const Stepper = React.memo(function Stepper({
               handleDecrement();
             }
           }}
-          className="w-7.5 text-center py-0.5 text-xs font-bold text-zinc-900 bg-transparent focus:outline-none"
+          className="w-8 text-center py-0.5 text-xs font-semibold tabular-nums text-stone-900 bg-transparent focus:outline-none"
           aria-label={ariaLabel || 'Numeric value'}
         />
         {suffix && (
-          <span className="text-[10px] text-zinc-400 -ml-1 pr-1 pointer-events-none select-none">
+          <span className="text-[10px] text-stone-500 -ml-1 pr-1 pointer-events-none select-none">
             {suffix}
           </span>
         )}
@@ -151,7 +151,7 @@ export const Stepper = React.memo(function Stepper({
         type="button"
         onClick={handleIncrement}
         disabled={disabled || value >= max}
-        className="w-7.5 h-7.5 flex items-center justify-center text-zinc-600 hover:bg-zinc-200 hover:text-zinc-900 active:bg-zinc-300 disabled:opacity-30 disabled:hover:bg-transparent transition-colors cursor-pointer"
+        className="w-8 h-8 flex items-center justify-center text-stone-700 hover:bg-[#DFD7C8] hover:text-stone-900 active:bg-[#D5CCB9] disabled:opacity-30 disabled:hover:bg-transparent transition-colors cursor-pointer"
         title="Increase value"
         aria-label={ariaLabel ? `Increase ${ariaLabel}` : 'Increase value'}
       >

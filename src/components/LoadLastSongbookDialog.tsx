@@ -38,7 +38,7 @@ export function LoadLastSongbookDialog({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 print:hidden">
       <div
-        className="fixed inset-0 bg-black/60 backdrop-blur-xs"
+        className="fixed inset-0 bg-stone-950/45 backdrop-blur-xs animate-in fade-in duration-200"
         onClick={onDismiss}
         aria-hidden="true"
       />
@@ -48,19 +48,19 @@ export function LoadLastSongbookDialog({
         aria-modal="true"
         aria-labelledby="load-last-songbook-title"
         aria-describedby="load-last-songbook-description"
-        className="relative bg-white rounded-2xl shadow-2xl border border-black/10 max-w-md w-full p-6 space-y-4 animate-in fade-in zoom-in-95 z-10"
+        className="relative bg-[#FAF8F5] text-stone-900 rounded-[28px] shadow-2xl border border-stone-200/80 max-w-md w-full p-6 space-y-4 animate-in fade-in zoom-in-95 duration-200 z-10"
       >
-        <div className="flex items-start gap-3">
-          <div className="w-10 h-10 rounded-full bg-zinc-100 border border-zinc-200 flex items-center justify-center shrink-0">
-            <History className="w-5 h-5 text-zinc-700" />
+        <div className="flex items-start gap-3.5 pr-6">
+          <div className="w-10 h-10 rounded-2xl bg-amber-100/80 text-amber-800 flex items-center justify-center shrink-0">
+            <History className="w-5 h-5" />
           </div>
           <div className="min-w-0">
-            <h3 id="load-last-songbook-title" className="text-base font-bold text-zinc-900">
+            <h3 id="load-last-songbook-title" className="text-base font-semibold text-stone-900">
               Load Last Songbook?
             </h3>
-            <p id="load-last-songbook-description" className="text-xs sm:text-sm text-zinc-600 mt-1">
+            <p id="load-last-songbook-description" className="text-xs sm:text-sm text-stone-600 mt-1">
               The app remembers your last used songbook{' '}
-              <span className="font-semibold text-zinc-800 break-words">&ldquo;{title}&rdquo;</span>{' '}
+              <span className="font-semibold text-stone-800 break-words">&ldquo;{title}&rdquo;</span>{' '}
               ({songCount} {songCount === 1 ? 'song' : 'songs'}). Would you like to continue where
               you left off?
             </p>
@@ -72,14 +72,14 @@ export function LoadLastSongbookDialog({
             ref={loadRef}
             type="button"
             onClick={onLoad}
-            className="flex-1 px-4 py-2 rounded-lg text-xs font-semibold text-white bg-[#b40b24] hover:bg-[#9b091f] active:bg-[#82071a] transition-colors cursor-pointer shadow-sm"
+            className="flex-1 min-h-[42px] px-4 py-2 rounded-2xl text-xs font-semibold text-[#FAF8F5] bg-[#1C1917] hover:bg-stone-800 active:bg-stone-950 transition-colors cursor-pointer shadow-xs"
           >
             Yes, Load &ldquo;{title}&rdquo;
           </button>
           <button
             type="button"
             onClick={onDismiss}
-            className="flex-1 px-4 py-2 rounded-lg text-xs font-bold text-zinc-700 bg-zinc-100 hover:bg-zinc-200 transition-colors cursor-pointer"
+            className="flex-1 min-h-[42px] px-4 py-2 rounded-2xl text-xs font-semibold text-stone-800 bg-[#EAE4D9] hover:bg-[#DFD7C8] transition-colors cursor-pointer"
           >
             Import Another
           </button>
@@ -87,7 +87,7 @@ export function LoadLastSongbookDialog({
             type="button"
             onClick={onForget}
             title="Forget the remembered songbook"
-            className="px-3 py-2 rounded-lg text-xs font-bold text-zinc-500 hover:text-zinc-800 hover:bg-zinc-100 transition-colors cursor-pointer flex items-center justify-center gap-1"
+            className="min-h-[42px] px-3 py-2 rounded-2xl text-xs font-semibold text-stone-500 hover:text-stone-900 hover:bg-[#EAE4D9] transition-colors cursor-pointer flex items-center justify-center gap-1"
           >
             <Trash2 className="w-3.5 h-3.5" />
             Forget
@@ -98,7 +98,7 @@ export function LoadLastSongbookDialog({
           type="button"
           onClick={onDismiss}
           aria-label="Close"
-          className="absolute top-3 right-3 w-7 h-7 flex items-center justify-center rounded-lg text-zinc-400 hover:text-zinc-700 hover:bg-zinc-100 transition-colors cursor-pointer"
+          className="absolute top-4 right-4 w-8 h-8 flex items-center justify-center rounded-full bg-[#F0ECE4] hover:bg-[#E6E0D4] text-stone-600 hover:text-stone-900 transition-colors cursor-pointer"
         >
           <X className="w-4 h-4" />
         </button>

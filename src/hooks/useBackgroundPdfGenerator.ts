@@ -2,20 +2,34 @@ import { useState, useRef, useCallback, useEffect } from 'react';
 import { SongbookData, PrintSettings } from '../types';
 import { WorkerInMessage, WorkerOutMessage } from '../workers/pdfWorker';
 import { saveGeneratedPdfToStorage, loadGeneratedPdfFromStorage } from '../utils/storage';
+import {
+  CachedPdfSnapshot,
+  createCachedPdfSnapshot,
+  SongbookRenderSection,
+} from '../utils/pdfProgressTypes';
 
 export interface GenerationProgress {
   percent: number;
   phase: 'fonts' | 'cover' | 'toc' | 'songs' | 'finalizing';
+  section?: SongbookRenderSection;
   message: string;
+  currentPage?: number;
+  estimatedTotalPages?: number;
   currentSongIndex?: number;
   totalSongs?: number;
   currentSongTitle?: string;
+  includeFrontCover?: boolean;
+  includeToc?: boolean;
+  includeBackCover?: boolean;
+  includeImposition?: boolean;
 }
 
 export interface GeneratedFileInfo {
   filename: string;
   pageCount: number;
   sizeFormatted: string;
+  generatedAt?: number;
+  snapshot?: CachedPdfSnapshot;
 }
 
 export interface CachedPdfInfo {
@@ -25,11 +39,13 @@ export interface CachedPdfInfo {
   sizeFormatted: string;
   generatedAt: number;
   fingerprint: string;
+  snapshot?: CachedPdfSnapshot;
 }
 
 interface ActivePdfJob {
   jobId: number;
   fingerprint: string;
+  snapshot: CachedPdfSnapshot;
   silent: boolean;
   waiters: Array<{ resolve: () => void; reject: (err: Error) => void }>;
 }
@@ -124,14 +140,16 @@ export function useBackgroundPdfGenerator() {
         const sizeFormatted =
           sizeInKb > 1024 ? `${(sizeInKb / 1024).toFixed(1)} MB` : `${Math.round(sizeInKb)} KB`;
 
+        const generatedAt = Date.now();
         const blob = new Blob([pdfBytes], { type: 'application/pdf' });
         const newCachedPdf: CachedPdfInfo = {
           blob,
           filename,
           pageCount,
           sizeFormatted,
-          generatedAt: Date.now(),
+          generatedAt,
           fingerprint: activeJob.fingerprint,
+          snapshot: activeJob.snapshot,
         };
 
         cachedPdfRef.current = newCachedPdf;
@@ -149,6 +167,8 @@ export function useBackgroundPdfGenerator() {
             filename,
             pageCount,
             sizeFormatted,
+            generatedAt,
+            snapshot: newCachedPdf.snapshot,
           });
           setIsGenerating(false);
           setProgress(null);
@@ -263,6 +283,21 @@ export function useBackgroundPdfGenerator() {
       filename: target.filename,
       pageCount: target.pageCount,
       sizeFormatted: target.sizeFormatted,
+      generatedAt: target.generatedAt,
+      snapshot: target.snapshot,
+    });
+    return true;
+  }, [cachedPdf]);
+
+  const inspectCachedPdf = useCallback((): boolean => {
+    const target = cachedPdfRef.current || cachedPdf;
+    if (!target) return false;
+    setLastGenerated({
+      filename: target.filename,
+      pageCount: target.pageCount,
+      sizeFormatted: target.sizeFormatted,
+      generatedAt: target.generatedAt,
+      snapshot: target.snapshot,
     });
     return true;
   }, [cachedPdf]);
@@ -338,9 +373,11 @@ export function useBackgroundPdfGenerator() {
       return new Promise<void>((resolve, reject) => {
         try {
           const worker = ensureWorker();
+          const snapshot = createCachedPdfSnapshot(songbookData, settings);
           const job: ActivePdfJob = {
             jobId,
             fingerprint,
+            snapshot,
             silent,
             waiters: [{ resolve, reject }],
           };
@@ -425,6 +462,7 @@ export function useBackgroundPdfGenerator() {
     generatePdf,
     preRenderPdf,
     downloadCachedPdf,
+    inspectCachedPdf,
     invalidateCachedPdf,
     cancelPdfGeneration,
     cancelSilentPreRender,

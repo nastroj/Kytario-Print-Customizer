@@ -51,7 +51,7 @@ const TypographyRowItem = React.memo(function TypographyRowItem({
   onFontSizeChange,
 }: TypographyRowItemProps) {
   return (
-    <div className="flex items-center justify-between p-2 bg-zinc-50 rounded-lg border border-black/5 gap-1.5">
+    <div className="flex items-center justify-between p-2.5 bg-[#FAF8F5] rounded-xl border border-stone-200/80 gap-1.5">
       <ColorDotInput
         id={`color-${id}`}
         value={color}
@@ -63,14 +63,14 @@ const TypographyRowItem = React.memo(function TypographyRowItem({
         size="sm"
         className="min-w-0"
       />
-      <div className="flex items-center gap-1 shrink-0">
+      <div className="flex items-center gap-1.5 shrink-0">
         <button
           type="button"
           onClick={() => onItalicChange(!italic)}
-          className={`w-8 h-8 flex items-center justify-center rounded-lg border transition-colors cursor-pointer shrink-0 ${
+          className={`w-8 h-8 flex items-center justify-center rounded-xl border transition-colors cursor-pointer shrink-0 ${
             italic
-              ? 'bg-zinc-800 text-white border-transparent shadow-2xs font-bold'
-              : 'bg-zinc-100 hover:bg-zinc-200 text-zinc-500 border-black/5'
+              ? 'bg-[#1C1917] text-[#FAF8F5] border-transparent shadow-2xs font-bold'
+              : 'bg-[#EAE4D9] hover:bg-[#DFD7C8] text-stone-600 border-stone-300/60'
           }`}
           title={italicTitle}
           aria-label={italicAriaLabel}
@@ -111,10 +111,10 @@ const AccentColorCard = React.memo(function AccentColorCard({
   onChange,
 }: AccentColorCardProps) {
   return (
-    <div className="p-2 bg-zinc-50 rounded-lg border border-black/5 flex items-center justify-between gap-2">
+    <div className="p-2.5 bg-[#FAF8F5] rounded-xl border border-stone-200/80 flex items-center justify-between gap-2">
       <label
         htmlFor={id}
-        className="text-xs font-semibold text-zinc-800 cursor-pointer select-none truncate flex-1 py-0.5"
+        className="text-xs font-semibold text-stone-800 cursor-pointer select-none truncate flex-1 py-0.5"
         title={title}
       >
         {label}
@@ -191,29 +191,29 @@ export const TypographySection = React.memo(function TypographySection({
   };
 
   return (
-    <div className="pt-3 border-t border-black/5">
+    <div className="pt-3 border-t border-stone-200/80">
       <div
         ref={typoRef}
-        className="p-2.5 bg-zinc-50 rounded-lg border border-black/5 transition-all"
+        className="p-3 bg-[#F4F0E8] rounded-2xl border border-stone-200/80 transition-all"
       >
         <div
           onClick={handleToggle}
           className="flex items-center justify-between select-none cursor-pointer group"
         >
           <div className="min-w-0 pr-2">
-            <span className="text-xs font-semibold text-zinc-800 block">Font and Colors</span>
-            <p className="text-[10.5px] text-zinc-500 leading-tight truncate">
-              {draftSettings.lyricsFontSize ?? 12}px lyrics • {draftSettings.chordsFontSize ?? 12}px
-              chords • Text & accent colors
+            <span className="text-xs font-semibold text-stone-800 block">Font and Colors</span>
+            <p className="text-[10.5px] text-stone-500 leading-tight truncate tabular-nums">
+              {draftSettings.lyricsFontSize ?? 12}px lyrics · {draftSettings.chordsFontSize ?? 12}px
+              chords · Text & accent colors
             </p>
           </div>
-          <div className="p-0.5 text-zinc-400 group-hover:text-zinc-700 transition-colors shrink-0">
+          <div className="p-0.5 text-stone-400 group-hover:text-stone-700 transition-colors shrink-0">
             {isOpen ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
           </div>
         </div>
 
         {isOpen && (
-          <div className="space-y-2 pt-2.5 mt-2.5 border-t border-black/5 animate-in fade-in duration-150">
+          <div className="space-y-2 pt-2.5 mt-2.5 border-t border-stone-200/80 animate-in fade-in duration-150">
             {/* Typography Rows with Font Size Steppers & Color Dots */}
             <div className="space-y-1.5">
               {/* Title */}

@@ -1,5 +1,15 @@
 # Release Notes
 
+## v1.9.7 - 2026-12-07
+
+### Song Navigation, Centered Mobile Toolbar & Vercel Deployment
+
+- **One-Tap Song Navigation Buttons (`<` and `>`)**: Added previous and next song navigation controls immediately to the right of the "Go to Top" button in the floating bottom toolbar. Smoothly scrolls the virtualized preview to the adjacent song and automatically handles boundary states (disabled at first or last song).
+- **Centered Floating Bottom Toolbar on Mobile**: Balanced and centered both rows of the Material 3 bottom floating toolbar on mobile and compact viewports (`< 480px`) using `items-center` and `mx-auto` alignment.
+- **Production Deployment to Vercel**: Configured deployment target and live links for [kytario-print-customizer.vercel.app](https://kytario-print-customizer.vercel.app) with optimized serverless API proxies via `api/proxy.ts` and `vercel.json`.
+
+---
+
 ## v1.9.6 - 2026-11-13
 
 ### Windows 11–Style Color Picker & Periodic Draft Auto-Save

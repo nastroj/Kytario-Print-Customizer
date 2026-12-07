@@ -127,10 +127,10 @@ export function FileDropzonePanel({
       onDragOver={(e) => e.preventDefault()}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
-      className={`relative overflow-hidden border-2 border-dashed rounded-xl p-8 sm:p-12 text-center transition-all duration-300 ${
+      className={`relative overflow-hidden border-2 border-dashed rounded-2xl p-8 sm:p-12 text-center transition-all duration-300 ${
         isDragging
-          ? 'border-zinc-800 bg-zinc-100/50 scale-[1.02] shadow-sm'
-          : 'border-zinc-200 hover:border-zinc-300 bg-zinc-50/30'
+          ? 'border-amber-600 bg-amber-50/50 scale-[1.01] shadow-md'
+          : 'border-stone-300 hover:border-amber-500/60 bg-[#FAF8F5]'
       }`}
     >
       {/* Screen-reader announcement of drag state */}
@@ -140,7 +140,7 @@ export function FileDropzonePanel({
 
       {/* Decorative background pattern */}
       <div
-        className="absolute inset-0 pointer-events-none opacity-[0.03] overflow-hidden flex items-center justify-center"
+        className="absolute inset-0 pointer-events-none opacity-[0.04] overflow-hidden flex items-center justify-center"
         aria-hidden="true"
       >
         <svg className="w-full h-full" width="100%" height="100%">
@@ -152,7 +152,7 @@ export function FileDropzonePanel({
             height="24"
             patternUnits="userSpaceOnUse"
           >
-            <circle cx="2" cy="2" r="1.5" className="fill-zinc-900" />
+            <circle cx="2" cy="2" r="1.5" className="fill-stone-900" />
           </pattern>
           <rect x="0" y="0" width="100%" height="100%" fill="url(#pattern-dots)" />
         </svg>
@@ -161,58 +161,58 @@ export function FileDropzonePanel({
       {/* Floating decorative elements */}
       <div
         aria-hidden="true"
-        className={`absolute top-6 left-8 text-zinc-400/20 transition-transform duration-500 ${isDragging ? 'scale-110 -translate-y-2 -rotate-12' : 'scale-100 rotate-0'}`}
+        className={`absolute top-6 left-8 text-stone-400/20 transition-transform duration-500 ${isDragging ? 'scale-110 -translate-y-2 -rotate-12' : 'scale-100 rotate-0'}`}
       >
         <Music className="w-12 h-12" />
       </div>
       <div
         aria-hidden="true"
-        className={`absolute bottom-8 right-8 text-zinc-400/20 transition-transform duration-500 ${isDragging ? 'scale-110 translate-y-2 rotate-12' : 'scale-100 rotate-0'}`}
+        className={`absolute bottom-8 right-8 text-stone-400/20 transition-transform duration-500 ${isDragging ? 'scale-110 translate-y-2 rotate-12' : 'scale-100 rotate-0'}`}
       >
         <Archive className="w-16 h-16" />
       </div>
       <div
         aria-hidden="true"
-        className={`absolute top-1/2 right-12 text-zinc-400/10 transition-transform duration-500 ${isDragging ? 'scale-125 -translate-y-4 translate-x-2 rotate-45' : 'scale-100 rotate-12'}`}
+        className={`absolute top-1/2 right-12 text-stone-400/10 transition-transform duration-500 ${isDragging ? 'scale-125 -translate-y-4 translate-x-2 rotate-45' : 'scale-100 rotate-12'}`}
       >
         <FileJson className="w-10 h-10" />
       </div>
       <div
         aria-hidden="true"
-        className={`absolute bottom-12 left-12 text-zinc-400/10 transition-transform duration-500 ${isDragging ? 'scale-125 translate-y-4 -translate-x-2 -rotate-45' : 'scale-100 -rotate-12'}`}
+        className={`absolute bottom-12 left-12 text-stone-400/10 transition-transform duration-500 ${isDragging ? 'scale-125 translate-y-4 -translate-x-2 -rotate-45' : 'scale-100 -rotate-12'}`}
       >
         <Music className="w-8 h-8" />
       </div>
 
       <div className="relative z-10 flex flex-col items-center justify-center">
         <div
-          className={`w-16 h-16 bg-white rounded-full shadow-sm border border-zinc-100 flex items-center justify-center mb-4 transition-transform duration-300 ${isDragging ? 'scale-110 shadow-md' : 'scale-100'}`}
+          className={`w-16 h-16 bg-[#F4F0E8] rounded-2xl shadow-xs border border-stone-300/80 flex items-center justify-center mb-4 transition-transform duration-300 ${isDragging ? 'scale-110 shadow-md bg-amber-100 text-amber-800 border-amber-300' : 'scale-100 text-stone-500'}`}
         >
           <Upload
-            className={`w-7 h-7 transition-colors duration-300 ${isDragging ? 'text-zinc-900' : 'text-zinc-400'}`}
+            className={`w-7 h-7 transition-colors duration-300 ${isDragging ? 'text-amber-800' : 'text-stone-600'}`}
           />
         </div>
         <p
-          className={`text-base sm:text-lg font-semibold transition-colors duration-300 mb-1 ${isDragging ? 'text-zinc-900' : 'text-zinc-700'}`}
+          className={`text-base sm:text-lg font-bold transition-colors duration-300 mb-1 ${isDragging ? 'text-stone-900' : 'text-stone-800'}`}
         >
           Drag and drop your Kytario .json or export .zip here
         </p>
-        <p id="dropzone-help" className="text-[12px] sm:text-sm text-zinc-600 mb-6 font-medium">
+        <p id="dropzone-help" className="text-[12px] sm:text-sm text-stone-600 mb-6 font-medium max-w-sm">
           Supports single JSON, multiple song files, or full Kytario export ZIP archives (max{' '}
           {MAX_UPLOAD_SIZE_BYTES / 1024 / 1024} MB each)
         </p>
 
         <label
-          className={`inline-flex items-center gap-2 text-white text-xs sm:text-sm font-bold px-5 sm:px-6 py-2.5 rounded-full transition-all shadow-sm active:scale-95 ${
+          className={`inline-flex items-center gap-2 text-stone-100 text-xs sm:text-sm font-bold px-6 py-3 rounded-2xl transition-all shadow-sm active:scale-95 min-h-[44px] ${
             isProcessing
-              ? 'bg-zinc-800 pointer-events-none'
-              : 'bg-zinc-900 hover:bg-zinc-800 hover:shadow-md cursor-pointer'
+              ? 'bg-stone-800 pointer-events-none'
+              : 'bg-[#1C1917] hover:bg-stone-800 hover:shadow-md cursor-pointer'
           }`}
         >
           {isProcessing ? (
-            <Upload className="w-4 h-4 animate-pulse text-white" aria-hidden="true" />
+            <Upload className="w-4 h-4 animate-pulse text-[#FAF8F5]" aria-hidden="true" />
           ) : (
-            <Upload className="w-4 h-4" aria-hidden="true" />
+            <Upload className="w-4 h-4 text-amber-400" aria-hidden="true" />
           )}
           <span>{isProcessing ? 'Reading & Processing...' : 'Browse File(s)'}</span>
           <input

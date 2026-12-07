@@ -296,7 +296,7 @@ export function ColorPickerModal({
     >
       {/* Backdrop */}
       <div
-        className="fixed inset-0 bg-black/55 backdrop-blur-xs animate-in fade-in duration-150"
+        className="fixed inset-0 bg-stone-950/45 backdrop-blur-xs animate-in fade-in duration-150"
         onPointerDown={(e) => {
           backdropPointerDownRef.current = e.target === e.currentTarget;
         }}
@@ -310,7 +310,7 @@ export function ColorPickerModal({
         aria-hidden="true"
       />
 
-      {/* Windows 11-inspired Color Picker Surface */}
+      {/* Material 3 Color Picker Surface */}
       <div
         ref={dialogRef}
         role="dialog"
@@ -319,24 +319,24 @@ export function ColorPickerModal({
         onPointerDown={() => {
           backdropPointerDownRef.current = false;
         }}
-        className="relative z-10 w-full sm:max-w-[368px] max-h-[92dvh] overflow-y-auto bg-white text-zinc-900 rounded-t-3xl sm:rounded-2xl shadow-2xl border border-black/10 p-4 sm:p-5 space-y-3.5 animate-in fade-in zoom-in-95 duration-150"
+        className="relative z-10 w-full sm:max-w-[368px] max-h-[92dvh] overflow-y-auto bg-[#FAF8F5] text-stone-900 rounded-t-[28px] sm:rounded-[28px] shadow-2xl border border-stone-200/80 p-4 sm:p-5 space-y-3.5 animate-in fade-in zoom-in-95 duration-150"
       >
         {/* Header */}
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
             <h3
               id="color-picker-modal-title"
-              className="text-sm font-bold text-zinc-900 truncate leading-tight"
+              className="text-sm font-semibold text-stone-900 truncate leading-tight"
             >
               {title}
             </h3>
-            <p className="text-[11px] text-zinc-500">Pick a color or enter HEX / RGB / HSV</p>
+            <p className="text-[11px] text-stone-500">Pick a color or enter HEX / RGB / HSV</p>
           </div>
           <button
             type="button"
             onClick={onCancel}
             aria-label="Close color picker"
-            className="w-8 h-8 rounded-full bg-zinc-100 hover:bg-zinc-200 active:bg-zinc-300 text-zinc-500 hover:text-zinc-900 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+            className="w-8 h-8 rounded-full bg-[#EAE4D9] hover:bg-[#DFD7C8] text-stone-600 hover:text-stone-900 flex items-center justify-center transition-colors cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
@@ -451,8 +451,8 @@ export function ColorPickerModal({
           </div>
 
           {/* #HEX Field + Copy Button */}
-          <div className="flex-1 flex items-center bg-zinc-50 border border-black/10 rounded-xl px-2.5 h-10 focus-within:ring-2 focus-within:ring-zinc-900 focus-within:bg-white transition-all">
-            <span className="text-xs font-bold text-zinc-400 select-none mr-1">#</span>
+          <div className="flex-1 flex items-center bg-[#F4F0E8] border border-stone-300/80 rounded-xl px-2.5 h-10 focus-within:ring-2 focus-within:ring-amber-600 focus-within:bg-[#FAF8F5] transition-all">
+            <span className="text-xs font-bold text-stone-400 select-none mr-1">#</span>
             <input
               type="text"
               value={hexInput}
@@ -468,14 +468,14 @@ export function ColorPickerModal({
               spellCheck={false}
               autoCapitalize="characters"
               aria-label="Hex color code"
-              className="w-full bg-transparent text-xs font-mono font-bold text-zinc-900 tracking-wider uppercase focus:outline-none"
+              className="w-full bg-transparent text-xs font-mono font-bold text-stone-900 tracking-wider uppercase focus:outline-none"
             />
             <button
               type="button"
               onClick={handleCopyHex}
               title={copied ? 'Copied!' : 'Copy HEX code'}
               aria-label="Copy HEX code"
-              className="p-1.5 -mr-1 rounded-lg text-zinc-400 hover:text-zinc-800 hover:bg-zinc-200/60 transition-colors cursor-pointer shrink-0"
+              className="p-1.5 -mr-1 rounded-lg text-stone-500 hover:text-stone-900 hover:bg-[#EAE4D9] transition-colors cursor-pointer shrink-0"
             >
               {copied ? (
                 <Check className="w-3.5 h-3.5 text-emerald-600" />
@@ -486,20 +486,20 @@ export function ColorPickerModal({
           </div>
         </div>
 
-        {/* 4. Windows 11-style RGB / HSV Channel Switcher & Numeric Inputs */}
-        <div className="p-2.5 bg-zinc-50 rounded-xl border border-black/5 space-y-2">
+        {/* 4. RGB / HSV Channel Switcher & Numeric Inputs */}
+        <div className="p-2.5 bg-[#F4F0E8] rounded-2xl border border-stone-200/80 space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[10.5px] font-semibold uppercase tracking-wider text-zinc-500">
+            <span className="text-[10.5px] font-semibold uppercase tracking-wider text-stone-500">
               Color Values
             </span>
-            <div className="inline-flex p-0.5 bg-zinc-200/80 rounded-lg">
+            <div className="inline-flex p-0.5 bg-[#E7E1D6] rounded-xl">
               <button
                 type="button"
                 onClick={() => setChannelMode('rgb')}
-                className={`px-2.5 py-0.5 rounded-md text-[11px] font-semibold transition-all cursor-pointer ${
+                className={`px-2.5 py-0.5 rounded-lg text-[11px] font-semibold transition-all cursor-pointer ${
                   channelMode === 'rgb'
-                    ? 'bg-white text-zinc-900 shadow-2xs'
-                    : 'text-zinc-600 hover:text-zinc-900'
+                    ? 'bg-[#FAF8F5] text-stone-900 shadow-2xs'
+                    : 'text-stone-600 hover:text-stone-900'
                 }`}
               >
                 RGB
@@ -507,10 +507,10 @@ export function ColorPickerModal({
               <button
                 type="button"
                 onClick={() => setChannelMode('hsv')}
-                className={`px-2.5 py-0.5 rounded-md text-[11px] font-semibold transition-all cursor-pointer ${
+                className={`px-2.5 py-0.5 rounded-lg text-[11px] font-semibold transition-all cursor-pointer ${
                   channelMode === 'hsv'
-                    ? 'bg-white text-zinc-900 shadow-2xs'
-                    : 'text-zinc-600 hover:text-zinc-900'
+                    ? 'bg-[#FAF8F5] text-stone-900 shadow-2xs'
+                    : 'text-stone-600 hover:text-stone-900'
                 }`}
               >
                 HSV
@@ -523,9 +523,9 @@ export function ColorPickerModal({
               {(['r', 'g', 'b'] as const).map((ch) => (
                 <label
                   key={ch}
-                  className="flex items-center justify-between bg-white border border-black/10 rounded-lg px-2 py-1.5 focus-within:ring-1 focus-within:ring-zinc-900"
+                  className="flex items-center justify-between bg-[#FAF8F5] border border-stone-300/80 rounded-lg px-2 py-1.5 focus-within:ring-1 focus-within:ring-amber-600"
                 >
-                  <span className="text-[11px] font-bold text-zinc-400 uppercase select-none">
+                  <span className="text-[11px] font-bold text-stone-400 uppercase select-none">
                     {ch}
                   </span>
                   <input
@@ -536,7 +536,7 @@ export function ColorPickerModal({
                     onFocus={(e) => e.target.select()}
                     onChange={(e) => handleRgbChannelChange(ch, e.target.value)}
                     aria-label={ch === 'r' ? 'Red' : ch === 'g' ? 'Green' : 'Blue'}
-                    className="w-10 text-right text-xs font-mono font-bold text-zinc-900 bg-transparent focus:outline-none"
+                    className="w-10 text-right text-xs font-mono font-bold text-stone-900 bg-transparent focus:outline-none"
                   />
                 </label>
               ))}
@@ -550,9 +550,9 @@ export function ColorPickerModal({
               ] as const).map(({ key, label, suffix, aria }) => (
                 <label
                   key={key}
-                  className="flex items-center justify-between bg-white border border-black/10 rounded-lg px-2 py-1.5 focus-within:ring-1 focus-within:ring-zinc-900"
+                  className="flex items-center justify-between bg-[#FAF8F5] border border-stone-300/80 rounded-lg px-2 py-1.5 focus-within:ring-1 focus-within:ring-amber-600"
                 >
-                  <span className="text-[11px] font-bold text-zinc-400 select-none">{label}</span>
+                  <span className="text-[11px] font-bold text-stone-400 select-none">{label}</span>
                   <div className="flex items-center">
                     <input
                       type="text"
@@ -562,9 +562,9 @@ export function ColorPickerModal({
                       onFocus={(e) => e.target.select()}
                       onChange={(e) => handleHsvChannelChange(key, e.target.value)}
                       aria-label={aria}
-                      className="w-8 text-right text-xs font-mono font-bold text-zinc-900 bg-transparent focus:outline-none"
+                      className="w-8 text-right text-xs font-mono font-bold text-stone-900 bg-transparent focus:outline-none"
                     />
-                    <span className="text-[10px] text-zinc-400 ml-0.5 select-none">{suffix}</span>
+                    <span className="text-[10px] text-stone-400 ml-0.5 select-none">{suffix}</span>
                   </div>
                 </label>
               ))}
@@ -575,7 +575,7 @@ export function ColorPickerModal({
         {/* 5. Quick Swatches (Print Palette & Recent Colors) */}
         <div className="space-y-2">
           <div>
-            <span className="text-[10.5px] font-semibold uppercase tracking-wider text-zinc-500 block mb-1.5">
+            <span className="text-[10.5px] font-semibold uppercase tracking-wider text-stone-500 block mb-1.5">
               Print Swatches
             </span>
             <div className="grid grid-cols-8 gap-1.5">
@@ -591,7 +591,7 @@ export function ColorPickerModal({
                     aria-pressed={isSelected}
                     className={`h-7 rounded-lg border transition-transform active:scale-95 cursor-pointer flex items-center justify-center ${
                       isSelected
-                        ? 'ring-2 ring-zinc-900 ring-offset-1 border-black/25 scale-105'
+                        ? 'ring-2 ring-amber-600 ring-offset-1 border-stone-900/30 scale-105'
                         : 'border-black/15 hover:scale-105'
                     }`}
                     style={{ backgroundColor: preset.hex }}
@@ -610,7 +610,7 @@ export function ColorPickerModal({
 
           {recentColors.length > 0 && (
             <div>
-              <span className="text-[10.5px] font-semibold uppercase tracking-wider text-zinc-500 block mb-1.5">
+              <span className="text-[10.5px] font-semibold uppercase tracking-wider text-stone-500 block mb-1.5">
                 Recent
               </span>
               <div className="grid grid-cols-8 gap-1.5">
@@ -626,7 +626,7 @@ export function ColorPickerModal({
                       aria-pressed={isSelected}
                       className={`h-7 rounded-lg border transition-transform active:scale-95 cursor-pointer flex items-center justify-center ${
                         isSelected
-                          ? 'ring-2 ring-zinc-900 ring-offset-1 border-black/25 scale-105'
+                          ? 'ring-2 ring-amber-600 ring-offset-1 border-stone-900/30 scale-105'
                           : 'border-black/15 hover:scale-105'
                       }`}
                       style={{ backgroundColor: hex }}
@@ -646,15 +646,15 @@ export function ColorPickerModal({
         </div>
 
         {/* 6. Footer Actions */}
-        <div className="flex items-center justify-between gap-2 pt-2 border-t border-black/5">
+        <div className="flex items-center justify-between gap-2 pt-2 border-t border-stone-200/80">
           {showDefaultReset && normalizedDefault ? (
             <button
               type="button"
               onClick={() => applyHex(normalizedDefault)}
               title={`Reset to default (${normalizedDefault.toUpperCase()})`}
-              className="px-2.5 py-2 rounded-xl text-xs font-semibold text-zinc-600 hover:text-zinc-900 hover:bg-zinc-100 transition-colors cursor-pointer flex items-center gap-1.5"
+              className="px-3 py-2 rounded-2xl text-xs font-semibold text-stone-600 hover:text-stone-900 hover:bg-[#EAE4D9] transition-colors cursor-pointer flex items-center gap-1.5"
             >
-              <RotateCcw className="w-3.5 h-3.5 text-zinc-400" />
+              <RotateCcw className="w-3.5 h-3.5 text-stone-500" />
               <span>Default</span>
             </button>
           ) : (
@@ -665,14 +665,14 @@ export function ColorPickerModal({
             <button
               type="button"
               onClick={onCancel}
-              className="px-4 py-2 rounded-xl text-xs font-bold text-zinc-700 bg-zinc-100 hover:bg-zinc-200 active:bg-zinc-300 transition-colors cursor-pointer"
+              className="min-h-[40px] px-4 py-2 rounded-2xl text-xs font-semibold text-stone-800 bg-[#EAE4D9] hover:bg-[#DFD7C8] transition-colors cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="button"
               onClick={handleConfirm}
-              className="px-5 py-2 rounded-xl text-xs font-bold text-white bg-zinc-900 hover:bg-black active:scale-[0.98] transition-all cursor-pointer shadow-xs"
+              className="min-h-[40px] px-5 py-2 rounded-2xl text-xs font-semibold text-[#FAF8F5] bg-[#1C1917] hover:bg-stone-800 active:scale-[0.98] transition-all cursor-pointer shadow-xs"
             >
               OK
             </button>

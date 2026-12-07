@@ -1,3 +1,5 @@
+import type { CachedPdfSnapshot } from './pdfProgressTypes';
+
 const DB_NAME = 'kytario_pdf_cache_db';
 const DB_VERSION = 1;
 const STORE_NAME = 'pdf_cache';
@@ -139,6 +141,7 @@ export async function saveGeneratedPdfToStorage(
     sizeFormatted: string;
     generatedAt: number;
     fingerprint: string;
+    snapshot?: CachedPdfSnapshot;
   } | null,
 ): Promise<boolean> {
   if (!pdfInfo) {
@@ -157,6 +160,7 @@ export async function loadGeneratedPdfFromStorage(): Promise<{
   sizeFormatted: string;
   generatedAt: number;
   fingerprint: string;
+  snapshot?: CachedPdfSnapshot;
 } | null> {
   try {
     const data = await idbGet<{
@@ -166,6 +170,7 @@ export async function loadGeneratedPdfFromStorage(): Promise<{
       sizeFormatted: string;
       generatedAt: number;
       fingerprint: string;
+      snapshot?: CachedPdfSnapshot;
     }>('cachedPdf');
     if (data && data.blob instanceof Blob) {
       return data;

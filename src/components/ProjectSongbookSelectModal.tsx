@@ -62,7 +62,7 @@ export const ProjectSongbookSelectModal: React.FC<ProjectSongbookSelectModalProp
       aria-labelledby="project-songbook-modal-title"
     >
       <div
-        className="fixed inset-0 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200"
+        className="fixed inset-0 bg-stone-950/45 backdrop-blur-xs animate-in fade-in duration-200"
         onClick={() => {
           if (!isSubmitting) onCancel();
         }}
@@ -70,29 +70,29 @@ export const ProjectSongbookSelectModal: React.FC<ProjectSongbookSelectModalProp
 
       <div
         ref={modalRef}
-        className="relative bg-white rounded-2xl shadow-2xl border border-black/10 max-w-lg w-full max-h-[90vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-200 z-10"
+        className="relative bg-[#FAF8F5] text-stone-900 rounded-[28px] shadow-2xl border border-stone-200/80 max-w-lg w-full max-h-[90vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-200 z-10"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-start justify-between p-5 pb-4 border-b border-zinc-100 bg-zinc-50/70">
+        <div className="flex items-start justify-between p-5 pb-4 border-b border-stone-200/80 bg-[#F4F0E8]/90">
           <div className="flex items-start gap-3">
-            <div className="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-600 flex items-center justify-center shrink-0 mt-0.5 border border-amber-500/20">
+            <div className="w-10 h-10 rounded-2xl bg-amber-100/85 text-amber-800 flex items-center justify-center shrink-0 mt-0.5">
               <FolderOpen className="w-5 h-5" />
             </div>
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-baseline gap-2 flex-wrap">
                 <h3
                   id="project-songbook-modal-title"
-                  className="text-base font-bold text-zinc-900"
+                  className="text-base font-semibold text-stone-900"
                 >
                   Choose Songbook to Import
                 </h3>
-                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-zinc-200/70 text-zinc-700">
-                  {songbooks.length} found
+                <span className="text-xs font-medium text-stone-500 tabular-nums">
+                  · {songbooks.length} found
                 </span>
               </div>
-              <p className="text-xs text-zinc-600 mt-0.5">
+              <p className="text-xs text-stone-600 mt-0.5">
                 Project{' '}
-                <span className="font-medium text-zinc-800 truncate inline-block max-w-[220px] sm:max-w-xs align-bottom">
+                <span className="font-medium text-stone-800 truncate inline-block max-w-[220px] sm:max-w-xs align-bottom">
                   {displayProjectLabel}
                 </span>{' '}
                 contains multiple songbooks. Select which one to load:
@@ -103,10 +103,11 @@ export const ProjectSongbookSelectModal: React.FC<ProjectSongbookSelectModalProp
             type="button"
             disabled={isSubmitting}
             onClick={onCancel}
-            className="text-zinc-400 hover:text-zinc-600 rounded-lg p-1 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed -mr-1 -mt-1"
+            className="w-8 h-8 rounded-full bg-[#EAE4D9] hover:bg-[#DFD7C8] text-stone-600 hover:text-stone-900 flex items-center justify-center transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
             title="Cancel"
+            aria-label="Cancel"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
@@ -124,29 +125,29 @@ export const ProjectSongbookSelectModal: React.FC<ProjectSongbookSelectModalProp
                   if (!isSubmitting) setSelectedToken(sb.token);
                 }}
                 onDoubleClick={() => handleConfirm(sb)}
-                className={`group relative p-3.5 rounded-xl border transition-all cursor-pointer select-none flex items-center justify-between gap-3 ${
+                className={`group relative p-3.5 rounded-2xl border transition-all cursor-pointer select-none flex items-center justify-between gap-3 ${
                   isSubmitting ? 'pointer-events-none opacity-70' : ''
                 } ${
                   isSelected
-                    ? 'border-zinc-900 bg-zinc-900/[0.03] shadow-sm'
-                    : 'border-zinc-200/80 hover:border-zinc-300 hover:bg-zinc-50/60 bg-white'
+                    ? 'border-amber-500/80 bg-amber-100/45 shadow-2xs'
+                    : 'border-stone-200/80 hover:border-stone-300 hover:bg-[#F4F0E8] bg-[#FAF8F5]'
                 }`}
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <div
-                    className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
+                    className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
                       isSelected
-                        ? 'bg-zinc-900 text-white'
-                        : 'bg-zinc-100 text-zinc-600 group-hover:bg-zinc-200'
+                        ? 'bg-amber-600 text-white'
+                        : 'bg-[#EAE4D9] text-stone-600 group-hover:bg-[#DFD7C8]'
                     }`}
                   >
                     <Music className="w-4 h-4" />
                   </div>
                   <div className="min-w-0">
-                    <div className="text-sm font-bold text-zinc-900 truncate">
+                    <div className="text-sm font-semibold text-stone-900 truncate">
                       {sb.name || sb.token}
                     </div>
-                    <div className="text-xs font-mono text-[11px] text-zinc-500 truncate mt-0.5">
+                    <div className="text-xs font-mono text-[11px] text-stone-500 truncate mt-0.5">
                       {displayUrl}
                     </div>
                   </div>
@@ -156,8 +157,8 @@ export const ProjectSongbookSelectModal: React.FC<ProjectSongbookSelectModalProp
                   <div
                     className={`w-5 h-5 rounded-full border flex items-center justify-center transition-colors ${
                       isSelected
-                        ? 'border-zinc-900 bg-zinc-900 text-white'
-                        : 'border-zinc-300 bg-white'
+                        ? 'border-amber-600 bg-amber-600 text-white'
+                        : 'border-stone-300 bg-[#FAF8F5]'
                     }`}
                   >
                     {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
@@ -168,9 +169,9 @@ export const ProjectSongbookSelectModal: React.FC<ProjectSongbookSelectModalProp
           })}
         </div>
 
-        <div className="p-4 sm:p-5 border-t border-zinc-100 bg-zinc-50/50">
+        <div className="p-4 sm:p-5 border-t border-stone-200/80 bg-[#F4F0E8]/90">
           <div className="flex items-center justify-between gap-3">
-            <p className="text-xs text-zinc-400 hidden sm:block">
+            <p className="text-xs text-stone-500 hidden sm:block">
               Tip: Double-click any item to import immediately
             </p>
             <div className="flex items-center justify-end gap-2.5 w-full sm:w-auto">
@@ -178,7 +179,7 @@ export const ProjectSongbookSelectModal: React.FC<ProjectSongbookSelectModalProp
                 type="button"
                 disabled={isSubmitting}
                 onClick={onCancel}
-                className="px-4 py-2 rounded-xl text-xs font-bold text-zinc-600 hover:text-zinc-900 hover:bg-zinc-100 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                className="min-h-[42px] px-4 py-2 rounded-2xl text-xs font-semibold text-stone-800 bg-[#EAE4D9] hover:bg-[#DFD7C8] transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 Cancel
               </button>
@@ -186,7 +187,7 @@ export const ProjectSongbookSelectModal: React.FC<ProjectSongbookSelectModalProp
                 type="button"
                 disabled={isSubmitting || !selectedSongbook}
                 onClick={() => handleConfirm()}
-                className="px-5 py-2.5 rounded-xl text-xs font-bold text-white bg-zinc-900 hover:bg-zinc-800 active:scale-98 transition-all flex items-center gap-2 shadow-sm cursor-pointer disabled:opacity-75 disabled:cursor-wait"
+                className="min-h-[42px] px-5 py-2 rounded-2xl text-xs font-semibold text-[#FAF8F5] bg-[#1C1917] hover:bg-stone-800 active:scale-98 transition-all flex items-center gap-2 shadow-xs cursor-pointer disabled:opacity-75 disabled:cursor-wait"
               >
                 {isSubmitting ? (
                   <>

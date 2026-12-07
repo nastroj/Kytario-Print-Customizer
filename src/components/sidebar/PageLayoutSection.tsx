@@ -12,8 +12,11 @@ import {
   ChevronDown,
   ChevronRight,
   Printer,
+  Gauge,
+  Sparkles,
+  Minimize2,
 } from 'lucide-react';
-import { ImpositionMode, PageFormat, PagesPerSheet, PrintSettings } from '../../types';
+import { ImpositionMode, PageFormat, PagesPerSheet, PdfResolution, PrintSettings } from '../../types';
 import { Stepper } from './Stepper';
 import { MaterialToggle } from './MaterialToggle';
 import { scrollSectionIntoView } from '../../utils/scrollHelper';
@@ -32,6 +35,7 @@ export interface PageLayoutSectionProps {
 const LAYOUT_KEYS: (keyof PrintSettings)[] = [
   'pageFormat',
   'orientation',
+  'pdfResolution',
   'pagesPerSheet',
   'impositionMode',
   'sheetGapMm',
@@ -126,6 +130,8 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
     });
   };
 
+  const activeResolution: PdfResolution =
+    draftSettings.pdfResolution === 'low' ? 'low' : 'high';
   const activePagesPerSheet: PagesPerSheet =
     draftSettings.pagesPerSheet === 2 ||
     draftSettings.pagesPerSheet === 4 ||
@@ -159,16 +165,16 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
       {isOpen && (
         <div className="space-y-2 animate-in fade-in duration-150">
           {/* Paper Format */}
-          <div className="flex items-center justify-between gap-2 p-2 bg-zinc-50 rounded-lg border border-black/5">
+          <div className="flex items-center justify-between gap-2 p-2 bg-[#F4F0E8] rounded-2xl border border-stone-200/80">
             <label
               htmlFor={`pageFormat-${idSuffix}`}
-              className="text-xs font-semibold text-zinc-800 shrink-0"
+              className="text-xs font-semibold text-stone-800 shrink-0"
             >
               Paper Format
             </label>
             <select
               id={`pageFormat-${idSuffix}`}
-              className="w-36 sm:w-40 min-w-0 max-w-full truncate rounded-md border border-black/10 shadow-2xs bg-white px-2 py-1 text-xs font-medium text-zinc-800 focus:outline-none focus:ring-1 focus:ring-zinc-400 cursor-pointer"
+              className="w-36 sm:w-40 min-w-0 max-w-full truncate rounded-md border border-stone-300/80 bg-[#FAF8F5] px-2 py-1 text-xs font-medium text-stone-800 focus:outline-none focus:ring-2 focus:ring-amber-600 cursor-pointer"
               value={draftSettings.pageFormat}
               onChange={(e) => handlePaperFormatChange(e.target.value as PageFormat)}
             >
@@ -185,17 +191,17 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
           </div>
 
           {/* Orientation Toggle: Portrait vs Landscape */}
-          <div className="p-2 bg-zinc-50 rounded-lg border border-black/5 space-y-1.5">
-            <span className="block text-xs font-semibold text-zinc-800">Orientation</span>
-            <div className="grid grid-cols-2 gap-1.5 p-1 bg-zinc-200/70 rounded-lg">
+          <div className="p-2 bg-[#F4F0E8] rounded-2xl border border-stone-200/80 space-y-1.5">
+            <span className="block text-xs font-semibold text-stone-800">Orientation</span>
+            <div className="grid grid-cols-2 gap-1.5 p-1 bg-[#E7E1D6] rounded-xl">
               <button
                 type="button"
                 id={`orientation-portrait-btn-${idSuffix}`}
                 onClick={() => handleOrientationToggle('portrait')}
                 className={`flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-md text-xs font-medium transition-all cursor-pointer ${
                   draftSettings.orientation === 'portrait'
-                    ? 'bg-white text-zinc-900 font-semibold shadow-2xs'
-                    : 'text-zinc-600 hover:text-zinc-900'
+                    ? 'bg-[#FAF8F5] text-stone-900 font-semibold shadow-2xs'
+                    : 'text-stone-600 hover:text-zinc-900'
                 }`}
                 title="Vertical Portrait layout (standard document page)"
                 aria-pressed={draftSettings.orientation === 'portrait'}
@@ -209,8 +215,8 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
                 onClick={() => handleOrientationToggle('landscape')}
                 className={`flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-md text-xs font-medium transition-all cursor-pointer ${
                   draftSettings.orientation === 'landscape'
-                    ? 'bg-white text-zinc-900 font-semibold shadow-2xs'
-                    : 'text-zinc-600 hover:text-zinc-900'
+                    ? 'bg-[#FAF8F5] text-stone-900 font-semibold shadow-2xs'
+                    : 'text-stone-600 hover:text-zinc-900'
                 }`}
                 title="Horizontal Landscape layout (wide spread)"
                 aria-pressed={draftSettings.orientation === 'landscape'}
@@ -221,25 +227,75 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
             </div>
           </div>
 
+          {/* PDF Export Resolution Toggle: High Quality vs Low (Compact File Size) */}
+          <div className="p-2 bg-[#F4F0E8] rounded-2xl border border-stone-200/80 space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="flex items-center gap-1.5 text-xs font-semibold text-stone-800">
+                <Gauge className="w-3.5 h-3.5 text-stone-600 shrink-0" />
+                <span>PDF Export Resolution</span>
+              </span>
+              <span className="text-[10px] font-medium text-stone-500">
+                {activeResolution === 'high' ? 'Print Quality' : 'Compact Size'}
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-1.5 p-1 bg-[#E7E1D6] rounded-xl">
+              <button
+                type="button"
+                id={`pdfResolution-high-${idSuffix}`}
+                onClick={() => onSettingChange('pdfResolution', 'high')}
+                className={`flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-md text-xs font-medium transition-all cursor-pointer ${
+                  activeResolution === 'high'
+                    ? 'bg-[#FAF8F5] text-stone-900 font-semibold shadow-2xs'
+                    : 'text-stone-600 hover:text-zinc-900'
+                }`}
+                title="High resolution: full cover artwork, crisp QR graphics, and all 4 font variants"
+                aria-pressed={activeResolution === 'high'}
+              >
+                <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                <span>High (Print)</span>
+              </button>
+              <button
+                type="button"
+                id={`pdfResolution-low-${idSuffix}`}
+                onClick={() => onSettingChange('pdfResolution', 'low')}
+                className={`flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-md text-xs font-medium transition-all cursor-pointer ${
+                  activeResolution === 'low'
+                    ? 'bg-[#FAF8F5] text-stone-900 font-semibold shadow-2xs'
+                    : 'text-stone-600 hover:text-zinc-900'
+                }`}
+                title="Low resolution: downsampled cover images, compact 2-font subsetting, and stream compression for smaller files"
+                aria-pressed={activeResolution === 'low'}
+              >
+                <Minimize2 className="w-3.5 h-3.5 shrink-0" />
+                <span>Low (Compact)</span>
+              </button>
+            </div>
+            <p className="text-[10.5px] text-stone-500 leading-tight">
+              {activeResolution === 'high'
+                ? 'Full-res cover images, sharp QR raster, and all 4 font styles for professional print.'
+                : 'Downsampled JPEG images, compact 2-font embedding, and compressed streams for smaller PDFs.'}
+            </p>
+          </div>
+
           {/* Professional Print & Press: N-up, Booklet Imposition & Crop Marks */}
           <div
             ref={proPrintRef}
-            className="p-2.5 bg-zinc-50 rounded-lg border border-black/5 space-y-2.5"
+            className="p-2.5 bg-[#F4F0E8] rounded-2xl border border-stone-200/80 space-y-2.5"
           >
             <div
               onClick={handleToggleProPrint}
               className="flex items-center justify-between cursor-pointer select-none group"
             >
               <div className="min-w-0 pr-2">
-                <span className="flex items-center gap-1.5 text-xs font-semibold text-zinc-800">
-                  <Printer className="w-3.5 h-3.5 text-zinc-600 shrink-0" />
+                <span className="flex items-center gap-1.5 text-xs font-semibold text-stone-800">
+                  <Printer className="w-3.5 h-3.5 text-stone-600 shrink-0" />
                   <span className="truncate">Professional Print & Press</span>
                 </span>
-                <p className="text-[10.5px] text-zinc-500 leading-tight truncate mt-0.5">
+                <p className="text-[10.5px] text-stone-500 leading-tight truncate mt-0.5">
                   {proPrintSummary}
                 </p>
               </div>
-              <div className="p-0.5 text-zinc-400 group-hover:text-zinc-700 transition-colors shrink-0">
+              <div className="p-0.5 text-zinc-400 group-hover:text-stone-700 transition-colors shrink-0">
                 {isProPrintOpen ? (
                   <ChevronDown className="w-4 h-4" />
                 ) : (
@@ -253,16 +309,16 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
                 {/* Pages per Sheet (N-up) */}
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-semibold text-zinc-700">
+                    <span className="text-[11px] font-semibold text-stone-700">
                       Pages per Sheet
                     </span>
-                    <span className="text-[10px] text-zinc-500">
+                    <span className="text-[10px] text-stone-500">
                       {activePagesPerSheet === 1
                         ? 'Single page'
                         : `${sheetGrid.cols}×${sheetGrid.rows} grid`}
                     </span>
                   </div>
-                  <div className="grid grid-cols-5 gap-1 p-1 bg-zinc-200/70 rounded-lg">
+                  <div className="grid grid-cols-5 gap-1 p-1 bg-[#E7E1D6] rounded-xl">
                     {([1, 2, 4, 6, 8] as PagesPerSheet[]).map((n) => (
                       <button
                         key={n}
@@ -277,8 +333,8 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
                         }}
                         className={`py-1 px-1 rounded-md text-xs font-medium transition-all cursor-pointer ${
                           activePagesPerSheet === n
-                            ? 'bg-white text-zinc-900 font-semibold shadow-2xs'
-                            : 'text-zinc-600 hover:text-zinc-900'
+                            ? 'bg-[#FAF8F5] text-stone-900 font-semibold shadow-2xs'
+                            : 'text-stone-600 hover:text-zinc-900'
                         }`}
                         aria-pressed={activePagesPerSheet === n}
                         title={`${n} page${n > 1 ? 's' : ''} per physical sheet`}
@@ -291,19 +347,19 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
 
                 {/* Sheet Imposition Order (2-up only) */}
                 {activePagesPerSheet === 2 && (
-                  <div className="space-y-1.5 pt-1 border-t border-black/5">
-                    <span className="block text-[11px] font-semibold text-zinc-700">
+                  <div className="space-y-1.5 pt-1 border-t border-stone-200/80">
+                    <span className="block text-[11px] font-semibold text-stone-700">
                       Sheet Imposition
                     </span>
-                    <div className="grid grid-cols-2 gap-1 p-1 bg-zinc-200/70 rounded-lg">
+                    <div className="grid grid-cols-2 gap-1 p-1 bg-[#E7E1D6] rounded-xl">
                       <button
                         type="button"
                         id={`imposition-sequential-${idSuffix}`}
                         onClick={() => onSettingChange('impositionMode', 'sequential')}
                         className={`py-1 px-2 rounded-md text-[11px] font-medium transition-all cursor-pointer ${
                           activeImposition === 'sequential'
-                            ? 'bg-white text-zinc-900 font-semibold shadow-2xs'
-                            : 'text-zinc-600 hover:text-zinc-900'
+                            ? 'bg-[#FAF8F5] text-stone-900 font-semibold shadow-2xs'
+                            : 'text-stone-600 hover:text-stone-900'
                         }`}
                         aria-pressed={activeImposition === 'sequential'}
                       >
@@ -315,8 +371,8 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
                         onClick={() => onSettingChange('impositionMode', 'booklet')}
                         className={`py-1 px-2 rounded-md text-[11px] font-medium transition-all cursor-pointer ${
                           activeImposition === 'booklet'
-                            ? 'bg-white text-zinc-900 font-semibold shadow-2xs'
-                            : 'text-zinc-600 hover:text-zinc-900'
+                            ? 'bg-[#FAF8F5] text-stone-900 font-semibold shadow-2xs'
+                            : 'text-stone-600 hover:text-stone-900'
                         }`}
                         aria-pressed={activeImposition === 'booklet'}
                       >
@@ -324,7 +380,7 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
                       </button>
                     </div>
                     {activeImposition === 'booklet' && (
-                      <p className="text-[10px] text-zinc-500 leading-tight">
+                      <p className="text-[10px] text-stone-500 leading-tight">
                         Saddle-stitch duplex order (pads to multiples of 4). Landscape orientation
                         is ideal for side-by-side folding.
                       </p>
@@ -334,16 +390,16 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
 
                 {/* Cut Spacing / Cell Gap (multi-up non-booklet) */}
                 {activePagesPerSheet > 1 && activeImposition !== 'booklet' && (
-                  <div className="flex items-center justify-between gap-2 pt-1 border-t border-black/5">
+                  <div className="flex items-center justify-between gap-2 pt-1 border-t border-stone-200/80">
                     <label
                       htmlFor={`sheetGapMm-${idSuffix}`}
-                      className="text-[11px] font-medium text-zinc-700 shrink-0"
+                      className="text-[11px] font-medium text-stone-700 shrink-0"
                     >
                       Cell Cut Gap
                     </label>
                     <select
                       id={`sheetGapMm-${idSuffix}`}
-                      className="w-28 rounded-md border border-black/10 shadow-2xs bg-white px-2 py-1 text-xs font-medium text-zinc-800 focus:outline-none focus:ring-1 focus:ring-zinc-400 cursor-pointer"
+                      className="w-28 rounded-md border border-stone-300/80 bg-[#FAF8F5] px-2 py-1 text-xs font-medium text-stone-800 focus:outline-none focus:ring-2 focus:ring-amber-600 cursor-pointer"
                       value={draftSettings.sheetGapMm ?? 0}
                       onChange={(e) => onSettingChange('sheetGapMm', parseInt(e.target.value, 10))}
                     >
@@ -360,13 +416,13 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
                 {/* Crop & Trim Marks */}
                 <div
                   onClick={() => onSettingChange('showCropMarks', !draftSettings.showCropMarks)}
-                  className="flex items-center justify-between gap-2 pt-1.5 border-t border-black/5 cursor-pointer select-none"
+                  className="flex items-center justify-between gap-2 pt-1.5 border-t border-stone-200/80 cursor-pointer select-none"
                 >
                   <div className="min-w-0">
-                    <span className="text-[11px] font-semibold text-zinc-800 block">
+                    <span className="text-[11px] font-semibold text-stone-800 block">
                       Crop & Trim Marks
                     </span>
-                    <span className="text-[10px] text-zinc-500 leading-tight block">
+                    <span className="text-[10px] text-stone-500 leading-tight block">
                       Corner trim lines & interior cut guides
                     </span>
                   </div>
@@ -386,13 +442,13 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
                   onClick={() =>
                     onSettingChange('showRegistrationMarks', !draftSettings.showRegistrationMarks)
                   }
-                  className="flex items-center justify-between gap-2 pt-1 border-t border-black/5 cursor-pointer select-none"
+                  className="flex items-center justify-between gap-2 pt-1 border-t border-stone-200/80 cursor-pointer select-none"
                 >
                   <div className="min-w-0">
-                    <span className="text-[11px] font-semibold text-zinc-800 block">
+                    <span className="text-[11px] font-semibold text-stone-800 block">
                       Registration & Fold Marks
                     </span>
-                    <span className="text-[10px] text-zinc-500 leading-tight block">
+                    <span className="text-[10px] text-stone-500 leading-tight block">
                       Press crosshairs & spine fold ticks
                     </span>
                   </div>
@@ -409,16 +465,16 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
 
                 {/* Bleed / Mark Trim Margin */}
                 {hasAnyMarks && (
-                  <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-black/5">
+                  <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-stone-200/80">
                     <label
                       htmlFor={`cropMarkMarginMm-${idSuffix}`}
-                      className="text-[11px] font-medium text-zinc-700 shrink-0"
+                      className="text-[11px] font-medium text-stone-700 shrink-0"
                     >
                       Trim / Bleed Margin
                     </label>
                     <select
                       id={`cropMarkMarginMm-${idSuffix}`}
-                      className="w-32 rounded-md border border-black/10 shadow-2xs bg-white px-2 py-1 text-xs font-medium text-zinc-800 focus:outline-none focus:ring-1 focus:ring-zinc-400 cursor-pointer"
+                      className="w-32 rounded-md border border-stone-300/80 bg-[#FAF8F5] px-2 py-1 text-xs font-medium text-stone-800 focus:outline-none focus:ring-2 focus:ring-amber-600 cursor-pointer"
                       value={draftSettings.cropMarkMarginMm ?? 6}
                       onChange={(e) =>
                         onSettingChange('cropMarkMarginMm', parseInt(e.target.value, 10))
@@ -442,23 +498,23 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
           {/* Granular Separate Margins */}
           <div
             ref={marginsRef}
-            className="p-2.5 bg-zinc-50 rounded-lg border border-black/5 space-y-2.5"
+            className="p-2.5 bg-[#F4F0E8] rounded-2xl border border-stone-200/80 space-y-2.5"
           >
             <div
               onClick={handleToggleMargins}
               className="flex items-center justify-between cursor-pointer select-none group"
             >
               <div className="min-w-0 pr-2">
-                <span className="block text-xs font-semibold text-zinc-800">
+                <span className="block text-xs font-semibold text-stone-800">
                   Page Margins {draftSettings.bookMode ? '(Book Layout)' : '(Standard)'}
                 </span>
-                <p className="text-[10.5px] text-zinc-500 leading-tight truncate">
+                <p className="text-[10.5px] text-stone-500 leading-tight truncate">
                   {draftSettings.bookMode
                     ? `Top: ${draftSettings.pageMarginTop ?? 6}mm • Bottom: ${draftSettings.pageMarginBottom ?? 6}mm • Inner: ${draftSettings.pageMarginInner ?? 15}mm • Outer: ${draftSettings.pageMarginOuter ?? 5}mm`
                     : `Top: ${draftSettings.pageMarginTop ?? 6}mm • Bottom: ${draftSettings.pageMarginBottom ?? 6}mm • Left: ${draftSettings.pageMarginLeft ?? 5}mm • Right: ${draftSettings.pageMarginRight ?? 5}mm`}
                 </p>
               </div>
-              <div className="p-0.5 text-zinc-400 group-hover:text-zinc-700 transition-colors shrink-0">
+              <div className="p-0.5 text-stone-500 group-hover:text-stone-700 transition-colors shrink-0">
                 {isMarginsOpen ? (
                   <ChevronDown className="w-4 h-4" />
                 ) : (
@@ -468,20 +524,20 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
             </div>
 
             {isMarginsOpen && (
-              <div className="grid grid-cols-2 gap-2 pt-2 border-t border-black/5 animate-in fade-in duration-100">
+              <div className="grid grid-cols-2 gap-2 pt-2 border-t border-stone-200/80 animate-in fade-in duration-100">
                 {/* Top Margin */}
                 <div className="space-y-1">
                   <label
                     htmlFor={`pageMarginTop-${idSuffix}`}
-                    className="text-[11px] font-medium text-zinc-600 flex items-center gap-1 truncate"
+                    className="text-[11px] font-medium text-stone-600 flex items-center gap-1 truncate"
                     title="Top page margin"
                   >
-                    <ArrowUp className="w-3 h-3 text-zinc-500 shrink-0" />
+                    <ArrowUp className="w-3 h-3 text-stone-500 shrink-0" />
                     <span>Top</span>
                   </label>
                   <select
                     id={`pageMarginTop-${idSuffix}`}
-                    className="w-full rounded-md border border-black/10 shadow-2xs bg-white px-2 py-1.5 text-xs font-medium text-zinc-800 focus:outline-none focus:ring-1 focus:ring-zinc-400 cursor-pointer"
+                    className="w-full rounded-md border border-stone-300/80 bg-[#FAF8F5] px-2 py-1.5 text-xs font-medium text-stone-800 focus:outline-none focus:ring-2 focus:ring-amber-600 cursor-pointer"
                     value={
                       draftSettings.pageMarginTop ??
                       draftSettings.pageMarginTopBottom ??
@@ -511,15 +567,15 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
                 <div className="space-y-1">
                   <label
                     htmlFor={`pageMarginBottom-${idSuffix}`}
-                    className="text-[11px] font-medium text-zinc-600 flex items-center gap-1 truncate"
+                    className="text-[11px] font-medium text-stone-600 flex items-center gap-1 truncate"
                     title="Bottom page margin"
                   >
-                    <ArrowDown className="w-3 h-3 text-zinc-500 shrink-0" />
+                    <ArrowDown className="w-3 h-3 text-stone-500 shrink-0" />
                     <span>Bottom</span>
                   </label>
                   <select
                     id={`pageMarginBottom-${idSuffix}`}
-                    className="w-full rounded-md border border-black/10 shadow-2xs bg-white px-2 py-1.5 text-xs font-medium text-zinc-800 focus:outline-none focus:ring-1 focus:ring-zinc-400 cursor-pointer"
+                    className="w-full rounded-md border border-stone-300/80 bg-[#FAF8F5] px-2 py-1.5 text-xs font-medium text-stone-800 focus:outline-none focus:ring-2 focus:ring-amber-600 cursor-pointer"
                     value={
                       draftSettings.pageMarginBottom ??
                       draftSettings.pageMarginTopBottom ??
@@ -553,15 +609,15 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
                     <div className="space-y-1">
                       <label
                         htmlFor={`pageMarginInner-${idSuffix}`}
-                        className="text-[11px] font-medium text-zinc-600 flex items-center gap-1 truncate"
+                        className="text-[11px] font-medium text-stone-600 flex items-center gap-1 truncate"
                         title="Inner margin (binding gutter between facing pages)"
                       >
-                        <ArrowLeftRight className="w-3 h-3 text-zinc-500 shrink-0" />
+                        <ArrowLeftRight className="w-3 h-3 text-stone-500 shrink-0" />
                         <span>Inner (Binding)</span>
                       </label>
                       <select
                         id={`pageMarginInner-${idSuffix}`}
-                        className="w-full rounded-md border border-black/10 shadow-2xs bg-white px-2 py-1.5 text-xs font-medium text-zinc-800 focus:outline-none focus:ring-1 focus:ring-zinc-400 cursor-pointer"
+                        className="w-full rounded-md border border-stone-300/80 bg-[#FAF8F5] px-2 py-1.5 text-xs font-medium text-stone-800 focus:outline-none focus:ring-2 focus:ring-amber-600 cursor-pointer"
                         value={
                           draftSettings.pageMarginInner ??
                           draftSettings.pageMarginLeftRight ??
@@ -594,15 +650,15 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
                     <div className="space-y-1">
                       <label
                         htmlFor={`pageMarginOuter-${idSuffix}`}
-                        className="text-[11px] font-medium text-zinc-600 flex items-center gap-1 truncate"
+                        className="text-[11px] font-medium text-stone-600 flex items-center gap-1 truncate"
                         title="Outer margin (external edge of the book)"
                       >
-                        <ArrowLeftRight className="w-3 h-3 text-zinc-500 shrink-0" />
+                        <ArrowLeftRight className="w-3 h-3 text-stone-500 shrink-0" />
                         <span>Outer Edge</span>
                       </label>
                       <select
                         id={`pageMarginOuter-${idSuffix}`}
-                        className="w-full rounded-md border border-black/10 shadow-2xs bg-white px-2 py-1.5 text-xs font-medium text-zinc-800 focus:outline-none focus:ring-1 focus:ring-zinc-400 cursor-pointer"
+                        className="w-full rounded-md border border-stone-300/80 bg-[#FAF8F5] px-2 py-1.5 text-xs font-medium text-stone-800 focus:outline-none focus:ring-2 focus:ring-amber-600 cursor-pointer"
                         value={
                           draftSettings.pageMarginOuter ??
                           draftSettings.pageMarginLeftRight ??
@@ -637,15 +693,15 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
                     <div className="space-y-1">
                       <label
                         htmlFor={`pageMarginLeft-${idSuffix}`}
-                        className="text-[11px] font-medium text-zinc-600 flex items-center gap-1 truncate"
+                        className="text-[11px] font-medium text-stone-600 flex items-center gap-1 truncate"
                         title="Left page margin"
                       >
-                        <ArrowLeft className="w-3 h-3 text-zinc-500 shrink-0" />
+                        <ArrowLeft className="w-3 h-3 text-stone-500 shrink-0" />
                         <span>Left</span>
                       </label>
                       <select
                         id={`pageMarginLeft-${idSuffix}`}
-                        className="w-full rounded-md border border-black/10 shadow-2xs bg-white px-2 py-1.5 text-xs font-medium text-zinc-800 focus:outline-none focus:ring-1 focus:ring-zinc-400 cursor-pointer"
+                        className="w-full rounded-md border border-stone-300/80 bg-[#FAF8F5] px-2 py-1.5 text-xs font-medium text-stone-800 focus:outline-none focus:ring-2 focus:ring-amber-600 cursor-pointer"
                         value={
                           draftSettings.pageMarginLeft ??
                           draftSettings.pageMarginLeftRight ??
@@ -678,15 +734,15 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
                     <div className="space-y-1">
                       <label
                         htmlFor={`pageMarginRight-${idSuffix}`}
-                        className="text-[11px] font-medium text-zinc-600 flex items-center gap-1 truncate"
+                        className="text-[11px] font-medium text-stone-600 flex items-center gap-1 truncate"
                         title="Right page margin"
                       >
-                        <ArrowRight className="w-3 h-3 text-zinc-500 shrink-0" />
+                        <ArrowRight className="w-3 h-3 text-stone-500 shrink-0" />
                         <span>Right</span>
                       </label>
                       <select
                         id={`pageMarginRight-${idSuffix}`}
-                        className="w-full rounded-md border border-black/10 shadow-2xs bg-white px-2 py-1.5 text-xs font-medium text-zinc-800 focus:outline-none focus:ring-1 focus:ring-zinc-400 cursor-pointer"
+                        className="w-full rounded-md border border-stone-300/80 bg-[#FAF8F5] px-2 py-1.5 text-xs font-medium text-stone-800 focus:outline-none focus:ring-2 focus:ring-amber-600 cursor-pointer"
                         value={
                           draftSettings.pageMarginRight ??
                           draftSettings.pageMarginLeftRight ??
@@ -721,13 +777,13 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
           </div>
 
           {/* Book Mode Switch */}
-          <div className="p-2.5 bg-zinc-50 rounded-lg border border-black/5 space-y-1.5">
+          <div className="p-2.5 bg-[#F4F0E8] rounded-2xl border border-stone-200/80 space-y-1.5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 min-w-0">
-                <BookOpen className="w-3.5 h-3.5 text-zinc-600 shrink-0" />
+                <BookOpen className="w-3.5 h-3.5 text-stone-600 shrink-0" />
                 <label
                   htmlFor={`bookMode-${idSuffix}`}
-                  className="text-xs font-semibold text-zinc-800 cursor-pointer select-none truncate"
+                  className="text-xs font-semibold text-stone-800 cursor-pointer select-none truncate"
                 >
                   Book Mode
                 </label>
@@ -750,22 +806,22 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
                 }}
               />
             </div>
-            <p className="text-[10.5px] text-zinc-500 leading-tight">Alternate page numbers</p>
+            <p className="text-[10.5px] text-stone-500 leading-tight">Alternate page numbers</p>
           </div>
 
           {/* Page Number Position (Top) */}
-          <div className="p-2.5 bg-zinc-50 rounded-lg border border-black/5 space-y-2">
+          <div className="p-2.5 bg-[#F4F0E8] rounded-2xl border border-stone-200/80 space-y-2">
             <div className="flex items-center justify-between gap-2 min-w-0">
               <label
                 htmlFor={`pageNumberPosition-${idSuffix}`}
-                className="text-xs font-semibold text-zinc-800 flex items-center gap-1.5 shrink-0"
+                className="text-xs font-semibold text-stone-800 flex items-center gap-1.5 shrink-0"
               >
-                <Hash className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
+                <Hash className="w-3.5 h-3.5 text-stone-500 shrink-0" />
                 <span>Page Numbers</span>
               </label>
               <select
                 id={`pageNumberPosition-${idSuffix}`}
-                className="w-28 sm:w-32 min-w-0 max-w-full truncate rounded-md border border-black/10 shadow-2xs bg-white px-2 py-1.5 text-xs font-medium text-zinc-800 focus:outline-none focus:ring-1 focus:ring-zinc-400 cursor-pointer"
+                className="w-28 sm:w-32 min-w-0 max-w-full truncate rounded-md border border-stone-300/80 bg-[#FAF8F5] px-2 py-1.5 text-xs font-medium text-stone-800 focus:outline-none focus:ring-2 focus:ring-amber-600 cursor-pointer"
                 value={
                   draftSettings.bookMode
                     ? (draftSettings.pageNumberPosition ?? 'outer')
@@ -797,23 +853,23 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
                     ? 'Page numbers are hidden.'
                     : '';
               return pageNumText ? (
-                <p className="text-[10.5px] text-zinc-500 leading-tight">{pageNumText}</p>
+                <p className="text-[10.5px] text-stone-500 leading-tight">{pageNumText}</p>
               ) : null;
             })()}
           </div>
 
           {/* Table of Contents Ordering */}
-          <div className="p-2 bg-zinc-50 rounded-lg border border-black/5 space-y-2">
+          <div className="p-2 bg-[#F4F0E8] rounded-2xl border border-stone-200/80 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <label
                 htmlFor={`indexSortOrder-${idSuffix}`}
-                className="text-xs font-semibold text-zinc-800 shrink-0"
+                className="text-xs font-semibold text-stone-800 shrink-0"
               >
                 ToC Sort Order
               </label>
               <select
                 id={`indexSortOrder-${idSuffix}`}
-                className="w-28 sm:w-32 min-w-0 max-w-full truncate rounded-md border border-black/10 shadow-2xs bg-white px-2 py-1 text-xs font-medium text-zinc-800 focus:outline-none focus:ring-1 focus:ring-zinc-400 cursor-pointer"
+                className="w-28 sm:w-32 min-w-0 max-w-full truncate rounded-md border border-stone-300/80 bg-[#FAF8F5] px-2 py-1 text-xs font-medium text-stone-800 focus:outline-none focus:ring-2 focus:ring-amber-600 cursor-pointer"
                 value={draftSettings.indexSortOrder}
                 onChange={(e) => onSettingChange('indexSortOrder', e.target.value)}
               >
@@ -823,7 +879,7 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
             </div>
 
             {draftSettings.indexSortOrder === 'alphabetical' && (
-              <div className="pt-2 border-t border-black/5 space-y-2">
+              <div className="pt-2 border-t border-stone-200/80 space-y-2">
                 <div
                   onClick={() =>
                     onSettingChange(
@@ -833,7 +889,7 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
                   }
                   className="flex items-center justify-between cursor-pointer select-none"
                 >
-                  <span className="text-xs text-zinc-700 font-medium">
+                  <span className="text-xs text-stone-700 font-medium">
                     Group by Starting Letter
                   </span>
                   <MaterialToggle
@@ -850,9 +906,9 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
                     onClick={() =>
                       onSettingChange('tocGroupDividers', !(draftSettings.tocGroupDividers ?? true))
                     }
-                    className="flex items-center justify-between pl-3 border-l-2 border-zinc-200 cursor-pointer select-none"
+                    className="flex items-center justify-between pl-3 border-l-2 border-stone-300 cursor-pointer select-none"
                   >
-                    <span className="text-xs text-zinc-700 font-medium">Letter Group Dividers</span>
+                    <span className="text-xs text-stone-700 font-medium">Letter Group Dividers</span>
                     <MaterialToggle
                       id={`tocGroupDividers-${idSuffix}`}
                       size="sm"
@@ -869,11 +925,11 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
           {/* Song Layout Toggles */}
           <div
             onClick={() => onSettingChange('showChords', !draftSettings.showChords)}
-            className="flex items-center justify-between p-2.5 bg-zinc-50 rounded-lg border border-black/5 cursor-pointer hover:bg-zinc-100/60 transition-colors select-none"
+            className="flex items-center justify-between p-2.5 bg-[#F4F0E8] rounded-2xl border border-stone-200/80 cursor-pointer hover:bg-[#EAE4D9] transition-colors select-none"
           >
             <div>
-              <span className="text-xs font-semibold text-zinc-800 block">Display Chords</span>
-              <span className="text-[10.5px] text-zinc-500 leading-tight block">
+              <span className="text-xs font-semibold text-stone-800 block">Display Chords</span>
+              <span className="text-[10.5px] text-stone-500 leading-tight block">
                 Show chord diagrams & notation above lyrics
               </span>
             </div>
@@ -889,11 +945,11 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
             onClick={() =>
               onSettingChange('showSectionLines', !(draftSettings.showSectionLines ?? true))
             }
-            className="flex items-center justify-between p-2.5 bg-zinc-50 rounded-lg border border-black/5 cursor-pointer hover:bg-zinc-100/60 transition-colors select-none"
+            className="flex items-center justify-between p-2.5 bg-[#F4F0E8] rounded-2xl border border-stone-200/80 cursor-pointer hover:bg-[#EAE4D9] transition-colors select-none"
           >
             <div>
-              <span className="text-xs font-semibold text-zinc-800 block">Section Guide Lines</span>
-              <span className="text-[10.5px] text-zinc-500 leading-tight block">
+              <span className="text-xs font-semibold text-stone-800 block">Section Guide Lines</span>
+              <span className="text-[10.5px] text-stone-500 leading-tight block">
                 Vertical guide lines beside verses & chorus
               </span>
             </div>
@@ -908,15 +964,15 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
           {/* Smart Auto-scale & Layout Caps */}
           <div
             ref={smartFitRef}
-            className="p-2.5 bg-zinc-50 rounded-lg border border-black/5 space-y-2"
+            className="p-2.5 bg-[#F4F0E8] rounded-2xl border border-stone-200/80 space-y-2"
           >
             <div
               onClick={handleToggleSmartFit}
               className="flex items-center justify-between cursor-pointer select-none group"
             >
               <div className="min-w-0 pr-2">
-                <span className="text-xs font-semibold text-zinc-800 block">Smart Auto-scale</span>
-                <p className="text-[10.5px] text-zinc-500 leading-tight truncate">
+                <span className="text-xs font-semibold text-stone-800 block">Smart Auto-scale</span>
+                <p className="text-[10.5px] text-stone-500 leading-tight truncate">
                   Fit lyrics comfortably on page
                 </p>
               </div>
@@ -930,7 +986,7 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
                     ariaLabel="Smart Auto-scale"
                   />
                 </div>
-                <div className="p-0.5 text-zinc-400 group-hover:text-zinc-700 transition-colors">
+                <div className="p-0.5 text-stone-500 group-hover:text-stone-700 transition-colors">
                   {isSmartFitOpen ? (
                     <ChevronDown className="w-4 h-4" />
                   ) : (
@@ -941,17 +997,17 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
             </div>
 
             {isSmartFitOpen && (
-              <div className="pt-2 border-t border-black/5 p-2.5 bg-zinc-100/80 rounded-lg border border-black/5 space-y-2 animate-in fade-in duration-100">
+              <div className="pt-2.5 p-3 bg-[#EAE4D9]/70 rounded-xl border border-stone-200/80 space-y-2 animate-in fade-in duration-100">
                 {/* Max Font Cap */}
                 <div className="flex items-center justify-between gap-2">
                   <div>
                     <label
                       htmlFor={`max-font-${idSuffix}`}
-                      className="text-xs font-medium text-zinc-700 block"
+                      className="text-xs font-medium text-stone-700 block"
                     >
                       Max Font Cap
                     </label>
-                    <span className="text-[10px] text-zinc-400 block">Max lyric size</span>
+                    <span className="text-[10px] text-stone-500 block">Max lyric size</span>
                   </div>
                   <Stepper
                     id={`max-font-${idSuffix}`}
@@ -971,15 +1027,15 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
                 </div>
 
                 {/* Max. Line Height */}
-                <div className="pt-2 border-t border-black/5 flex items-center justify-between gap-2">
+                <div className="pt-2 border-t border-stone-200/80 flex items-center justify-between gap-2">
                   <div>
                     <label
                       htmlFor={`max-line-height-${idSuffix}`}
-                      className="text-xs font-medium text-zinc-700 block"
+                      className="text-xs font-medium text-stone-700 block"
                     >
                       Max. Line Height
                     </label>
-                    <span className="text-[10px] text-zinc-400 block">Max line spacing</span>
+                    <span className="text-[10px] text-stone-500 block">Max line spacing</span>
                   </div>
                   <Stepper
                     id={`max-line-height-${idSuffix}`}
@@ -999,15 +1055,15 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
                 </div>
 
                 {/* Section Margin Cap */}
-                <div className="pt-2 border-t border-black/5 flex items-center justify-between gap-2">
+                <div className="pt-2 border-t border-stone-200/80 flex items-center justify-between gap-2">
                   <div>
                     <label
                       htmlFor={`section-margin-cap-${idSuffix}`}
-                      className="text-xs font-medium text-zinc-700 block"
+                      className="text-xs font-medium text-stone-700 block"
                     >
                       Section Margin Cap
                     </label>
-                    <span className="text-[10px] text-zinc-400 block">Max gap between stanzas</span>
+                    <span className="text-[10px] text-stone-500 block">Max gap between stanzas</span>
                   </div>
                   <Stepper
                     id={`section-margin-cap-${idSuffix}`}
@@ -1026,7 +1082,7 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
                   />
                 </div>
 
-                <p className="text-[10px] text-zinc-400 leading-tight pt-1">
+                <p className="text-[10px] text-stone-500 leading-tight pt-1">
                   Caps font size, line height, and section padding when auto-fitting songs to the
                   page.
                 </p>

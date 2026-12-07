@@ -58,11 +58,13 @@ export function sanitizePrintSettings(raw: unknown): PrintSettings {
     typeof parsed.cropMarkMarginMm === 'number' && Number.isFinite(parsed.cropMarkMarginMm)
       ? Math.min(25, Math.max(0, parsed.cropMarkMarginMm))
       : baseDefaults.cropMarkMarginMm;
+  const pdfResolution = parsed.pdfResolution === 'low' ? 'low' : 'high';
 
   return {
     ...baseDefaults,
     ...(parsed as Partial<PrintSettings>),
     pageFormat,
+    pdfResolution,
     pagesPerSheet,
     impositionMode,
     sheetGapMm,

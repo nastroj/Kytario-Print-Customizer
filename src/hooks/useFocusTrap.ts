@@ -1,4 +1,4 @@
-import { useEffect, type RefObject } from 'react';
+import { useEffect, useRef, type RefObject } from 'react';
 
 /**
  * Selector matching all natively focusable elements that are currently
@@ -35,7 +35,7 @@ export interface UseFocusTrapOptions {
  * - Moves focus into the container on open (restoring it to the previously
  *   focused element on close).
  * - Cycles Tab / Shift+Tab within the container's focusable descendants.
- * - Calls `onEscape` when Escape is pressed.
+ * - Calls `onEscape` when Escape is pressed (only for the topmost open dialog).
  * - Locks body scrolling while active.
  *
  * This implements the WAI-ARIA "Dialog (Modal)" keyboard pattern.
@@ -44,6 +44,11 @@ export function useFocusTrap<T extends HTMLElement>(
   containerRef: RefObject<T | null>,
   { active, onEscape, initialFocusRef, deferInitialFocus }: UseFocusTrapOptions,
 ) {
+  const onEscapeRef = useRef(onEscape);
+  useEffect(() => {
+    onEscapeRef.current = onEscape;
+  }, [onEscape]);
+
   useEffect(() => {
     if (!active) return;
     const container = containerRef.current;
@@ -70,10 +75,21 @@ export function useFocusTrap<T extends HTMLElement>(
       cleanupFocusTimer = () => window.clearTimeout(focusTimer);
     }
 
+    const isTopmostDialog = () => {
+      const openDialogs = Array.from(
+        document.querySelectorAll<HTMLElement>('[role="dialog"], [role="alertdialog"]'),
+      ).filter((el) => el.closest('[aria-hidden="true"]') === null);
+      if (openDialogs.length === 0) return true;
+      const top = openDialogs[openDialogs.length - 1];
+      return top === container || container.contains(top);
+    };
+
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (!isTopmostDialog()) return;
+
       if (event.key === 'Escape') {
         event.stopPropagation();
-        onEscape?.();
+        onEscapeRef.current?.();
         return;
       }
       if (event.key !== 'Tab') return;
