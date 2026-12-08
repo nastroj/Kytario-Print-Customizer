@@ -1,16 +1,15 @@
 import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
+import { Button, Flash, Select, TextInput } from '@primer/react';
 import {
-  Check,
-  X,
-  ListFilter,
-  Search,
-  Eye,
-  EyeOff,
-  CheckCheck,
-  XCircle,
-  AlertCircle,
-  ArrowDownWideNarrow,
-} from 'lucide-react';
+  FilterIcon,
+  SearchIcon,
+  XCircleFillIcon,
+  CheckIcon,
+  ReplyIcon,
+  AlertIcon,
+  EyeIcon,
+  EyeClosedIcon,
+} from '@primer/octicons-react';
 import { Song } from '../types';
 import { UnifiedBottomSheet } from './UnifiedBottomSheet';
 
@@ -97,25 +96,35 @@ export const SongSelectionModal: React.FC<SongSelectionModalProps> = ({
     setDraftSelectedIds(new Set());
   }, []);
 
-  const allFilteredSelected =
-    filteredSongs.length > 0 && filteredSongs.every((s) => draftSelectedIds.has(s.id));
-
   const handleToggleFiltered = useCallback(() => {
+    const filteredIds = filteredSongs.map((s) => s.id);
+    const allSelected = filteredIds.every((id) => draftSelectedIds.has(id));
+
     setDraftSelectedIds((prev) => {
       const next = new Set(prev);
-      const shouldSelect = !allFilteredSelected;
-      filteredSongs.forEach((s) => {
-        if (shouldSelect) next.add(s.id);
-        else next.delete(s.id);
-      });
+      if (allSelected) {
+        filteredIds.forEach((id) => next.delete(id));
+      } else {
+        filteredIds.forEach((id) => next.add(id));
+      }
       return next;
     });
-  }, [allFilteredSelected, filteredSongs]);
+  }, [filteredSongs, draftSelectedIds]);
 
   const handleApply = useCallback(() => {
-    if (draftSelectedIds.size === 0) return;
-    onApply(draftSelectedIds);
-  }, [onApply, draftSelectedIds]);
+    if (draftSelectedIds.size > 0) {
+      onApply(draftSelectedIds);
+    }
+  }, [draftSelectedIds, onApply]);
+
+  const handleDiscard = useCallback(() => {
+    setDraftSelectedIds(new Set(selectedSongIds));
+  }, [selectedSongIds]);
+
+  const allFilteredSelected = useMemo(() => {
+    if (filteredSongs.length === 0) return false;
+    return filteredSongs.every((s) => draftSelectedIds.has(s.id));
+  }, [filteredSongs, draftSelectedIds]);
 
   const hasChanges = useMemo(() => {
     if (draftSelectedIds.size !== selectedSongIds.size) return true;
@@ -125,139 +134,146 @@ export const SongSelectionModal: React.FC<SongSelectionModalProps> = ({
     return false;
   }, [draftSelectedIds, selectedSongIds]);
 
+  const changedCount = useMemo(() => {
+    let diff = 0;
+    for (const id of draftSelectedIds) {
+      if (!selectedSongIds.has(id)) diff++;
+    }
+    for (const id of selectedSongIds) {
+      if (!draftSelectedIds.has(id)) diff++;
+    }
+    return diff;
+  }, [draftSelectedIds, selectedSongIds]);
+
   const emptyWarningBanner =
     draftSelectedIds.size === 0 ? (
-      <div className="bg-red-50/90 border-b border-red-200/80 px-4 sm:px-6 py-2.5 flex items-center gap-2 text-red-800 text-xs font-medium shrink-0">
-        <AlertCircle className="w-4 h-4 shrink-0 text-red-600" />
-        <span>Songbook cannot be empty. Select at least one song to continue.</span>
-      </div>
+      <Flash
+        variant="warning"
+        className="!border-x-0 !border-t-0 !rounded-none px-4 sm:px-6 py-2.5 shrink-0 text-xs"
+      >
+        Songbook cannot be empty. Select at least one song to continue.
+      </Flash>
     ) : null;
 
   const toolbarContent = (
-    <div className="px-4 sm:px-6 py-3 bg-[#F4F0E8]/75 border-b border-stone-200/80 flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
+    <div className="px-4 sm:px-6 py-3 bg-[#f6f8fa] border-b border-[#d0d7de] flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
       <div className="flex items-center gap-2 flex-1 min-w-0">
-        <div className="relative flex-1 min-w-0">
-          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-stone-400 pointer-events-none" />
-          <input
-            type="text"
-            placeholder="Search songs or artists..."
-            className="w-full h-10 bg-[#FAF8F5] border border-stone-300/80 rounded-2xl pl-10 pr-9 text-sm text-stone-900 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-amber-600 focus:border-transparent transition-shadow"
-            value={searchTerm}
-            onChange={(e) => {
-              setSearchTerm(e.target.value);
-              if (containerRef.current) {
-                containerRef.current.scrollTop = 0;
-              }
-            }}
-            aria-label="Search visible songs"
-          />
-          {searchTerm && (
-            <button
-              type="button"
-              onClick={() => setSearchTerm('')}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full text-stone-400 hover:text-stone-700 hover:bg-stone-200/60 flex items-center justify-center cursor-pointer transition-colors"
-              aria-label="Clear search"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          )}
-        </div>
+        <TextInput
+          leadingVisual={SearchIcon}
+          trailingAction={
+            searchTerm ? (
+              <TextInput.Action
+                icon={XCircleFillIcon}
+                aria-label="Clear search"
+                onClick={() => setSearchTerm('')}
+              />
+            ) : undefined
+          }
+          placeholder="Search songs or artists..."
+          value={searchTerm}
+          onChange={(e) => {
+            setSearchTerm(e.target.value);
+            if (containerRef.current) {
+              containerRef.current.scrollTop = 0;
+            }
+          }}
+          aria-label="Search visible songs"
+          block
+        />
 
-        <div className="relative w-28 sm:w-32 shrink-0">
-          <select
-            value={sortOption}
-            onChange={(e) => setSortOption(e.target.value as SortOption)}
-            aria-label="Sort songs by"
-            className="w-full h-10 bg-[#FAF8F5] border border-stone-300/80 rounded-2xl pl-8 pr-2.5 text-xs font-medium text-stone-800 focus:outline-none focus:ring-2 focus:ring-amber-600 transition-shadow cursor-pointer appearance-none"
-          >
-            <option value="original">Original</option>
-            <option value="title">By Title</option>
-            <option value="artist">By Artist</option>
-          </select>
-          <ArrowDownWideNarrow className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-stone-500 pointer-events-none" />
-        </div>
+        <Select
+          value={sortOption}
+          onChange={(e) => setSortOption(e.target.value as SortOption)}
+          aria-label="Sort songs by"
+          className="w-28 sm:w-32 shrink-0"
+        >
+          <Select.Option value="original">Original</Select.Option>
+          <Select.Option value="title">By Title</Select.Option>
+          <Select.Option value="artist">By Artist</Select.Option>
+        </Select>
       </div>
 
       <div className="flex items-center gap-1.5 shrink-0">
         {searchTerm ? (
-          <button
-            type="button"
+          <Button
+            variant="default"
+            size="medium"
             onClick={handleToggleFiltered}
-            className="flex-1 sm:flex-initial h-10 flex items-center justify-center gap-1.5 text-xs font-semibold px-3.5 rounded-2xl bg-[#EAE4D9] hover:bg-[#DFD7C8] active:bg-[#D5CCB9] transition-colors text-stone-800 cursor-pointer"
+            leadingVisual={allFilteredSelected ? EyeClosedIcon : EyeIcon}
+            className="flex-1 sm:flex-initial"
           >
-            {allFilteredSelected ? (
-              <>
-                <EyeOff className="w-3.5 h-3.5 text-stone-600" />
-                <span>Hide Filtered</span>
-              </>
-            ) : (
-              <>
-                <Eye className="w-3.5 h-3.5 text-stone-600" />
-                <span>Show Filtered</span>
-              </>
-            )}
-          </button>
+            {allFilteredSelected ? 'Hide Filtered' : 'Show Filtered'}
+          </Button>
         ) : (
           <>
-            <button
-              type="button"
+            <Button
+              variant="default"
+              size="medium"
               onClick={handleSelectAll}
-              className="flex-1 sm:flex-initial h-10 flex items-center justify-center gap-1.5 text-xs font-semibold px-3.5 rounded-2xl bg-[#EAE4D9] hover:bg-[#DFD7C8] active:bg-[#D5CCB9] transition-colors text-stone-800 cursor-pointer"
+              leadingVisual={CheckIcon}
               title="Include all songs"
+              className="flex-1 sm:flex-initial"
             >
-              <CheckCheck className="w-3.5 h-3.5 text-stone-600" />
-              <span>All</span>
-            </button>
-            <button
-              type="button"
+              All
+            </Button>
+            <Button
+              variant="default"
+              size="medium"
               onClick={handleDeselectAll}
-              className="flex-1 sm:flex-initial h-10 flex items-center justify-center gap-1.5 text-xs font-semibold px-3.5 rounded-2xl bg-[#EAE4D9] hover:bg-[#DFD7C8] active:bg-[#D5CCB9] transition-colors text-stone-800 cursor-pointer"
+              leadingVisual={XCircleFillIcon}
               title="Hide all songs"
+              className="flex-1 sm:flex-initial"
             >
-              <XCircle className="w-3.5 h-3.5 text-stone-600" />
-              <span>None</span>
-            </button>
+              None
+            </Button>
           </>
         )}
       </div>
     </div>
   );
 
-  const footerContent = (
-    <div className="flex items-center justify-between gap-2.5 w-full">
-      <div className="text-xs text-stone-600 min-w-0 truncate tabular-nums">
-        <span
-          className={`font-semibold ${draftSelectedIds.size === 0 ? 'text-red-700' : 'text-stone-900'}`}
-        >
-          {draftSelectedIds.size}
-        </span>{' '}
-        of {songs.length} selected
+  const pendingFooter = hasChanges ? (
+    <div
+      role="status"
+      aria-live="polite"
+      className="w-full rounded-md bg-[#fff8c5] border border-[#d4a72c] px-3 py-2 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5"
+    >
+      <div className="flex items-center gap-2 min-w-0">
+        <AlertIcon className="text-[#9a6700] shrink-0" />
+        <div className="min-w-0 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 leading-5">
+          <span className="text-xs sm:text-sm font-semibold text-[#1f2328] tabular-nums">
+            {changedCount} {changedCount === 1 ? 'change' : 'changes'} pending
+          </span>
+          <span className="text-xs font-medium text-[#656d76] tabular-nums">
+            · {draftSelectedIds.size} of {songs.length} selected
+          </span>
+        </div>
       </div>
 
-      <div className="flex items-center gap-2 shrink-0">
-        <button
-          type="button"
-          onClick={onCancel}
-          className="hidden md:inline-flex items-center justify-center px-4 min-h-[44px] text-xs font-semibold text-stone-700 bg-[#EAE4D9] hover:bg-[#DFD7C8] rounded-2xl transition-colors cursor-pointer"
+      <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 shrink-0">
+        <Button
+          size="medium"
+          variant="default"
+          leadingVisual={ReplyIcon}
+          onClick={handleDiscard}
+          className="w-full sm:w-auto"
         >
-          Cancel
-        </button>
-        <button
-          type="button"
+          Discard
+        </Button>
+        <Button
+          id="songs-apply-btn-bottom-sheet"
+          size="medium"
+          variant="primary"
+          leadingVisual={CheckIcon}
           onClick={handleApply}
           disabled={draftSelectedIds.size === 0}
-          className={`px-4 sm:px-5 min-h-[44px] text-xs sm:text-sm font-semibold rounded-2xl transition-colors flex items-center justify-center gap-1.5 shrink-0 ${
-            draftSelectedIds.size === 0
-              ? 'bg-stone-300 text-stone-500 cursor-not-allowed'
-              : 'bg-[#1C1917] hover:bg-stone-800 active:bg-stone-950 text-[#FAF8F5] cursor-pointer shadow-xs'
-          }`}
+          className="w-full sm:w-auto"
         >
-          <Check className="w-4 h-4 stroke-[2.5]" />
-          <span>Apply Selection</span>
-        </button>
+          Apply Selection
+        </Button>
       </div>
     </div>
-  );
+  ) : undefined;
 
   return (
     <UnifiedBottomSheet
@@ -269,20 +285,20 @@ export const SongSelectionModal: React.FC<SongSelectionModalProps> = ({
       subtitle={
         <span className="tabular-nums">
           Showing {filteredSongs.length} of {songs.length} ·{' '}
-          <span className="font-medium text-stone-700">{draftSelectedIds.size} included</span>
+          <span className="font-medium text-[#1f2328]">{draftSelectedIds.size} included</span>
           {hasChanges ? ' · Unsaved changes' : ''}
         </span>
       }
-      icon={<ListFilter className="w-4.5 h-4.5" />}
+      icon={<FilterIcon size={24} />}
       banner={emptyWarningBanner}
       toolbar={toolbarContent}
-      footer={footerContent}
+      footer={pendingFooter}
       bodyRef={containerRef}
       bodyClassName="space-y-1.5 select-none"
       closeLabel="Close Song Visibility"
     >
       {filteredSongs.length === 0 ? (
-        <div className="text-center py-14 text-stone-500 text-sm">
+        <div className="text-center py-14 text-[#656d76] text-sm">
           No songs found matching &ldquo;{searchTerm}&rdquo;
         </div>
       ) : (
@@ -294,35 +310,35 @@ export const SongSelectionModal: React.FC<SongSelectionModalProps> = ({
               type="button"
               onClick={() => handleToggleSong(song.id)}
               aria-pressed={isSelected}
-              className={`w-full min-h-[50px] flex items-center justify-between px-3.5 py-2.5 rounded-2xl border text-left transition-colors cursor-pointer ${
+              className={`w-full min-h-[48px] flex items-center justify-between px-3.5 py-2 rounded-md border text-left transition-colors cursor-pointer ${
                 isSelected
-                  ? 'border-amber-400/70 bg-amber-50/75 hover:bg-amber-100/60'
-                  : 'border-stone-200/80 bg-[#F4F0E8]/60 hover:bg-[#EFEAE0] opacity-75 hover:opacity-100'
+                  ? 'border-[#54aeff] bg-[#ddf4ff]/50 hover:bg-[#ddf4ff]'
+                  : 'border-[#d0d7de] bg-white hover:bg-[#f6f8fa]'
               }`}
             >
               <div className="flex items-center gap-3 min-w-0 flex-1">
                 <span
-                  className={`w-5 h-5 rounded-lg border flex items-center justify-center transition-colors shrink-0 ${
+                  className={`w-5 h-5 rounded border flex items-center justify-center transition-colors shrink-0 ${
                     isSelected
-                      ? 'bg-amber-600 border-amber-600 text-white'
-                      : 'border-stone-300 bg-[#FAF8F5]'
+                      ? 'bg-[#0969da] border-[#0969da] text-white'
+                      : 'border-[#d0d7de] bg-white text-transparent'
                   }`}
                 >
-                  {isSelected && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                  <CheckIcon size={12} />
                 </span>
-                <span className="text-xs font-mono tabular-nums text-stone-400 shrink-0 w-7">
+                <span className="text-xs font-mono tabular-nums text-[#656d76] shrink-0 w-7">
                   #{song.originalIndex}
                 </span>
                 <div className="min-w-0 flex-1">
                   <span
                     className={`font-semibold text-sm truncate block ${
-                      isSelected ? 'text-stone-900' : 'text-stone-600'
+                      isSelected ? 'text-[#1f2328]' : 'text-[#656d76]'
                     }`}
                   >
                     {song.title}
                   </span>
                   {song.artist && (
-                    <span className="text-xs text-stone-500 truncate block mt-0.5">
+                    <span className="text-xs text-[#656d76] truncate block mt-0.5">
                       {song.artist}
                     </span>
                   )}
@@ -330,7 +346,7 @@ export const SongSelectionModal: React.FC<SongSelectionModalProps> = ({
               </div>
               <span
                 className={`text-xs font-medium shrink-0 ml-3 ${
-                  isSelected ? 'text-amber-800' : 'text-stone-400'
+                  isSelected ? 'text-[#0969da]' : 'text-[#656d76]'
                 }`}
               >
                 {isSelected ? 'Included' : 'Hidden'}

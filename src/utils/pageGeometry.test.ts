@@ -201,6 +201,8 @@ describe('pageGeometry', () => {
   it('sanitizes professional print settings bounds and normalizes invalid combinations', () => {
     const sanitized = sanitizePrintSettings({
       pageFormat: 'SRA3',
+      sheetFormat: 'A3',
+      sheetOrientation: 'landscape',
       pagesPerSheet: 6,
       impositionMode: 'booklet', // invalid for 6-up -> resets to sequential
       sheetGapMm: 99, // clamped to 20
@@ -210,11 +212,57 @@ describe('pageGeometry', () => {
     });
 
     expect(sanitized.pageFormat).toBe('SRA3');
+    expect(sanitized.sheetFormat).toBe('A3');
+    expect(sanitized.sheetOrientation).toBe('landscape');
     expect(sanitized.pagesPerSheet).toBe(6);
     expect(sanitized.impositionMode).toBe('sequential');
     expect(sanitized.sheetGapMm).toBe(20);
     expect(sanitized.showCropMarks).toBe(true);
     expect(sanitized.showRegistrationMarks).toBe(true);
     expect(sanitized.cropMarkMarginMm).toBe(0);
+  });
+
+  it('supports distinct page size and physical sheet size while preserving page aspect ratio', () => {
+    // A5 Portrait (148x210) placed 2-up on A4 Landscape (297x210) fits ~1:1 without distortion
+    const { metrics, sheets } = buildSheetAssignments(3, {
+      ...DEFAULT_PRINT_SETTINGS,
+      pageFormat: 'A5',
+      orientation: 'portrait',
+      sheetFormat: 'A4',
+      sheetOrientation: 'landscape',
+      pagesPerSheet: 2,
+      showCropMarks: false,
+      showRegistrationMarks: false,
+    });
+
+    expect(metrics.pageFormat).toBe('A5');
+    expect(metrics.pageWidthMm).toBe(148);
+    expect(metrics.pageHeightMm).toBe(210);
+    expect(metrics.sheetFormat).toBe('A4');
+    expect(metrics.sheetOrientation).toBe('landscape');
+    expect(metrics.sheetWidthMm).toBe(297);
+    expect(metrics.sheetHeightMm).toBe(210);
+    expect(metrics.cols).toBe(2);
+    expect(metrics.rows).toBe(1);
+    expect(metrics.isComposedSheet).toBe(true);
+    expect(sheets).toHaveLength(2);
+    expect(sheets[0].cells[0].renderWidthMm).toBeCloseTo(148, 1);
+    expect(sheets[0].cells[0].renderHeightMm).toBeCloseTo(210, 1);
+
+    // A4 Portrait placed 1-up on SRA3 Portrait composes centered on oversize sheet
+    const oversize = buildSheetAssignments(1, {
+      ...DEFAULT_PRINT_SETTINGS,
+      pageFormat: 'A4',
+      orientation: 'portrait',
+      sheetFormat: 'SRA3',
+      sheetOrientation: 'portrait',
+      pagesPerSheet: 1,
+    });
+    expect(oversize.metrics.isComposedSheet).toBe(true);
+    expect(oversize.metrics.logicalWidthMm).toBe(210);
+    expect(oversize.metrics.logicalHeightMm).toBe(297);
+    expect(
+      oversize.sheets[0].cells[0].renderWidthMm / oversize.sheets[0].cells[0].renderHeightMm,
+    ).toBeCloseTo(210 / 297, 3);
   });
 });

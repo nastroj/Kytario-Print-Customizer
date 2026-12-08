@@ -2,7 +2,6 @@ import {
   ImpositionMode,
   PageFormat,
   PagesPerSheet,
-  PdfResolution,
   PrintSettings,
   SongbookData,
 } from '../types';
@@ -33,7 +32,8 @@ export interface CachedPdfSnapshot {
   bookTitle: string;
   pageFormat: PageFormat;
   orientation: 'portrait' | 'landscape';
-  pdfResolution: PdfResolution;
+  sheetFormat?: PageFormat;
+  sheetOrientation?: 'portrait' | 'landscape';
   pagesPerSheet: PagesPerSheet;
   impositionMode: ImpositionMode;
   bookMode: boolean;
@@ -104,7 +104,8 @@ export function createCachedPdfSnapshot(
     bookTitle: (settings.frontCoverTitle || songbookData.title || songbookData.name || 'Songbook').trim(),
     pageFormat: settings.pageFormat || 'A4',
     orientation: settings.orientation === 'landscape' ? 'landscape' : 'portrait',
-    pdfResolution: settings.pdfResolution === 'low' ? 'low' : 'high',
+    sheetFormat: settings.sheetFormat,
+    sheetOrientation: settings.sheetOrientation,
     pagesPerSheet,
     impositionMode,
     bookMode: Boolean(settings.bookMode),
@@ -246,11 +247,13 @@ export function getThumbnailSheetGeometry(snapshot: CachedPdfSnapshot): {
   rows: number;
   sheetLabel: string;
 } {
-  const spec = PAPER_FORMAT_SPECS[snapshot.pageFormat] ?? PAPER_FORMAT_SPECS.A4;
-  const baseW = snapshot.orientation === 'landscape' ? spec.heightMm : spec.widthMm;
-  const baseH = snapshot.orientation === 'landscape' ? spec.widthMm : spec.heightMm;
+  const effectiveFormat = snapshot.sheetFormat ?? snapshot.pageFormat;
+  const effectiveOrientation = snapshot.sheetOrientation ?? snapshot.orientation;
+  const spec = PAPER_FORMAT_SPECS[effectiveFormat] ?? PAPER_FORMAT_SPECS.A4;
+  const baseW = effectiveOrientation === 'landscape' ? spec.heightMm : spec.widthMm;
+  const baseH = effectiveOrientation === 'landscape' ? spec.widthMm : spec.heightMm;
 
-  const grid = getSheetGrid(snapshot.pagesPerSheet, snapshot.orientation);
+  const grid = getSheetGrid(snapshot.pagesPerSheet, effectiveOrientation);
   const sheetLabel =
     snapshot.pagesPerSheet === 1
       ? '1-up'
@@ -277,9 +280,20 @@ export function getCachedSnapshotDifferences(
   if (cached.orientation !== currentSettings.orientation) {
     diffs.push(currentSettings.orientation === 'landscape' ? 'Landscape' : 'Portrait');
   }
-  const curRes: PdfResolution = currentSettings.pdfResolution === 'low' ? 'low' : 'high';
-  if (cached.pdfResolution !== curRes) {
-    diffs.push(curRes === 'low' ? 'Low res' : 'High res');
+  const cachedSheetFormat = cached.sheetFormat ?? cached.pageFormat;
+  const cachedSheetOrientation = cached.sheetOrientation ?? cached.orientation;
+  const curSheetFormat = currentSettings.sheetFormat ?? currentSettings.pageFormat;
+  const curSheetOrientation = currentSettings.sheetOrientation ?? currentSettings.orientation;
+  const sheetExplicitlyConfigured =
+    Boolean(cached.sheetFormat || cached.sheetOrientation) ||
+    Boolean(currentSettings.sheetFormat || currentSettings.sheetOrientation);
+
+  if (
+    sheetExplicitlyConfigured &&
+    (cachedSheetFormat !== curSheetFormat || cachedSheetOrientation !== curSheetOrientation)
+  ) {
+    const so = curSheetOrientation === 'landscape' ? 'Landscape' : 'Portrait';
+    diffs.push(`Sheet ${curSheetFormat} ${so}`);
   }
   const curPagesPerSheet = normalizePagesPerSheet(currentSettings.pagesPerSheet);
   const curImposition: ImpositionMode =

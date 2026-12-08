@@ -1,5 +1,6 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { ThemeProvider, BaseStyles } from '@primer/react';
 import { registerSW } from 'virtual:pwa-register';
 import App from './App.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -19,7 +20,11 @@ if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary>
-      <App />
+      <ThemeProvider colorMode="light">
+        <BaseStyles className="min-h-screen bg-[#ffffff] text-[#1f2328] font-sans print:bg-white print:text-black">
+          <App />
+        </BaseStyles>
+      </ThemeProvider>
     </ErrorBoundary>
   </StrictMode>,
 );

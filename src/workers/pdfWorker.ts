@@ -24,8 +24,7 @@ import {
 } from '../utils';
 import {
   encodeQrMatrixToPng,
-  getPdfResolutionProfile,
-  PdfResolutionProfile,
+  HIGH_QUALITY_PDF_PROFILE,
 } from '../utils/pdfResolution';
 import { autoCompressPdfDocument } from '../utils/pdfCompression';
 import type { SongbookRenderSection } from '../utils/pdfProgressTypes';
@@ -252,14 +251,13 @@ async function fetchFontBytes(primaryUrl: string, fallbackUrl?: string): Promise
 }
 
 // ----------------------------------------------------------------------
-// COVER IMAGE HELPER (resolution-aware embedding / OffscreenCanvas downsampling & per-doc deduplication)
+// COVER IMAGE HELPER (high-quality embedding & per-doc deduplication)
 // ----------------------------------------------------------------------
 const coverImageCacheByDoc = new WeakMap<PDFDocument, Map<string, Promise<any | null>>>();
 
 async function embedCoverImageUncached(
   doc: PDFDocument,
   dataUrl: string,
-  resolutionProfile: PdfResolutionProfile,
 ): Promise<any | null> {
   try {
     const commaIdx = dataUrl.indexOf(',');
@@ -271,54 +269,6 @@ async function embedCoverImageUncached(
     }
 
     const isPng = dataUrl.startsWith('data:image/png');
-
-    if (
-      resolutionProfile.reencodeCoverImagesAsJpeg &&
-      typeof createImageBitmap === 'function' &&
-      typeof OffscreenCanvas !== 'undefined'
-    ) {
-      try {
-        const mime = isPng ? 'image/png' : 'image/jpeg';
-        const srcBlob = new Blob([imgBytes], { type: mime });
-        const bitmap = await createImageBitmap(srcBlob);
-        try {
-          const maxDim = resolutionProfile.maxCoverImagePx;
-          let targetW = bitmap.width;
-          let targetH = bitmap.height;
-          if (targetW > maxDim || targetH > maxDim) {
-            if (targetW >= targetH) {
-              targetH = Math.max(1, Math.round((targetH * maxDim) / targetW));
-              targetW = maxDim;
-            } else {
-              targetW = Math.max(1, Math.round((targetW * maxDim) / targetH));
-              targetH = maxDim;
-            }
-          }
-
-          const canvas = new OffscreenCanvas(targetW, targetH);
-          const ctx = canvas.getContext('2d');
-          if (ctx) {
-            ctx.imageSmoothingEnabled = true;
-            ctx.imageSmoothingQuality = 'medium';
-            // Paint white background so transparent PNGs convert cleanly to compact JPEG
-            ctx.fillStyle = '#FFFFFF';
-            ctx.fillRect(0, 0, targetW, targetH);
-            ctx.drawImage(bitmap, 0, 0, targetW, targetH);
-            const outBlob = await canvas.convertToBlob({
-              type: 'image/jpeg',
-              quality: resolutionProfile.coverImageJpegQuality,
-            });
-            const outBytes = new Uint8Array(await outBlob.arrayBuffer());
-            return await doc.embedJpg(outBytes);
-          }
-        } finally {
-          bitmap.close();
-        }
-      } catch (resampleErr) {
-        console.warn('Worker image downsampling fallback to original bytes:', resampleErr);
-      }
-    }
-
     if (isPng) {
       return await doc.embedPng(imgBytes);
     }
@@ -332,20 +282,18 @@ async function embedCoverImageUncached(
 function embedCoverImage(
   doc: PDFDocument,
   dataUrl: string,
-  resolutionProfile: PdfResolutionProfile,
 ): Promise<any | null> {
   let docCache = coverImageCacheByDoc.get(doc);
   if (!docCache) {
     docCache = new Map();
     coverImageCacheByDoc.set(doc, docCache);
   }
-  const cacheKey = `${resolutionProfile.resolution}|${dataUrl}`;
-  const existing = docCache.get(cacheKey);
+  const existing = docCache.get(dataUrl);
   if (existing) {
     return existing;
   }
-  const pending = embedCoverImageUncached(doc, dataUrl, resolutionProfile);
-  docCache.set(cacheKey, pending);
+  const pending = embedCoverImageUncached(doc, dataUrl);
+  docCache.set(dataUrl, pending);
   return pending;
 }
 
@@ -367,7 +315,6 @@ async function renderFrontCoverPage(
   colTitle: RGB,
   colArtist: RGB,
   colSectionLine: RGB,
-  resolutionProfile: PdfResolutionProfile,
 ) {
   const isCustom = settings.frontCoverType === 'custom';
   const isLandscape = pageWidth >= pageHeight;
@@ -409,9 +356,7 @@ async function renderFrontCoverPage(
   const page = doc.addPage([pageWidth, pageHeight]);
 
   // Embed custom image if available (resolution-aware)
-  const embeddedImage = customImage
-    ? await embedCoverImage(doc, customImage, resolutionProfile)
-    : null;
+  const embeddedImage = customImage ? await embedCoverImage(doc, customImage) : null;
 
   // 1. Bottom Section (Footer Attribution)
   let bottomReservedH = 0;
@@ -574,7 +519,7 @@ async function renderFrontCoverPage(
       const qrPngBytes = encodeQrMatrixToPng(
         qrMatrix,
         qrModuleCount,
-        resolutionProfile.qrPixelScale,
+        HIGH_QUALITY_PDF_PROFILE.qrPixelScale,
       );
       const qrImage = await doc.embedPng(qrPngBytes);
 
@@ -628,7 +573,6 @@ async function renderBackCoverPage(
   marginPtBottom: number,
   colTitle: RGB,
   colArtist: RGB,
-  resolutionProfile: PdfResolutionProfile,
 ) {
   const isCustom = settings.backCoverType === 'custom';
   const isLandscape = pageWidth >= pageHeight;
@@ -672,9 +616,7 @@ async function renderBackCoverPage(
 
   const page = doc.addPage([pageWidth, pageHeight]);
 
-  const embeddedImage = customImage
-    ? await embedCoverImage(doc, customImage, resolutionProfile)
-    : null;
+  const embeddedImage = customImage ? await embedCoverImage(doc, customImage) : null;
 
   // 1. Bottom Section (Footer Attribution)
   let bottomReservedH = 0;
@@ -835,7 +777,7 @@ async function renderBackCoverPage(
       const qrPngBytes = encodeQrMatrixToPng(
         qrMatrix,
         qrModuleCount,
-        resolutionProfile.qrPixelScale,
+        HIGH_QUALITY_PDF_PROFILE.qrPixelScale,
       );
       const qrImage = await doc.embedPng(qrPngBytes);
 
@@ -1028,14 +970,11 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
       true,
     );
 
-    const resolutionProfile = getPdfResolutionProfile(settings.pdfResolution);
-
     // 1. Create PDF Document and register fontkit
     const doc = await PDFDocument.create();
     doc.registerFontkit(fontkit);
 
-    // 2. Fetch TrueType font files (cached in memory across warm worker runs)
-    // In 'low' resolution mode, embed only Regular + Bold base fonts (~50% fewer font binaries while preserving full Unicode/Czech support)
+    // 2. Fetch all 4 TrueType font variants (cached in memory across warm worker runs)
     const [regularBytes, boldBytes, italicBytes, boldItalicBytes] = await Promise.all([
       fetchFontBytes(
         fontRegularUrl,
@@ -1045,13 +984,13 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
         fontBoldUrl,
         'https://cdn.jsdelivr.net/fontsource/fonts/inter@latest/latin-700-normal.ttf',
       ),
-      resolutionProfile.embedItalicFonts && fontItalicUrl
+      HIGH_QUALITY_PDF_PROFILE.embedItalicFonts && fontItalicUrl
         ? fetchFontBytes(
             fontItalicUrl,
             'https://cdn.jsdelivr.net/fontsource/fonts/inter@latest/latin-400-italic.ttf',
           ).catch(() => null)
         : Promise.resolve(null),
-      resolutionProfile.embedItalicFonts && fontBoldItalicUrl
+      HIGH_QUALITY_PDF_PROFILE.embedItalicFonts && fontBoldItalicUrl
         ? fetchFontBytes(
             fontBoldItalicUrl,
             'https://cdn.jsdelivr.net/fontsource/fonts/inter@latest/latin-700-italic.ttf',
@@ -1157,7 +1096,6 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
         colTitle,
         colArtist,
         colSectionLine,
-        resolutionProfile,
       );
     }
 
@@ -1482,6 +1420,8 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
     const layoutSettingsSignature = JSON.stringify([
       settings.pageFormat,
       settings.orientation,
+      settings.sheetFormat,
+      settings.sheetOrientation,
       settings.pagesPerSheet,
       settings.impositionMode,
       settings.columns,
@@ -1512,7 +1452,6 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
       settings.showSectionLines,
       settings.lyricsItalic,
       settings.chordsItalic,
-      resolutionProfile.resolution,
       pageMetrics.logicalWidthPt,
       pageMetrics.logicalHeightPt,
     ]);
@@ -2235,7 +2174,6 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
         backPtBottom,
         colTitle,
         colArtist,
-        resolutionProfile,
       );
     }
 
@@ -2288,10 +2226,10 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
         for (const cell of sheet.cells) {
           if (cell.logicalPageIndex !== null && embeddedPages[cell.logicalPageIndex]) {
             sPage.drawPage(embeddedPages[cell.logicalPageIndex], {
-              x: cell.xMm * MM_TO_PT,
-              y: sheetH - (cell.yMm + cell.heightMm) * MM_TO_PT,
-              width: cell.widthMm * MM_TO_PT,
-              height: cell.heightMm * MM_TO_PT,
+              x: cell.renderXMm * MM_TO_PT,
+              y: sheetH - (cell.renderYMm + cell.renderHeightMm) * MM_TO_PT,
+              width: cell.renderWidthMm * MM_TO_PT,
+              height: cell.renderHeightMm * MM_TO_PT,
             });
           }
         }
@@ -2362,7 +2300,7 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
 
     // 6. Automatic lossless compression pass (flush, stream deflate, orphan pruning, object streams)
     const compressionResult = await autoCompressPdfDocument(finalDoc, {
-      useObjectStreams: resolutionProfile.useObjectStreams,
+      useObjectStreams: HIGH_QUALITY_PDF_PROFILE.useObjectStreams,
     });
     const pdfBytes = compressionResult.pdfBytes;
     if (jobId !== activeJobId) return;

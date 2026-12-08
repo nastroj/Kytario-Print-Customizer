@@ -27,7 +27,8 @@ import {
   type SheetMarksGeometry,
 } from '../utils';
 import { isDebugHudConfigured } from '../config';
-import { Loader2, FileText, BookOpen, Bug } from 'lucide-react';
+import { FileText, BookOpen, Bug } from 'lucide-react';
+import { Spinner } from '@primer/react';
 import { TocBottomSheet } from './TocBottomSheet';
 
 export interface SongNavigationState {
@@ -624,10 +625,10 @@ const SongPagesList = memo(function SongPagesList({
                         key={descriptor.id}
                         style={{
                           position: 'absolute',
-                          left: `${cell.xMm}mm`,
-                          top: `${cell.yMm}mm`,
-                          width: `${cell.widthMm}mm`,
-                          height: `${cell.heightMm}mm`,
+                          left: `${cell.renderXMm}mm`,
+                          top: `${cell.renderYMm}mm`,
+                          width: `${cell.renderWidthMm}mm`,
+                          height: `${cell.renderHeightMm}mm`,
                           overflow: 'hidden',
                         }}
                       >
@@ -985,8 +986,8 @@ const SongPagesList = memo(function SongPagesList({
               </p>
 
               <div className="grid grid-cols-2 gap-6 w-full px-4">
-                <div className="bg-white border border-black/5 rounded-lg p-5 flex flex-col items-center text-center shadow-sm">
-                  <FileText className="w-8 h-8 text-amber-500 mb-3" />
+                <div className="bg-white border border-[#E0E0E0] rounded-lg p-5 flex flex-col items-center text-center shadow-sm">
+                  <FileText className="w-8 h-8 text-[#0F6CBD] mb-3" />
                   <span className="font-semibold text-zinc-700 mb-1">Auto-formatted</span>
                   <span className="text-sm text-zinc-500">
                     Chords and lyrics automatically aligned
@@ -2058,15 +2059,15 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
           role="status"
           aria-live="polite"
           aria-busy="true"
-          className="fixed inset-0 z-[150] bg-stone-950/35 backdrop-blur-xs flex items-center justify-center p-4 print:hidden select-none pointer-events-auto animate-in fade-in duration-150"
+          className="fixed inset-0 z-[150] bg-black/35 backdrop-blur-xs flex items-center justify-center p-4 print:hidden select-none pointer-events-auto animate-in fade-in duration-150"
         >
-          <div className="bg-[#FAF8F5]/95 rounded-3xl shadow-2xl border border-stone-200/80 px-6 py-4 flex items-center gap-3.5 backdrop-blur-md">
-            <Loader2 className="w-5 h-5 text-amber-600 animate-spin shrink-0" />
+          <div className="bg-white rounded-xl shadow-2xl border border-[#E0E0E0] px-6 py-4 flex items-center gap-3.5">
+            <Spinner size="medium" />
             <div className="flex flex-col text-left">
-              <span className="text-sm font-semibold text-stone-900 leading-tight">
+              <span className="text-sm font-semibold text-[#242424] leading-tight">
                 Updating preview...
               </span>
-              <span className="text-xs text-stone-500 mt-0.5 leading-tight">
+              <span className="text-xs text-[#616161] mt-0.5 leading-tight">
                 Recalculating page layouts
               </span>
             </div>
@@ -2078,14 +2079,14 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
       <div
         ref={containerRef}
         style={{ overflowAnchor: 'none' }}
-        className="relative flex-1 overflow-y-auto overflow-x-auto bg-[#F4F0E8] p-3 sm:p-8 pb-28 sm:pb-36 print:p-0 print:m-0 print:bg-white print:h-auto print:min-h-0 print:overflow-visible print:block print:static print-scroll-container"
+        className="relative flex-1 overflow-y-auto overflow-x-auto bg-[#F5F5F5] p-3 sm:p-8 pb-28 sm:pb-36 print:p-0 print:m-0 print:bg-white print:h-auto print:min-h-0 print:overflow-visible print:block print:static print-scroll-container"
       >
         {(isPreparingPdf || isPrinting) && (
           <div
             id="preview-downloading-pdf-pill"
-            className="fixed top-14 left-1/2 -translate-x-1/2 z-50 print:hidden flex items-center gap-2.5 bg-[#1C1917] text-[#FAF8F5] px-4 py-2 rounded-2xl shadow-xl border border-stone-700/60 backdrop-blur-md animate-in fade-in slide-in-from-top-3 text-xs font-semibold select-none pointer-events-none"
+            className="fixed top-14 left-1/2 -translate-x-1/2 z-50 print:hidden flex items-center gap-2.5 bg-white text-[#1f2328] px-4 py-2 rounded-md shadow-xl border border-[#d0d7de] animate-in fade-in slide-in-from-top-3 text-xs font-semibold select-none pointer-events-none"
           >
-            <Loader2 className="w-4 h-4 animate-spin text-amber-400" />
+            <Spinner size="small" />
             <span>
               Preparing {settings.pageFormat}{' '}
               {settings.orientation === 'landscape' ? 'Landscape' : 'Portrait'} PDF...
@@ -2152,10 +2153,10 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
               return next;
             });
           }}
-          className={`fixed bottom-[185px] sm:bottom-[130px] right-3 sm:right-6 z-40 w-10 h-10 bg-white/95 hover:bg-zinc-100 text-zinc-600 rounded-full shadow-lg border border-black/10 flex items-center justify-center transition-colors cursor-pointer print:hidden ${
+          className={`fixed bottom-[185px] sm:bottom-[130px] right-3 sm:right-6 z-40 w-10 h-10 bg-white/95 rounded-lg shadow-lg border flex items-center justify-center transition-colors cursor-pointer print:hidden ${
             isDebugOpen
-              ? 'bg-amber-500/20 text-amber-600 font-bold hover:bg-amber-500/30'
-              : 'hover:bg-black/5 hover:text-zinc-900'
+              ? 'bg-[#EBF3FC] border-[#0F6CBD] text-[#0F6CBD] font-bold hover:bg-[#DCEAF9]'
+              : 'border-[#E0E0E0] text-[#616161] hover:bg-[#F5F5F5] hover:text-[#242424]'
           }`}
           title="Toggle Song Fit Debug View"
           aria-label="Toggle Debug View"

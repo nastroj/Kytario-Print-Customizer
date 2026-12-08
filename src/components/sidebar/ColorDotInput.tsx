@@ -52,7 +52,7 @@ export const ColorDotInput = React.memo(function ColorDotInput({
         onClick={() => {
           if (!disabled) setIsPickerOpen(true);
         }}
-        className={`relative ${sizeClasses} rounded-full border border-stone-900/20 shrink-0 hover:scale-110 active:scale-95 transition-transform shadow-2xs focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-600 focus-visible:ring-offset-1 ${
+        className={`relative ${sizeClasses} rounded-full border border-[#D1D1D1] shrink-0 hover:scale-105 active:scale-95 transition-transform shadow-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F6CBD] focus-visible:ring-offset-1 ${
           disabled ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'
         }`}
         style={{ backgroundColor: localColor }}
@@ -64,7 +64,7 @@ export const ColorDotInput = React.memo(function ColorDotInput({
       {label && (
         <label
           htmlFor={id}
-          className={`text-xs font-semibold text-stone-800 select-none truncate ${
+          className={`text-xs font-medium text-[#242424] select-none truncate ${
             disabled ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'
           }`}
           title={title}

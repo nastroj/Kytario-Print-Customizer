@@ -1,7 +1,11 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { createPortal } from 'react-dom';
-import { X, Check, Copy, RotateCcw } from 'lucide-react';
-import { useFocusTrap } from '../../hooks/useFocusTrap';
+import { Button } from '@primer/react';
+import {
+  XIcon,
+  CheckIcon,
+  CopyIcon,
+  SyncIcon,
+} from '@primer/octicons-react';
 import {
   PRINT_COLOR_PRESETS,
   addRecentColor,
@@ -29,13 +33,8 @@ export interface ColorPickerModalProps {
 type ChannelMode = 'rgb' | 'hsv';
 
 /**
- * Windows 11–style Color Picker dialog designed for smooth touch interaction on
- * Android and precise mouse/keyboard control on desktop:
- * - 2D Saturation/Value spectrum pad with pointer capture & touch-action: none
- * - Full-width Hue rainbow slider
- * - Original vs. New preview pill (tap Original to revert) + editable #HEX input
- * - Switchable RGB (0-255) and HSV (H 0-360, S/V 0-100) numeric inputs
- * - Curated print swatches + recently applied colors
+ * GitHub Primer Color Picker Dialog with 2D Saturation/Value spectrum, Hue slider,
+ * RGB/HSV numeric inputs, print palette swatches, and recent colors.
  */
 export function ColorPickerModal({
   isOpen,
@@ -45,7 +44,7 @@ export function ColorPickerModal({
   onConfirm,
   onCancel,
 }: ColorPickerModalProps) {
-  const initialHex = normalizeHex(value) ?? '#18181b';
+  const initialHex = normalizeHex(value) ?? '#1f2328';
   const normalizedDefault = defaultColor ? normalizeHex(defaultColor) : null;
 
   const [hsv, setHsv] = useState<HsvColor>(() => hexToHsv(initialHex));
@@ -57,31 +56,21 @@ export function ColorPickerModal({
   const [isDraggingSpectrum, setIsDraggingSpectrum] = useState(false);
   const [isDraggingHue, setIsDraggingHue] = useState(false);
 
-  const dialogRef = useRef<HTMLDivElement>(null);
   const spectrumRef = useRef<HTMLDivElement>(null);
   const hueRef = useRef<HTMLDivElement>(null);
   const wasOpenRef = useRef(false);
-  const backdropPointerDownRef = useRef(false);
 
-  // Sync internal HSV/HEX state only when the modal opens
   useEffect(() => {
     if (isOpen && !wasOpenRef.current) {
-      const startHex = normalizeHex(value) ?? '#18181b';
+      const startHex = normalizeHex(value) ?? '#1f2328';
       setHsv(hexToHsv(startHex));
       setSelectedHex(startHex);
       setHexInput(startHex.slice(1).toUpperCase());
       setRecentColors(getRecentColors());
       setCopied(false);
-      backdropPointerDownRef.current = false;
     }
     wasOpenRef.current = isOpen;
   }, [isOpen, value]);
-
-  useFocusTrap(dialogRef, {
-    active: isOpen,
-    onEscape: onCancel,
-    deferInitialFocus: true,
-  });
 
   const currentHex = selectedHex;
   const currentRgb = hexToRgb(currentHex);
@@ -103,7 +92,6 @@ export function ColorPickerModal({
     if (!norm) return;
     setHsv((prev) => {
       const next = hexToHsv(norm);
-      // Preserve existing hue when selecting achromatic gray/black/white
       if (next.s === 0) {
         return { h: prev.h, s: 0, v: next.v };
       }
@@ -113,29 +101,25 @@ export function ColorPickerModal({
     setHexInput(norm.slice(1).toUpperCase());
   }, []);
 
-  // 2D Spectrum Pointer Handling
-  const updateSpectrumFromClientPos = useCallback(
-    (clientX: number, clientY: number) => {
-      const el = spectrumRef.current;
-      if (!el) return;
-      const rect = el.getBoundingClientRect();
-      if (rect.width <= 0 || rect.height <= 0) return;
-      const x = clamp((clientX - rect.left) / rect.width, 0, 1);
-      const y = clamp((clientY - rect.top) / rect.height, 0, 1);
-      setHsv((prev) => {
-        const next: HsvColor = {
-          h: prev.h,
-          s: Math.round(x * 100),
-          v: Math.round((1 - y) * 100),
-        };
-        const nextHex = hsvToHex(next.h, next.s, next.v);
-        setSelectedHex(nextHex);
-        setHexInput(nextHex.slice(1).toUpperCase());
-        return next;
-      });
-    },
-    [],
-  );
+  const updateSpectrumFromClientPos = useCallback((clientX: number, clientY: number) => {
+    const el = spectrumRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const x = clamp((clientX - rect.left) / rect.width, 0, 1);
+    const y = clamp((clientY - rect.top) / rect.height, 0, 1);
+    setHsv((prev) => {
+      const next: HsvColor = {
+        h: prev.h,
+        s: Math.round(x * 100),
+        v: Math.round((1 - y) * 100),
+      };
+      const nextHex = hsvToHex(next.h, next.s, next.v);
+      setSelectedHex(nextHex);
+      setHexInput(nextHex.slice(1).toUpperCase());
+      return next;
+    });
+  }, []);
 
   const handleSpectrumPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0 && e.pointerType === 'mouse') return;
@@ -170,7 +154,6 @@ export function ColorPickerModal({
     if (handled) e.preventDefault();
   };
 
-  // Hue Slider Pointer Handling
   const updateHueFromClientPos = useCallback((clientX: number) => {
     const el = hueRef.current;
     if (!el) return;
@@ -220,7 +203,6 @@ export function ColorPickerModal({
     }
   };
 
-  // Hex Input Handlers
   const handleHexInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const raw = e.target.value.replace(/[^0-9a-fA-F]/g, '').slice(0, 6);
     setHexInput(raw.toUpperCase());
@@ -245,7 +227,6 @@ export function ColorPickerModal({
     }
   };
 
-  // RGB / HSV Numeric Handlers
   const handleRgbChannelChange = (channel: 'r' | 'g' | 'b', rawVal: string) => {
     const cleaned = rawVal.replace(/\D/g, '');
     const parsed = cleaned === '' ? 0 : clamp(parseInt(cleaned, 10), 0, 255);
@@ -280,66 +261,44 @@ export function ColorPickerModal({
     onConfirm(finalHex);
   };
 
-  if (!isOpen || typeof document === 'undefined') return null;
+  if (!isOpen) return null;
 
   const pureHueColor = `hsl(${hsv.h}, 100%, 50%)`;
   const contrastOnCurrent = getContrastTextColor(currentHex);
   const showDefaultReset = Boolean(normalizedDefault && normalizedDefault !== currentHex);
 
-  return createPortal(
+  return (
     <div
-      data-color-picker-modal="true"
-      className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center p-0 sm:p-4 print:hidden"
-      onClick={(e) => e.stopPropagation()}
-      onMouseDown={(e) => e.stopPropagation()}
-      onTouchStart={(e) => e.stopPropagation()}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="color-picker-modal-title"
+      onClick={onCancel}
+      className="fixed inset-0 z-50 bg-[#1f2328]/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 print:hidden animate-in fade-in duration-150"
     >
-      {/* Backdrop */}
       <div
-        className="fixed inset-0 bg-stone-950/45 backdrop-blur-xs animate-in fade-in duration-150"
-        onPointerDown={(e) => {
-          backdropPointerDownRef.current = e.target === e.currentTarget;
-        }}
-        onClick={(e) => {
-          e.stopPropagation();
-          if (backdropPointerDownRef.current) {
-            backdropPointerDownRef.current = false;
-            onCancel();
-          }
-        }}
-        aria-hidden="true"
-      />
-
-      {/* Material 3 Color Picker Surface */}
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="color-picker-modal-title"
-        onPointerDown={() => {
-          backdropPointerDownRef.current = false;
-        }}
-        className="relative z-10 w-full sm:max-w-[368px] max-h-[92dvh] overflow-y-auto bg-[#FAF8F5] text-stone-900 rounded-t-[28px] sm:rounded-[28px] shadow-2xl border border-stone-200/80 p-4 sm:p-5 space-y-3.5 animate-in fade-in zoom-in-95 duration-150"
+        data-color-picker-modal="true"
+        onClick={(e) => e.stopPropagation()}
+        onMouseDown={(e) => e.stopPropagation()}
+        onTouchStart={(e) => e.stopPropagation()}
+        className="w-[95vw] max-w-[380px] p-4 sm:p-5 rounded-xl bg-white text-[#1f2328] border border-[#d0d7de] shadow-2xl max-h-[92dvh] overflow-y-auto space-y-3"
       >
         {/* Header */}
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex items-start justify-between gap-2 border-b border-[#d0d7de] pb-3">
           <div className="min-w-0">
-            <h3
-              id="color-picker-modal-title"
-              className="text-sm font-semibold text-stone-900 truncate leading-tight"
-            >
+            <h3 id="color-picker-modal-title" className="text-sm font-semibold text-[#1f2328] truncate leading-tight">
               {title}
             </h3>
-            <p className="text-[11px] text-stone-500">Pick a color or enter HEX / RGB / HSV</p>
+            <p className="text-[11px] font-normal text-[#656d76] mt-0.5">
+              Pick a color or enter HEX / RGB / HSV
+            </p>
           </div>
-          <button
-            type="button"
-            onClick={onCancel}
+          <Button
+            variant="invisible"
+            size="small"
+            leadingVisual={() => <XIcon size={16} />}
             aria-label="Close color picker"
-            className="w-8 h-8 rounded-full bg-[#EAE4D9] hover:bg-[#DFD7C8] text-stone-600 hover:text-stone-900 flex items-center justify-center transition-colors cursor-pointer shrink-0"
-          >
-            <X className="w-4 h-4" />
-          </button>
+            onClick={onCancel}
+          />
         </div>
 
         {/* 1. 2D Saturation / Brightness Spectrum Square */}
@@ -354,20 +313,17 @@ export function ColorPickerModal({
           onPointerUp={handleSpectrumPointerUp}
           onPointerCancel={handleSpectrumPointerUp}
           onKeyDown={handleSpectrumKeyDown}
-          className="relative w-full h-44 sm:h-48 rounded-xl overflow-hidden border border-black/12 shadow-inner cursor-crosshair select-none touch-none focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900"
+          className="relative w-full h-44 sm:h-48 rounded-md overflow-hidden border border-[#d0d7de] shadow-inner cursor-crosshair select-none touch-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0969da]"
           style={{ backgroundColor: pureHueColor }}
         >
-          {/* White horizontal gradient (Saturation) */}
           <div
             className="absolute inset-0 pointer-events-none"
             style={{ background: 'linear-gradient(to right, #ffffff, rgba(255,255,255,0))' }}
           />
-          {/* Black vertical gradient (Brightness / Value) */}
           <div
             className="absolute inset-0 pointer-events-none"
             style={{ background: 'linear-gradient(to top, #000000, rgba(0,0,0,0))' }}
           />
-          {/* Draggable Spectrum Thumb */}
           <div
             className={`absolute -translate-x-1/2 -translate-y-1/2 pointer-events-none rounded-full border-2 border-white shadow-[0_0_0_1.5px_rgba(0,0,0,0.45),0_2px_6px_rgba(0,0,0,0.35)] transition-transform duration-75 ${
               isDraggingSpectrum ? 'w-7 h-7 scale-110' : 'w-6 h-6'
@@ -380,48 +336,45 @@ export function ColorPickerModal({
           />
         </div>
 
-        {/* 2. Hue Rainbow Bar (Thick touch target for Android) */}
-        <div className="space-y-1">
+        {/* 2. Hue Rainbow Slider */}
+        <div
+          ref={hueRef}
+          role="slider"
+          tabIndex={0}
+          aria-label="Hue"
+          aria-valuemin={0}
+          aria-valuemax={359}
+          aria-valuenow={hsv.h}
+          onPointerDown={handleHuePointerDown}
+          onPointerMove={handleHuePointerMove}
+          onPointerUp={handleHuePointerUp}
+          onPointerCancel={handleHuePointerUp}
+          onKeyDown={handleHueKeyDown}
+          className="relative w-full h-7 flex items-center cursor-pointer select-none touch-none focus:outline-none"
+        >
           <div
-            ref={hueRef}
-            role="slider"
-            tabIndex={0}
-            aria-label="Hue"
-            aria-valuemin={0}
-            aria-valuemax={359}
-            aria-valuenow={hsv.h}
-            onPointerDown={handleHuePointerDown}
-            onPointerMove={handleHuePointerMove}
-            onPointerUp={handleHuePointerUp}
-            onPointerCancel={handleHuePointerUp}
-            onKeyDown={handleHueKeyDown}
-            className="relative w-full h-7 flex items-center cursor-pointer select-none touch-none focus:outline-none group"
+            className="w-full h-3.5 rounded-full border border-[#d0d7de] shadow-inner"
+            style={{
+              background:
+                'linear-gradient(to right, #ff0000 0%, #ffff00 17%, #00ff00 33%, #00ffff 50%, #0000ff 67%, #ff00ff 83%, #ff0000 100%)',
+            }}
+          />
+          <div
+            className={`absolute -translate-x-1/2 pointer-events-none rounded-full bg-white border border-[#8c959f] shadow-md flex items-center justify-center transition-transform duration-75 ${
+              isDraggingHue ? 'w-7 h-7 scale-110' : 'w-6 h-6'
+            }`}
+            style={{ left: `${(hsv.h / 359) * 100}%` }}
           >
-            <div
-              className="w-full h-3.5 rounded-full border border-black/10 shadow-inner"
-              style={{
-                background:
-                  'linear-gradient(to right, #ff0000 0%, #ffff00 17%, #00ff00 33%, #00ffff 50%, #0000ff 67%, #ff00ff 83%, #ff0000 100%)',
-              }}
+            <span
+              className="w-3.5 h-3.5 rounded-full border border-black/10"
+              style={{ backgroundColor: pureHueColor }}
             />
-            <div
-              className={`absolute -translate-x-1/2 pointer-events-none rounded-full bg-white border border-black/25 shadow-md flex items-center justify-center transition-transform duration-75 ${
-                isDraggingHue ? 'w-7 h-7 scale-110' : 'w-6 h-6'
-              }`}
-              style={{ left: `${(hsv.h / 359) * 100}%` }}
-            >
-              <span
-                className="w-3.5 h-3.5 rounded-full border border-black/10"
-                style={{ backgroundColor: pureHueColor }}
-              />
-            </div>
           </div>
         </div>
 
-        {/* 3. Current vs. New Preview + Editable HEX Input */}
+        {/* 3. Original vs. New Preview + #HEX Field */}
         <div className="flex items-stretch gap-2.5">
-          {/* Split Swatch: Original (left, click to revert) / New (right) */}
-          <div className="flex rounded-xl overflow-hidden border border-black/15 shadow-2xs shrink-0 h-10 w-24">
+          <div className="flex rounded-md overflow-hidden border border-[#d0d7de] shrink-0 h-9 w-24">
             <button
               type="button"
               onClick={() => applyHex(initialHex)}
@@ -430,7 +383,7 @@ export function ColorPickerModal({
               style={{ backgroundColor: initialHex }}
             >
               <span
-                className="text-[9px] font-bold tracking-tight uppercase opacity-75"
+                className="text-[9px] font-bold tracking-tight uppercase opacity-80"
                 style={{ color: getContrastTextColor(initialHex) }}
               >
                 Old
@@ -450,9 +403,8 @@ export function ColorPickerModal({
             </div>
           </div>
 
-          {/* #HEX Field + Copy Button */}
-          <div className="flex-1 flex items-center bg-[#F4F0E8] border border-stone-300/80 rounded-xl px-2.5 h-10 focus-within:ring-2 focus-within:ring-amber-600 focus-within:bg-[#FAF8F5] transition-all">
-            <span className="text-xs font-bold text-stone-400 select-none mr-1">#</span>
+          <div className="flex-1 flex items-center bg-[#f6f8fa] border border-[#d0d7de] rounded-md px-2.5 h-9 focus-within:border-[#0969da] focus-within:ring-1 focus-within:ring-[#0969da] focus-within:bg-white transition-all">
+            <span className="text-xs font-bold text-[#656d76] select-none mr-1">#</span>
             <input
               type="text"
               value={hexInput}
@@ -468,53 +420,46 @@ export function ColorPickerModal({
               spellCheck={false}
               autoCapitalize="characters"
               aria-label="Hex color code"
-              className="w-full bg-transparent text-xs font-mono font-bold text-stone-900 tracking-wider uppercase focus:outline-none"
+              className="w-full bg-transparent text-xs font-mono font-semibold text-[#1f2328] tracking-wider uppercase focus:outline-none"
             />
-            <button
-              type="button"
+            <Button
+              variant="invisible"
+              size="small"
               onClick={handleCopyHex}
               title={copied ? 'Copied!' : 'Copy HEX code'}
               aria-label="Copy HEX code"
-              className="p-1.5 -mr-1 rounded-lg text-stone-500 hover:text-stone-900 hover:bg-[#EAE4D9] transition-colors cursor-pointer shrink-0"
-            >
-              {copied ? (
-                <Check className="w-3.5 h-3.5 text-emerald-600" />
-              ) : (
-                <Copy className="w-3.5 h-3.5" />
-              )}
-            </button>
+              leadingVisual={() =>
+                copied ? (
+                  <CheckIcon size={14} className="text-[#1a7f37]" />
+                ) : (
+                  <CopyIcon size={14} />
+                )
+              }
+            />
           </div>
         </div>
 
         {/* 4. RGB / HSV Channel Switcher & Numeric Inputs */}
-        <div className="p-2.5 bg-[#F4F0E8] rounded-2xl border border-stone-200/80 space-y-2">
+        <div className="p-2.5 bg-[#f6f8fa] rounded-md border border-[#d0d7de] space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[10.5px] font-semibold uppercase tracking-wider text-stone-500">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#656d76]">
               Color Values
             </span>
-            <div className="inline-flex p-0.5 bg-[#E7E1D6] rounded-xl">
-              <button
-                type="button"
+            <div className="grid grid-cols-2 gap-1">
+              <Button
+                size="small"
+                variant={channelMode === 'rgb' ? 'primary' : 'default'}
                 onClick={() => setChannelMode('rgb')}
-                className={`px-2.5 py-0.5 rounded-lg text-[11px] font-semibold transition-all cursor-pointer ${
-                  channelMode === 'rgb'
-                    ? 'bg-[#FAF8F5] text-stone-900 shadow-2xs'
-                    : 'text-stone-600 hover:text-stone-900'
-                }`}
               >
                 RGB
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+                size="small"
+                variant={channelMode === 'hsv' ? 'primary' : 'default'}
                 onClick={() => setChannelMode('hsv')}
-                className={`px-2.5 py-0.5 rounded-lg text-[11px] font-semibold transition-all cursor-pointer ${
-                  channelMode === 'hsv'
-                    ? 'bg-[#FAF8F5] text-stone-900 shadow-2xs'
-                    : 'text-stone-600 hover:text-stone-900'
-                }`}
               >
                 HSV
-              </button>
+              </Button>
             </div>
           </div>
 
@@ -523,9 +468,9 @@ export function ColorPickerModal({
               {(['r', 'g', 'b'] as const).map((ch) => (
                 <label
                   key={ch}
-                  className="flex items-center justify-between bg-[#FAF8F5] border border-stone-300/80 rounded-lg px-2 py-1.5 focus-within:ring-1 focus-within:ring-amber-600"
+                  className="flex items-center justify-between bg-white border border-[#d0d7de] rounded px-2 py-1 focus-within:border-[#0969da] focus-within:ring-1 focus-within:ring-[#0969da]"
                 >
-                  <span className="text-[11px] font-bold text-stone-400 uppercase select-none">
+                  <span className="text-[11px] font-bold text-[#656d76] uppercase select-none">
                     {ch}
                   </span>
                   <input
@@ -536,7 +481,7 @@ export function ColorPickerModal({
                     onFocus={(e) => e.target.select()}
                     onChange={(e) => handleRgbChannelChange(ch, e.target.value)}
                     aria-label={ch === 'r' ? 'Red' : ch === 'g' ? 'Green' : 'Blue'}
-                    className="w-10 text-right text-xs font-mono font-bold text-stone-900 bg-transparent focus:outline-none"
+                    className="w-10 text-right text-xs font-mono font-semibold text-[#1f2328] bg-transparent focus:outline-none"
                   />
                 </label>
               ))}
@@ -550,9 +495,11 @@ export function ColorPickerModal({
               ] as const).map(({ key, label, suffix, aria }) => (
                 <label
                   key={key}
-                  className="flex items-center justify-between bg-[#FAF8F5] border border-stone-300/80 rounded-lg px-2 py-1.5 focus-within:ring-1 focus-within:ring-amber-600"
+                  className="flex items-center justify-between bg-white border border-[#d0d7de] rounded px-2 py-1 focus-within:border-[#0969da] focus-within:ring-1 focus-within:ring-[#0969da]"
                 >
-                  <span className="text-[11px] font-bold text-stone-400 select-none">{label}</span>
+                  <span className="text-[11px] font-bold text-[#656d76] select-none">
+                    {label}
+                  </span>
                   <div className="flex items-center">
                     <input
                       type="text"
@@ -562,9 +509,11 @@ export function ColorPickerModal({
                       onFocus={(e) => e.target.select()}
                       onChange={(e) => handleHsvChannelChange(key, e.target.value)}
                       aria-label={aria}
-                      className="w-8 text-right text-xs font-mono font-bold text-stone-900 bg-transparent focus:outline-none"
+                      className="w-8 text-right text-xs font-mono font-semibold text-[#1f2328] bg-transparent focus:outline-none"
                     />
-                    <span className="text-[10px] text-stone-400 ml-0.5 select-none">{suffix}</span>
+                    <span className="text-[10px] text-[#656d76] ml-0.5 select-none">
+                      {suffix}
+                    </span>
                   </div>
                 </label>
               ))}
@@ -572,10 +521,10 @@ export function ColorPickerModal({
           )}
         </div>
 
-        {/* 5. Quick Swatches (Print Palette & Recent Colors) */}
+        {/* 5. Quick Swatches */}
         <div className="space-y-2">
           <div>
-            <span className="text-[10.5px] font-semibold uppercase tracking-wider text-stone-500 block mb-1.5">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#656d76] block mb-1.5">
               Print Swatches
             </span>
             <div className="grid grid-cols-8 gap-1.5">
@@ -589,18 +538,15 @@ export function ColorPickerModal({
                     title={`${preset.name} (${preset.hex.toUpperCase()})`}
                     aria-label={`${preset.name} ${preset.hex}`}
                     aria-pressed={isSelected}
-                    className={`h-7 rounded-lg border transition-transform active:scale-95 cursor-pointer flex items-center justify-center ${
+                    className={`h-7 rounded border transition-transform active:scale-95 cursor-pointer flex items-center justify-center ${
                       isSelected
-                        ? 'ring-2 ring-amber-600 ring-offset-1 border-stone-900/30 scale-105'
+                        ? 'ring-2 ring-[#0969da] ring-offset-1 border-[#0969da] scale-105'
                         : 'border-black/15 hover:scale-105'
                     }`}
                     style={{ backgroundColor: preset.hex }}
                   >
                     {isSelected && (
-                      <Check
-                        className="w-3.5 h-3.5"
-                        style={{ color: getContrastTextColor(preset.hex) }}
-                      />
+                      <CheckIcon size={14} />
                     )}
                   </button>
                 );
@@ -610,7 +556,7 @@ export function ColorPickerModal({
 
           {recentColors.length > 0 && (
             <div>
-              <span className="text-[10.5px] font-semibold uppercase tracking-wider text-stone-500 block mb-1.5">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#656d76] block mb-1.5">
                 Recent
               </span>
               <div className="grid grid-cols-8 gap-1.5">
@@ -624,18 +570,15 @@ export function ColorPickerModal({
                       title={hex.toUpperCase()}
                       aria-label={`Recent color ${hex}`}
                       aria-pressed={isSelected}
-                      className={`h-7 rounded-lg border transition-transform active:scale-95 cursor-pointer flex items-center justify-center ${
+                      className={`h-7 rounded border transition-transform active:scale-95 cursor-pointer flex items-center justify-center ${
                         isSelected
-                          ? 'ring-2 ring-amber-600 ring-offset-1 border-stone-900/30 scale-105'
+                          ? 'ring-2 ring-[#0969da] ring-offset-1 border-[#0969da] scale-105'
                           : 'border-black/15 hover:scale-105'
                       }`}
                       style={{ backgroundColor: hex }}
                     >
                       {isSelected && (
-                        <Check
-                          className="w-3.5 h-3.5"
-                          style={{ color: getContrastTextColor(hex) }}
-                        />
+                        <CheckIcon size={14} />
                       )}
                     </button>
                   );
@@ -645,41 +588,32 @@ export function ColorPickerModal({
           )}
         </div>
 
-        {/* 6. Footer Actions */}
-        <div className="flex items-center justify-between gap-2 pt-2 border-t border-stone-200/80">
+        {/* Modal Actions */}
+        <div className="pt-2 border-t border-[#d0d7de] flex items-center justify-between gap-2 w-full">
           {showDefaultReset && normalizedDefault ? (
-            <button
-              type="button"
+            <Button
+              variant="invisible"
+              size="small"
+              leadingVisual={() => <SyncIcon size={14} />}
               onClick={() => applyHex(normalizedDefault)}
               title={`Reset to default (${normalizedDefault.toUpperCase()})`}
-              className="px-3 py-2 rounded-2xl text-xs font-semibold text-stone-600 hover:text-stone-900 hover:bg-[#EAE4D9] transition-colors cursor-pointer flex items-center gap-1.5"
             >
-              <RotateCcw className="w-3.5 h-3.5 text-stone-500" />
-              <span>Default</span>
-            </button>
+              Default
+            </Button>
           ) : (
             <div />
           )}
 
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={onCancel}
-              className="min-h-[40px] px-4 py-2 rounded-2xl text-xs font-semibold text-stone-800 bg-[#EAE4D9] hover:bg-[#DFD7C8] transition-colors cursor-pointer"
-            >
+          <div className="flex items-center gap-2 ml-auto">
+            <Button variant="default" onClick={onCancel}>
               Cancel
-            </button>
-            <button
-              type="button"
-              onClick={handleConfirm}
-              className="min-h-[40px] px-5 py-2 rounded-2xl text-xs font-semibold text-[#FAF8F5] bg-[#1C1917] hover:bg-stone-800 active:scale-[0.98] transition-all cursor-pointer shadow-xs"
-            >
+            </Button>
+            <Button variant="primary" onClick={handleConfirm}>
               OK
-            </button>
+            </Button>
           </div>
         </div>
       </div>
-    </div>,
-    document.body,
+    </div>
   );
 }

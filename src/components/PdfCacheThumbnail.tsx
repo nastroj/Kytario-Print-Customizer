@@ -34,11 +34,11 @@ export const PdfCacheThumbnail: React.FC<PdfCacheThumbnailProps> = ({
     <div
       data-testid="cached-pdf-thumbnail"
       className="shrink-0 flex flex-col items-center gap-1 select-none"
-      aria-label={`Cached PDF thumbnail: ${snapshot.pageFormat} ${snapshot.orientation}, ${sheetLabel}, ${snapshot.pdfResolution} resolution`}
+      aria-label={`Cached PDF thumbnail: ${snapshot.pageFormat} ${snapshot.orientation}, ${sheetLabel}`}
     >
       <div
         className={`relative rounded-[4px] bg-white border shadow-xs overflow-hidden flex items-center justify-center transition-opacity ${
-          isOutdated ? 'border-amber-400/70 opacity-85' : 'border-zinc-300'
+          isOutdated ? 'border-[#0F6CBD]/60 opacity-85' : 'border-zinc-300'
         }`}
         style={{ width: `${widthPx}px`, height: `${heightPx}px` }}
       >
@@ -147,7 +147,7 @@ export const PdfCacheThumbnail: React.FC<PdfCacheThumbnailProps> = ({
       </div>
 
       <span className="text-[10px] font-mono tabular-nums text-zinc-500 leading-none">
-        {snapshot.pdfResolution === 'low' ? 'Compact' : 'High'} · {sheetLabel}
+        {sheetLabel}
       </span>
     </div>
   );

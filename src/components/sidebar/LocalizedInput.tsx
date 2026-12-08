@@ -8,7 +8,7 @@ export interface LocalizedInputProps {
   className?: string;
   title?: string;
   disabled?: boolean;
-  type?: string;
+  type?: 'text' | 'url' | 'search' | 'email';
   debounceMs?: number;
   ariaLabel?: string;
 }
@@ -30,7 +30,6 @@ export const LocalizedInput = React.memo(function LocalizedInput({
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latestValRef = useRef<string>(value ?? '');
 
-  // Synchronize when external value changes and not actively focused
   useEffect(() => {
     latestValRef.current = value ?? '';
     if (!isFocusedRef.current) {
@@ -38,7 +37,6 @@ export const LocalizedInput = React.memo(function LocalizedInput({
     }
   }, [value]);
 
-  // Clean up timer on unmount
   useEffect(() => {
     return () => {
       if (debounceTimerRef.current) {
@@ -61,8 +59,7 @@ export const LocalizedInput = React.memo(function LocalizedInput({
     [onChange],
   );
 
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const nextVal = e.target.value;
+  const handleChange = (nextVal: string) => {
     setLocalVal(nextVal);
 
     if (debounceTimerRef.current) {
@@ -74,32 +71,26 @@ export const LocalizedInput = React.memo(function LocalizedInput({
     }, debounceMs);
   };
 
-  const handleBlur = () => {
-    isFocusedRef.current = false;
-    flush(localVal);
-  };
-
-  const handleFocus = () => {
-    isFocusedRef.current = true;
-  };
-
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') {
-      flush(localVal);
-    }
-  };
-
   return (
     <input
       id={id}
       type={type}
       value={localVal}
-      onChange={handleChange}
-      onFocus={handleFocus}
-      onBlur={handleBlur}
-      onKeyDown={handleKeyDown}
+      onChange={(e) => handleChange(e.target.value)}
+      onFocus={() => {
+        isFocusedRef.current = true;
+      }}
+      onBlur={() => {
+        isFocusedRef.current = false;
+        flush(localVal);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') {
+          flush(localVal);
+        }
+      }}
       placeholder={placeholder}
-      className={className}
+      className={`w-full px-2.5 py-1.5 text-xs border border-[#d0d7de] rounded-md bg-white text-[#1f2328] placeholder-[#8c959f] focus:border-[#0969da] focus:ring-1 focus:ring-[#0969da] focus:outline-none transition-colors shadow-2xs disabled:bg-[#f6f8fa] disabled:opacity-60 ${className}`}
       title={title}
       disabled={disabled}
       aria-label={ariaLabel || title || placeholder}
@@ -166,8 +157,7 @@ export const LocalizedTextarea = React.memo(function LocalizedTextarea({
     [onChange],
   );
 
-  const handleChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    const nextVal = e.target.value;
+  const handleChange = (nextVal: string) => {
     setLocalVal(nextVal);
 
     if (debounceTimerRef.current) {
@@ -179,25 +169,21 @@ export const LocalizedTextarea = React.memo(function LocalizedTextarea({
     }, debounceMs);
   };
 
-  const handleBlur = () => {
-    isFocusedRef.current = false;
-    flush(localVal);
-  };
-
-  const handleFocus = () => {
-    isFocusedRef.current = true;
-  };
-
   return (
     <textarea
       id={id}
       rows={rows}
       value={localVal}
-      onChange={handleChange}
-      onFocus={handleFocus}
-      onBlur={handleBlur}
+      onChange={(e) => handleChange(e.target.value)}
+      onFocus={() => {
+        isFocusedRef.current = true;
+      }}
+      onBlur={() => {
+        isFocusedRef.current = false;
+        flush(localVal);
+      }}
       placeholder={placeholder}
-      className={className}
+      className={`w-full px-2.5 py-1.5 text-xs border border-[#d0d7de] rounded-md bg-white text-[#1f2328] placeholder-[#8c959f] focus:border-[#0969da] focus:ring-1 focus:ring-[#0969da] focus:outline-none transition-colors shadow-2xs resize-none disabled:bg-[#f6f8fa] disabled:opacity-60 ${className}`}
       title={title}
       disabled={disabled}
       aria-label={ariaLabel || title || placeholder}

@@ -36,6 +36,8 @@
   },
   "dependencies": {
     "@pdf-lib/fontkit": "^1.1.1",
+    "@primer/octicons-react": "^19.43.0",
+    "@primer/react": "^38.48.0",
     "@tailwindcss/vite": "^4.1.14",
     "@vitejs/plugin-react": "^5.0.4",
     "axios": "^1.20.0",

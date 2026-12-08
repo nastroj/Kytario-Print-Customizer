@@ -1,7 +1,13 @@
-import React, { useState, useRef } from 'react';
+import React, { useState } from 'react';
+import { Button } from '@primer/react';
+import {
+  DownloadIcon,
+  ShareIcon,
+  PlusCircleIcon,
+  XIcon,
+  DeviceMobileIcon,
+} from '@primer/octicons-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
-import { useFocusTrap } from '../hooks/useFocusTrap';
-import { Download, Share2, PlusSquare, X, Smartphone } from 'lucide-react';
 
 interface PWAInstallButtonProps {
   variant?: 'primary' | 'sidebar' | 'minimal';
@@ -14,20 +20,11 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
 }) => {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [showIOSGuide, setShowIOSGuide] = useState(false);
-  const iosGuideRef = useRef<HTMLDivElement>(null);
 
-  // Trap focus in the iOS install sheet while it is open; Escape closes it.
-  useFocusTrap(iosGuideRef, {
-    active: showIOSGuide,
-    onEscape: () => setShowIOSGuide(false),
-  });
-
-  // Suppress completely if already installed as standalone PWA
   if (isInstalled) {
     return null;
   }
 
-  // If not installable and not iOS, nothing to show
   if (!isInstallable && !isIOS) {
     return null;
   }
@@ -43,50 +40,47 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
   const renderButton = () => {
     if (variant === 'sidebar') {
       return (
-        <button
+        <Button
           id="pwa-install-sidebar-btn"
-          type="button"
+          variant="default"
+          size="medium"
+          leadingVisual={() => <DownloadIcon size={16} />}
           onClick={handleClick}
-          className={`w-full flex items-center justify-between px-3 py-2 text-xs font-medium rounded-lg text-zinc-700 bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 border border-amber-500/20 transition-all cursor-pointer group ${className}`}
+          className={`w-full justify-between ${className}`}
           title={isIOS ? 'Install on iOS' : 'Install Kytario App'}
         >
-          <div className="flex items-center gap-2">
-            <Download className="w-3.5 h-3.5 text-amber-600 group-hover:scale-110 transition-transform" />
-            <span>{isIOS ? 'Install on iOS' : 'Install App'}</span>
-          </div>
-          <span className="text-[10px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-800">
-            PWA
-          </span>
-        </button>
+          <span>{isIOS ? 'Install on iOS' : 'Install App (PWA)'}</span>
+        </Button>
       );
     }
 
     if (variant === 'minimal') {
       return (
-        <button
+        <Button
           id="pwa-install-minimal-btn"
-          type="button"
+          variant="invisible"
+          size="small"
+          leadingVisual={() => <DownloadIcon size={14} />}
           onClick={handleClick}
-          className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg text-zinc-600 hover:text-zinc-900 hover:bg-black/5 transition-colors cursor-pointer ${className}`}
+          className={className}
           title="Install as Progressive Web App"
         >
-          <Download className="w-3.5 h-3.5" />
-          <span>Install</span>
-        </button>
+          Install
+        </Button>
       );
     }
 
-    // Default 'primary' variant
     return (
-      <button
+      <Button
         id="pwa-install-primary-btn"
-        type="button"
+        variant="default"
+        size="medium"
+        leadingVisual={() => <DownloadIcon size={16} />}
         onClick={handleClick}
-        className={`inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-xl bg-zinc-900 hover:bg-zinc-800 text-white shadow-sm transition-all active:scale-95 cursor-pointer ${className}`}
+        className={className}
       >
-        <Download className="w-4 h-4" />
-        <span>{isIOS ? 'Install on iOS' : 'Install App'}</span>
-      </button>
+        {isIOS ? 'Install on iOS' : 'Install App'}
+      </Button>
     );
   };
 
@@ -94,87 +88,82 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
     <>
       {renderButton()}
 
-      {/* iOS Safari Guided Install Sheet */}
       {showIOSGuide && (
         <div
-          id="pwa-ios-modal-backdrop"
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-in fade-in duration-150"
-          onClick={() => setShowIOSGuide(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="pwa-ios-modal-title"
+          className="fixed inset-0 z-50 bg-[#1f2328]/50 backdrop-blur-xs flex items-center justify-center p-4 print:hidden animate-in fade-in duration-150"
         >
           <div
             id="pwa-ios-modal-content"
-            ref={iosGuideRef}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="pwa-ios-modal-title"
-            className="w-full max-w-sm rounded-2xl bg-white border border-black/10 p-5 shadow-2xl space-y-4 animate-in zoom-in-95 duration-150"
             onClick={(e) => e.stopPropagation()}
+            className="w-[94vw] max-w-sm p-5 rounded-xl bg-white text-[#1f2328] border border-[#d0d7de] shadow-2xl space-y-4"
           >
-            <div className="flex items-center justify-between border-b border-black/5 pb-3">
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-lg bg-amber-500/10 flex items-center justify-center text-amber-600">
-                  <Smartphone className="w-4 h-4" />
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-md bg-[#ddf4ff] border border-[#54aeff]/40 flex items-center justify-center text-[#0969da]">
+                  <DeviceMobileIcon size={18} />
                 </div>
                 <div>
-                  <h3 id="pwa-ios-modal-title" className="text-sm font-semibold text-zinc-900">
+                  <h3 id="pwa-ios-modal-title" className="text-sm font-semibold text-[#1f2328]">
                     Install Kytario
                   </h3>
-                  <p className="text-[11px] text-zinc-600">Add to iPhone or iPad Home Screen</p>
+                  <p className="text-[11px] font-normal text-[#656d76]">
+                    Add to iPhone or iPad Home Screen
+                  </p>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => setShowIOSGuide(false)}
-                className="p-1 rounded-lg text-zinc-400 hover:text-zinc-600 transition-colors"
+              <Button
+                variant="invisible"
+                size="small"
+                leadingVisual={() => <XIcon size={16} />}
                 aria-label="Close"
-              >
-                <X className="w-4 h-4" />
-              </button>
+                onClick={() => setShowIOSGuide(false)}
+              />
             </div>
 
-            <ol className="space-y-3 text-xs text-zinc-600">
+            <ol className="space-y-3 text-xs text-[#1f2328] pt-1">
               <li className="flex items-start gap-2.5">
-                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-zinc-100 text-[11px] font-bold text-zinc-700">
+                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#f6f8fa] border border-[#d0d7de] text-[11px] font-bold text-[#1f2328]">
                   1
                 </span>
-                <span className="leading-relaxed">
+                <span className="leading-relaxed text-[#656d76]">
                   Tap the{' '}
-                  <strong className="text-zinc-900 inline-flex items-center gap-1">
-                    <Share2 className="w-3.5 h-3.5 inline text-blue-500" /> Share
+                  <strong className="text-[#1f2328] inline-flex items-center gap-1 font-semibold">
+                    <ShareIcon size={14} className="inline text-[#0969da]" /> Share
                   </strong>{' '}
-                  button in Safari's navigation bar.
+                  button in Safari&apos;s navigation bar.
                 </span>
               </li>
               <li className="flex items-start gap-2.5">
-                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-zinc-100 text-[11px] font-bold text-zinc-700">
+                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#f6f8fa] border border-[#d0d7de] text-[11px] font-bold text-[#1f2328]">
                   2
                 </span>
-                <span className="leading-relaxed">
+                <span className="leading-relaxed text-[#656d76]">
                   Scroll down the menu and tap{' '}
-                  <strong className="text-zinc-900 inline-flex items-center gap-1">
-                    <PlusSquare className="w-3.5 h-3.5 inline text-zinc-700" /> Add to Home Screen
+                  <strong className="text-[#1f2328] inline-flex items-center gap-1 font-semibold">
+                    <PlusCircleIcon size={14} className="inline text-[#1f2328]" /> Add to Home Screen
                   </strong>
                   .
                 </span>
               </li>
               <li className="flex items-start gap-2.5">
-                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-zinc-100 text-[11px] font-bold text-zinc-700">
+                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#f6f8fa] border border-[#d0d7de] text-[11px] font-bold text-[#1f2328]">
                   3
                 </span>
-                <span className="leading-relaxed">
-                  Tap <strong className="text-zinc-900">Add</strong> in the top right to launch
+                <span className="leading-relaxed text-[#656d76]">
+                  Tap <strong className="text-[#1f2328] font-semibold">Add</strong> in the top right to launch
                   Kytario with full-screen offline access.
                 </span>
               </li>
             </ol>
 
-            <button
-              type="button"
-              onClick={() => setShowIOSGuide(false)}
-              className="w-full py-2 px-3 text-xs font-medium rounded-xl bg-zinc-100 hover:bg-zinc-200 text-zinc-800 transition-colors"
-            >
-              Got it
-            </button>
+            <div className="pt-2 border-t border-[#d0d7de]">
+              <Button variant="primary" onClick={() => setShowIOSGuide(false)} className="w-full">
+                Got it
+              </Button>
+            </div>
           </div>
         </div>
       )}

@@ -1,44 +1,17 @@
-import type { PdfResolution } from '../types';
-
-export interface PdfResolutionProfile {
-  resolution: PdfResolution;
-  /** Max pixel dimension for embedded cover artwork when re-encoding */
-  maxCoverImagePx: number;
-  /** JPEG compression quality (0..1) when re-encoding cover artwork */
-  coverImageJpegQuality: number;
-  /** Whether to downsample/re-encode cover artwork as JPEG to reduce PDF size */
-  reencodeCoverImagesAsJpeg: boolean;
-  /** Integer nearest-neighbor pixel scale for QR PNG encoding (4x sharp vs 1x compact) */
+export interface HighQualityPdfProfile {
+  /** Integer nearest-neighbor pixel scale for QR PNG encoding (4x crisp output) */
   qrPixelScale: number;
-  /** Whether to embed separate Italic & BoldItalic font subsets (4 faces vs 2 base faces) */
+  /** Always embed all 4 font variants (Regular, Bold, Italic, BoldItalic) */
   embedItalicFonts: boolean;
-  /** Whether to pack PDF cross-references & dictionaries into compressed object streams */
+  /** Pack PDF cross-references & dictionaries into compressed object streams */
   useObjectStreams: boolean;
 }
 
-export function getPdfResolutionProfile(resolution?: PdfResolution): PdfResolutionProfile {
-  if (resolution === 'low') {
-    return {
-      resolution: 'low',
-      maxCoverImagePx: 480,
-      coverImageJpegQuality: 0.62,
-      reencodeCoverImagesAsJpeg: true,
-      qrPixelScale: 1,
-      embedItalicFonts: false,
-      useObjectStreams: true,
-    };
-  }
-
-  return {
-    resolution: 'high',
-    maxCoverImagePx: 1600,
-    coverImageJpegQuality: 0.9,
-    reencodeCoverImagesAsJpeg: false,
-    qrPixelScale: 4,
-    embedItalicFonts: true,
-    useObjectStreams: true,
-  };
-}
+export const HIGH_QUALITY_PDF_PROFILE: HighQualityPdfProfile = {
+  qrPixelScale: 4,
+  embedItalicFonts: true,
+  useObjectStreams: true,
+};
 
 /**
  * Minimal uncompressed PNG encoder for QR matrices with configurable nearest-neighbor upscaling.

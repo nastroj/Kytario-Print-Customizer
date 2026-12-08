@@ -48,6 +48,11 @@ export function sanitizePrintSettings(raw: unknown): PrintSettings {
   const pageFormat = isValidPageFormat(parsed.pageFormat)
     ? parsed.pageFormat
     : baseDefaults.pageFormat;
+  const sheetFormat = isValidPageFormat(parsed.sheetFormat) ? parsed.sheetFormat : undefined;
+  const sheetOrientation =
+    parsed.sheetOrientation === 'portrait' || parsed.sheetOrientation === 'landscape'
+      ? parsed.sheetOrientation
+      : undefined;
   const pagesPerSheet = normalizePagesPerSheet(parsed.pagesPerSheet);
   const impositionMode = normalizeImpositionMode(parsed.impositionMode, pagesPerSheet);
   const sheetGapMm =
@@ -58,13 +63,14 @@ export function sanitizePrintSettings(raw: unknown): PrintSettings {
     typeof parsed.cropMarkMarginMm === 'number' && Number.isFinite(parsed.cropMarkMarginMm)
       ? Math.min(25, Math.max(0, parsed.cropMarkMarginMm))
       : baseDefaults.cropMarkMarginMm;
-  const pdfResolution = parsed.pdfResolution === 'low' ? 'low' : 'high';
+  delete parsed.pdfResolution;
 
   return {
     ...baseDefaults,
     ...(parsed as Partial<PrintSettings>),
     pageFormat,
-    pdfResolution,
+    sheetFormat,
+    sheetOrientation,
     pagesPerSheet,
     impositionMode,
     sheetGapMm,

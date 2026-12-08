@@ -74,7 +74,6 @@ describe('pdfProgressTypes', () => {
         ...DEFAULT_PRINT_SETTINGS,
         pageFormat: 'A5',
         orientation: 'landscape',
-        pdfResolution: 'low',
         pagesPerSheet: 2,
         impositionMode: 'booklet',
         showCropMarks: true,
@@ -85,7 +84,6 @@ describe('pdfProgressTypes', () => {
     expect(snapshot.bookTitle).toBe('Zpěvník');
     expect(snapshot.pageFormat).toBe('A5');
     expect(snapshot.orientation).toBe('landscape');
-    expect(snapshot.pdfResolution).toBe('low');
     expect(snapshot.pagesPerSheet).toBe(2);
     expect(snapshot.impositionMode).toBe('booklet');
     expect(snapshot.showCropMarks).toBe(true);
@@ -101,7 +99,6 @@ describe('pdfProgressTypes', () => {
       ...DEFAULT_PRINT_SETTINGS,
       pageFormat: 'A5',
       orientation: 'landscape',
-      pdfResolution: 'low',
       pagesPerSheet: 2,
       impositionMode: 'booklet',
       showCropMarks: true,
@@ -113,7 +110,6 @@ describe('pdfProgressTypes', () => {
       ...DEFAULT_PRINT_SETTINGS,
       pageFormat: 'A4',
       orientation: 'portrait',
-      pdfResolution: 'high',
       pagesPerSheet: 1,
       showCropMarks: false,
       showChords: true,
@@ -121,10 +117,22 @@ describe('pdfProgressTypes', () => {
     expect(diffs).toEqual([
       'A4',
       'Portrait',
-      'High res',
       '1-up',
       'With chords',
       'Print marks off',
     ]);
+
+    const explicitSheetDiffs = getCachedSnapshotDifferences(snapshot, {
+      ...DEFAULT_PRINT_SETTINGS,
+      pageFormat: 'A5',
+      orientation: 'landscape',
+      sheetFormat: 'SRA3',
+      sheetOrientation: 'landscape',
+      pagesPerSheet: 2,
+      impositionMode: 'booklet',
+      showCropMarks: true,
+      showChords: false,
+    });
+    expect(explicitSheetDiffs).toEqual(['Sheet SRA3 Landscape']);
   });
 });

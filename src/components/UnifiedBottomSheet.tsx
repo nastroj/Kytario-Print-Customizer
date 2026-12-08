@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { X } from 'lucide-react';
+import { Button, IconButton } from '@primer/react';
+import { XIcon } from '@primer/octicons-react';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 
 export interface UnifiedBottomSheetProps {
@@ -19,6 +20,7 @@ export interface UnifiedBottomSheetProps {
   bodyRef?: React.RefObject<HTMLDivElement | null>;
   initialFocusRef?: React.RefObject<HTMLElement | null>;
   closeLabel?: string;
+  hideMobileClose?: boolean;
   maxWidthClass?: string;
   children: React.ReactNode;
 }
@@ -40,19 +42,20 @@ export const UnifiedBottomSheet: React.FC<UnifiedBottomSheetProps> = ({
   bodyRef,
   initialFocusRef,
   closeLabel = 'Close',
-  maxWidthClass = 'max-w-2xl',
+  hideMobileClose = false,
+  maxWidthClass = 'max-w-3xl',
   children,
 }) => {
   const sheetRef = useRef<HTMLDivElement>(null);
 
-  // Keep inner content mounted during the 300ms exit transition so the sheet slides down cleanly
+  // Keep inner content mounted during the 260ms exit transition so the sheet slides down cleanly
   const [shouldRenderContent, setShouldRenderContent] = useState(isOpen);
   useEffect(() => {
     if (isOpen) {
       setShouldRenderContent(true);
       return;
     }
-    const timer = window.setTimeout(() => setShouldRenderContent(false), 320);
+    const timer = window.setTimeout(() => setShouldRenderContent(false), 300);
     return () => window.clearTimeout(timer);
   }, [isOpen]);
 
@@ -74,9 +77,13 @@ export const UnifiedBottomSheet: React.FC<UnifiedBottomSheetProps> = ({
   }, []);
 
   const dynamicMaxHeight = useMemo(() => {
-    if (viewportHeight <= 700) return Math.round(viewportHeight * 0.94);
-    if (viewportHeight <= 900) return Math.round(viewportHeight * 0.9);
-    return Math.min(Math.round(viewportHeight * 0.88), 920);
+    if (viewportHeight <= 700) {
+      return Math.max(280, viewportHeight - 12);
+    }
+    if (viewportHeight <= 900) {
+      return Math.max(280, viewportHeight - 20);
+    }
+    return Math.round(viewportHeight * 0.96);
   }, [viewportHeight]);
 
   // Swipe-down to dismiss gesture state
@@ -190,21 +197,21 @@ export const UnifiedBottomSheet: React.FC<UnifiedBottomSheetProps> = ({
 
   return (
     <div
-      className={`fixed inset-0 z-50 flex print:hidden transition-[visibility] duration-300 ${
+      className={`fixed inset-0 z-50 flex print:hidden transition-[visibility] duration-250 ${
         isOpen ? 'visible pointer-events-auto' : 'invisible pointer-events-none'
       }`}
       aria-hidden={!isOpen}
     >
-      {/* Shared Material 3 Backdrop with subtle warm scrim & blur */}
+      {/* GitHub Primer Backdrop Scrim */}
       <div
-        className={`fixed inset-0 bg-stone-950/45 backdrop-blur-xs transition-opacity duration-300 ease-[cubic-bezier(0.2,0,0,1)] ${
+        className={`fixed inset-0 bg-[#1f2328]/45 backdrop-blur-[2px] transition-opacity duration-250 ease-[cubic-bezier(0.2,0,0,1)] ${
           isOpen ? 'opacity-100' : 'opacity-0'
         }`}
         onClick={onClose}
         aria-hidden="true"
       />
 
-      {/* Shared Bottom-Rolling Sheet Container */}
+      {/* GitHub Primer Bottom-Rolling Sheet Container */}
       <div
         ref={sheetRef}
         id={id}
@@ -212,17 +219,17 @@ export const UnifiedBottomSheet: React.FC<UnifiedBottomSheetProps> = ({
         aria-modal="true"
         aria-labelledby={titleId}
         onClick={(e) => e.stopPropagation()}
-        className={`fixed bottom-0 left-1/2 -translate-x-1/2 w-[95vw] sm:w-[92vw] ${maxWidthClass} h-auto bg-[#FAF8F5] text-stone-900 border border-stone-300/80 rounded-t-[32px] shadow-[0_-20px_50px_rgba(28,25,23,0.2)] z-50 flex flex-col min-h-0 overflow-hidden will-change-transform ${
-          isDragging ? '' : 'transition-transform duration-300 ease-[cubic-bezier(0.2,0,0,1)]'
+        className={`fixed bottom-0 left-1/2 -translate-x-1/2 w-[98vw] sm:w-[95vw] ${maxWidthClass} h-auto bg-white text-[#1f2328] border border-[#d0d7de] rounded-t-xl shadow-[0_8px_32px_rgba(31,35,40,0.18)] z-50 flex flex-col min-h-0 overflow-hidden will-change-transform ${
+          isDragging ? '' : 'transition-transform duration-250 ease-[cubic-bezier(0.2,0,0,1)]'
         } ${isOpen ? 'translate-y-0' : 'translate-y-full'}`}
         style={{
           maxHeight: `${dynamicMaxHeight}px`,
           ...(dragOffset > 0 ? { transform: `translate(-50%, ${dragOffset}px)` } : {}),
         }}
       >
-        {/* Material 3 Drag Handle */}
+        {/* Drag Handle */}
         <div
-          className="w-full pt-3.5 pb-2 shrink-0 select-none touch-pan-y cursor-grab active:cursor-grabbing flex justify-center items-center"
+          className="w-full pt-3 pb-1.5 shrink-0 select-none touch-pan-y cursor-grab active:cursor-grabbing flex justify-center items-center"
           {...dragHandlers}
           onClick={() => {
             if (didDragRef.current) {
@@ -233,19 +240,19 @@ export const UnifiedBottomSheet: React.FC<UnifiedBottomSheetProps> = ({
           }}
           title="Click or drag down to close"
         >
-          <div className="w-10 h-1.5 bg-stone-300 hover:bg-stone-400 rounded-full transition-colors" />
+          <div className="w-10 h-1 bg-[#d0d7de] hover:bg-[#afb8c1] rounded-full transition-colors" />
         </div>
 
         {shouldRenderContent && (
           <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-            {/* Sheet Header (Desktop X only on top-right) */}
-            <div className="px-4 sm:px-6 pb-3.5 pt-1 border-b border-stone-200/90 shrink-0 flex items-center justify-between gap-3">
+            {/* Primer Sheet Header */}
+            <div className="px-4 sm:px-6 pb-3 pt-1 border-b border-[#d0d7de] shrink-0 flex items-center justify-between gap-3 bg-white">
               <div
                 className="flex items-center gap-3 min-w-0 flex-1 cursor-grab active:cursor-grabbing select-none touch-pan-y"
                 {...dragHandlers}
               >
                 {icon && (
-                  <div className="w-10 h-10 rounded-2xl bg-amber-100/90 text-amber-800 flex items-center justify-center shrink-0 border border-amber-300/50">
+                  <div className="w-9 h-9 rounded-md bg-[#ddf4ff] text-[#0969da] border border-[#54aeff]/40 flex items-center justify-center shrink-0">
                     {icon}
                   </div>
                 )}
@@ -253,28 +260,27 @@ export const UnifiedBottomSheet: React.FC<UnifiedBottomSheetProps> = ({
                   <div className="flex items-center gap-2">
                     <h2
                       id={titleId}
-                      className="text-base sm:text-lg font-bold text-stone-900 leading-tight truncate"
+                      className="text-base font-semibold text-[#1f2328] leading-tight truncate"
                     >
                       {title}
                     </h2>
                     {headerExtra}
                   </div>
                   {subtitle && (
-                    <div className="text-xs text-stone-500 mt-0.5 truncate font-medium">{subtitle}</div>
+                    <div className="text-xs text-[#656d76] mt-0.5 truncate">{subtitle}</div>
                   )}
                 </div>
               </div>
 
               {/* Desktop-only Top Close Button (>= 768px) */}
-              <button
-                type="button"
-                onClick={onClose}
-                className="hidden md:flex w-9 h-9 rounded-full bg-[#F0ECE4] hover:bg-[#E6E0D4] active:bg-[#DDD5C5] text-stone-600 hover:text-stone-900 transition-colors items-center justify-center cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600"
-                title={closeLabel}
-                aria-label={closeLabel}
-              >
-                <X className="w-4 h-4" />
-              </button>
+              <div className="hidden md:flex shrink-0">
+                <IconButton
+                  variant="invisible"
+                  icon={XIcon}
+                  onClick={onClose}
+                  aria-label={closeLabel}
+                />
+              </div>
             </div>
 
             {/* Optional Alert / Status Banner */}
@@ -286,33 +292,36 @@ export const UnifiedBottomSheet: React.FC<UnifiedBottomSheetProps> = ({
             {/* Scrollable Body */}
             <div
               ref={bodyRef}
-              className={`flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-6 py-4 ${bodyClassName}`}
+              className={`flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-6 py-4 bg-[#f6f8fa] ${bodyClassName}`}
             >
               {children}
             </div>
 
-            {/* Sticky Bottom Footer: renders on desktop when `footer` exists, and ALWAYS renders on mobile for bottom-only Close (X) */}
+            {/* Sticky Bottom Footer: renders on desktop when `footer` exists, and on mobile for footer or Close */}
             <div
               className={`${
-                footer ? 'flex flex-col sm:flex-row' : 'flex md:hidden'
-              } px-4 sm:px-6 py-3.5 border-t border-stone-200/90 bg-[#F4F0E8] shrink-0 items-stretch sm:items-center justify-between gap-3 ${footerClassName}`}
+                footer ? 'flex flex-col md:flex-row' : 'flex md:hidden'
+              } px-4 sm:px-6 py-3 border-t border-[#d0d7de] bg-white shrink-0 items-stretch md:items-center justify-between gap-2.5 ${footerClassName}`}
               style={{
-                paddingBottom: 'max(0.875rem, calc(0.5rem + env(safe-area-inset-bottom, 0px)))',
+                paddingBottom: 'max(0.75rem, calc(0.5rem + env(safe-area-inset-bottom, 0px)))',
               }}
             >
               <div className="flex-1 min-w-0">{footer}</div>
 
-              {/* Mobile-only Bottom Close Button (< 768px) */}
-              <button
-                type="button"
-                onClick={onClose}
-                className="flex md:hidden items-center justify-center gap-1.5 w-full sm:w-auto min-w-[44px] min-h-[44px] px-4 rounded-2xl bg-[#EAE4D9] hover:bg-[#DFD7C8] active:bg-[#D5CCB9] text-stone-800 text-xs font-semibold transition-colors cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600"
-                title={closeLabel}
-                aria-label={closeLabel}
-              >
-                <X className="w-4 h-4" />
-                <span>Close</span>
-              </button>
+              {/* Mobile-only Bottom Close Button (< 768px) unless sheet renders its own single-row footer */}
+              {!hideMobileClose && (
+                <div className="flex md:hidden justify-end shrink-0">
+                  <Button
+                    variant="default"
+                    size="medium"
+                    leadingVisual={XIcon}
+                    onClick={onClose}
+                    aria-label={closeLabel}
+                  >
+                    Close
+                  </Button>
+                </div>
+              )}
             </div>
           </div>
         )}

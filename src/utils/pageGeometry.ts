@@ -280,6 +280,12 @@ export function getSheetGrid(
 }
 
 export interface LogicalPageMetrics {
+  // Logical songbook page
+  pageFormat: PageFormat;
+  pageOrientation: 'portrait' | 'landscape';
+  pageWidthMm: number;
+  pageHeightMm: number;
+
   // Physical output sheet
   sheetFormat: PageFormat;
   sheetOrientation: 'portrait' | 'landscape';
@@ -313,7 +319,8 @@ export interface LogicalPageMetrics {
   cellHeightPt: number;
 
   // Virtual logical page dimensions passed to layoutEngine / SongDisplay / Toc / Cover
-  // Equals cell dimensions when cell is >= 135mm on shortest side; scaled up proportionally for tiny multi-up cells.
+  // Equals cell dimensions when sheetFormat/sheetOrientation are omitted (scaling up tiny cells);
+  // equals chosen pageFormat/orientation when explicit sheetFormat/sheetOrientation are set.
   logicalScaleFactor: number;
   cellFitScale: number;
   logicalWidthMm: number;
@@ -337,10 +344,20 @@ function clampNumber(val: unknown, fallback: number, min: number, max: number): 
 }
 
 export function getLogicalPageMetrics(settings?: Partial<PrintSettings>): LogicalPageMetrics {
-  const sheet = getPaperDimensions(
+  const pageDims = getPaperDimensions(
     settings?.pageFormat ?? 'A4',
     settings?.orientation ?? 'portrait',
   );
+  const hasExplicitSheet = Boolean(settings?.sheetFormat || settings?.sheetOrientation);
+  const resolvedSheetFormat = isValidPageFormat(settings?.sheetFormat)
+    ? settings!.sheetFormat!
+    : pageDims.format;
+  const resolvedSheetOrientation =
+    settings?.sheetOrientation === 'portrait' || settings?.sheetOrientation === 'landscape'
+      ? settings.sheetOrientation
+      : pageDims.orientation;
+  const sheet = getPaperDimensions(resolvedSheetFormat, resolvedSheetOrientation);
+
   const pagesPerSheet = normalizePagesPerSheet(settings?.pagesPerSheet);
   const impositionMode = normalizeImpositionMode(settings?.impositionMode, pagesPerSheet);
   const { cols, rows } = getSheetGrid(pagesPerSheet, sheet.orientation);
@@ -361,18 +378,43 @@ export function getLogicalPageMetrics(settings?: Partial<PrintSettings>): Logica
   const cellWidthMm = usableSheetW / cols;
   const cellHeightMm = usableSheetH / rows;
 
-  const minCellEdgeMm = Math.min(cellWidthMm, cellHeightMm);
-  const rawScale =
-    minCellEdgeMm < MIN_LOGICAL_SHORT_EDGE_MM ? MIN_LOGICAL_SHORT_EDGE_MM / minCellEdgeMm : 1;
-  const logicalScaleFactor = Math.min(MAX_LOGICAL_SCALE_FACTOR, Math.max(1, rawScale));
-  const cellFitScale = 1 / logicalScaleFactor;
+  let logicalScaleFactor: number;
+  let cellFitScale: number;
+  let logicalWidthMm: number;
+  let logicalHeightMm: number;
+  let logicalOrientation: 'portrait' | 'landscape';
+  let isComposedSheet: boolean;
 
-  const logicalWidthMm = cellWidthMm * logicalScaleFactor;
-  const logicalHeightMm = cellHeightMm * logicalScaleFactor;
-  const logicalOrientation: 'portrait' | 'landscape' =
-    logicalWidthMm >= logicalHeightMm ? 'landscape' : 'portrait';
+  if (hasExplicitSheet) {
+    logicalWidthMm = pageDims.widthMm;
+    logicalHeightMm = pageDims.heightMm;
+    logicalOrientation = pageDims.orientation;
+    cellFitScale = Math.min(cellWidthMm / logicalWidthMm, cellHeightMm / logicalHeightMm);
+    logicalScaleFactor = cellFitScale > 0 ? 1 / cellFitScale : 1;
+    isComposedSheet =
+      pagesPerSheet > 1 ||
+      hasMarks ||
+      sheet.format !== pageDims.format ||
+      sheet.orientation !== pageDims.orientation;
+  } else {
+    const minCellEdgeMm = Math.min(cellWidthMm, cellHeightMm);
+    const rawScale =
+      minCellEdgeMm < MIN_LOGICAL_SHORT_EDGE_MM ? MIN_LOGICAL_SHORT_EDGE_MM / minCellEdgeMm : 1;
+    logicalScaleFactor = Math.min(MAX_LOGICAL_SCALE_FACTOR, Math.max(1, rawScale));
+    cellFitScale = 1 / logicalScaleFactor;
+
+    logicalWidthMm = cellWidthMm * logicalScaleFactor;
+    logicalHeightMm = cellHeightMm * logicalScaleFactor;
+    logicalOrientation = logicalWidthMm >= logicalHeightMm ? 'landscape' : 'portrait';
+    isComposedSheet = pagesPerSheet > 1 || hasMarks;
+  }
 
   return {
+    pageFormat: pageDims.format,
+    pageOrientation: pageDims.orientation,
+    pageWidthMm: pageDims.widthMm,
+    pageHeightMm: pageDims.heightMm,
+
     sheetFormat: sheet.format,
     sheetOrientation: sheet.orientation,
     sheetWidthMm: sheet.widthMm,
@@ -393,7 +435,7 @@ export function getLogicalPageMetrics(settings?: Partial<PrintSettings>): Logica
     gapMm,
     showCropMarks,
     showRegistrationMarks,
-    isComposedSheet: pagesPerSheet > 1 || hasMarks,
+    isComposedSheet,
 
     cellWidthMm,
     cellHeightMm,
@@ -475,6 +517,10 @@ export interface SheetCellAssignment {
   yMm: number;
   widthMm: number;
   heightMm: number;
+  renderXMm: number;
+  renderYMm: number;
+  renderWidthMm: number;
+  renderHeightMm: number;
   logicalPageIndex: number | null;
 }
 
@@ -494,21 +540,45 @@ export function buildSheetAssignments(
     return { metrics, sheets: [] };
   }
 
-  const { cols, rows, outerMarginMm, gapMm, cellWidthMm, cellHeightMm, impositionMode } = metrics;
+  const {
+    cols,
+    rows,
+    outerMarginMm,
+    gapMm,
+    cellWidthMm,
+    cellHeightMm,
+    logicalWidthMm,
+    logicalHeightMm,
+    cellFitScale,
+    impositionMode,
+  } = metrics;
+
+  const renderWidthMm = Math.min(cellWidthMm, logicalWidthMm * cellFitScale);
+  const renderHeightMm = Math.min(cellHeightMm, logicalHeightMm * cellFitScale);
+  const insetXMm = Math.max(0, (cellWidthMm - renderWidthMm) / 2);
+  const insetYMm = Math.max(0, (cellHeightMm - renderHeightMm) / 2);
 
   const makeCell = (
     col: number,
     row: number,
     logicalPageIndex: number | null,
-  ): SheetCellAssignment => ({
-    col,
-    row,
-    xMm: outerMarginMm + col * (cellWidthMm + gapMm),
-    yMm: outerMarginMm + row * (cellHeightMm + gapMm),
-    widthMm: cellWidthMm,
-    heightMm: cellHeightMm,
-    logicalPageIndex,
-  });
+  ): SheetCellAssignment => {
+    const xMm = outerMarginMm + col * (cellWidthMm + gapMm);
+    const yMm = outerMarginMm + row * (cellHeightMm + gapMm);
+    return {
+      col,
+      row,
+      xMm,
+      yMm,
+      widthMm: cellWidthMm,
+      heightMm: cellHeightMm,
+      renderXMm: xMm + insetXMm,
+      renderYMm: yMm + insetYMm,
+      renderWidthMm,
+      renderHeightMm,
+      logicalPageIndex,
+    };
+  };
 
   if (impositionMode === 'booklet' && metrics.pagesPerSheet === 2) {
     const bookletSpecs = buildBookletSheetOrder(totalLogicalPages, pinLastPageToBack);

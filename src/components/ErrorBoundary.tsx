@@ -1,5 +1,5 @@
 import { Component, ErrorInfo, ReactNode } from 'react';
-import { AlertCircle, RotateCcw } from 'lucide-react';
+import { AlertIcon, SyncIcon } from '@primer/octicons-react';
 
 interface Props {
   children: ReactNode;
@@ -31,28 +31,29 @@ export class ErrorBoundary extends Component<Props, State> {
   public render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen bg-zinc-100 flex items-center justify-center p-4">
-          <div className="max-w-md w-full bg-white rounded-2xl shadow-xl border border-black/10 p-6 text-center space-y-4">
-            <div className="w-12 h-12 bg-red-100 text-red-600 rounded-lg flex items-center justify-center mx-auto">
-              <AlertCircle className="w-6 h-6" />
+        <div className="min-h-screen bg-[#f6f8fa] flex items-center justify-center p-4 font-sans text-[#1f2328]">
+          <div className="max-w-md w-full bg-white rounded-xl shadow-lg border border-[#d0d7de] p-6 text-center space-y-4">
+            <div className="w-12 h-12 bg-[#ffebe9] text-[#cf222e] border border-[#ff8182]/50 rounded-lg flex items-center justify-center mx-auto">
+              <AlertIcon size={24} />
             </div>
-            <h2 className="text-lg font-bold text-zinc-900">Something went wrong</h2>
-            <p className="text-xs text-zinc-600">
+            <h2 className="text-lg font-semibold text-[#1f2328]">Something went wrong</h2>
+            <p className="text-xs text-[#656d76]">
               {this.state.error?.message ||
                 'An unexpected error occurred while rendering the application.'}
             </p>
             <div className="pt-2">
               <button
+                type="button"
                 onClick={() => {
                   try {
                     localStorage.clear();
                   } catch {}
                   window.location.reload();
                 }}
-                className="w-full bg-zinc-900 hover:bg-zinc-800 text-white font-semibold py-2.5 px-4 rounded-lg text-xs transition-colors flex items-center justify-center gap-2 cursor-pointer shadow-sm"
+                className="w-full bg-[#1f883d] hover:bg-[#1a7f37] text-white font-semibold py-2.5 px-4 rounded-md text-xs transition-colors flex items-center justify-center gap-2 cursor-pointer shadow-sm"
               >
-                <RotateCcw className="w-4 h-4" />
-                <span>Reset Data & Reload App</span>
+                <SyncIcon size={16} />
+                <span>Reset Data &amp; Reload App</span>
               </button>
             </div>
           </div>

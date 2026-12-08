@@ -11,6 +11,8 @@ export const STORAGE_KEYS = {
   SETTINGS: 'kytario-print-settings-v2',
   /** Auto-saved unapplied print settings draft for crash recovery. */
   DRAFT_SETTINGS: 'kytario-draft-settings-v2',
+  /** User-created custom print settings presets. */
+  SETTINGS_PRESETS: 'kytario-settings-presets-v1',
   /** Cached songbook JSON (localStorage mirror of IndexedDB). */
   CACHED_SONGBBOOK: 'kytario-cached-songbook',
   /** Legacy keys — removed on startup during storage cleanup. */
@@ -26,7 +28,6 @@ export const STORAGE_KEYS = {
 export const DEFAULT_PRINT_SETTINGS: PrintSettings = {
   pageFormat: 'A4',
   orientation: 'landscape',
-  pdfResolution: 'high',
   pagesPerSheet: 1,
   impositionMode: 'sequential',
   sheetGapMm: 0,

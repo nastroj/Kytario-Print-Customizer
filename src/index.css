@@ -4,8 +4,8 @@
 
 @theme {
   --font-sans:
-    'Inter', 'inter Fallback', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji',
-    'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
+    -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif,
+    'Apple Color Emoji', 'Segoe UI Emoji';
   --breakpoint-xs: 400px;
 }
 
@@ -196,7 +196,10 @@
 
   html,
   body,
-  #root {
+  #root,
+  [data-color-mode],
+  [data-portal-root],
+  .fui-FluentProvider {
     margin: 0 !important;
     padding: 0 !important;
     background: #ffffff !important;
@@ -435,29 +438,6 @@
   }
 }
 
-/* Settings Bottom Sheet Control Sizing */
-#mobile-settings-sidebar select,
-#mobile-settings-sidebar input[type='text']:not(.bg-transparent),
-#mobile-settings-sidebar textarea {
-  font-size: 0.875rem;
-  line-height: 1.25rem;
-}
-
-#mobile-settings-sidebar select {
-  padding: 0.5rem 2rem 0.5rem 0.75rem;
-  min-height: 2.5rem;
-}
-
-#pageFormat-bottom-sheet,
-#pageNumberPosition-bottom-sheet,
-#indexSortOrder-bottom-sheet {
-  width: min(12.5rem, 52vw);
-}
-
-#mobile-settings-sidebar input[type='text']:not(.bg-transparent),
-#mobile-settings-sidebar textarea {
-  padding: 0.5rem 0.75rem;
-}
 
 /* Prevent browser scroll anchoring jumps and bounce-back on rapid or programmatic scrolling */
 .print-scroll-container,

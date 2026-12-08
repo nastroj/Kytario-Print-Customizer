@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Minus, Plus } from 'lucide-react';
+import { PlusIcon, DashIcon } from '@primer/octicons-react';
 
 export interface StepperProps {
   id: string;
@@ -95,7 +95,7 @@ export const Stepper = React.memo(function Stepper({
 
   return (
     <div
-      className={`flex items-center border border-stone-300/80 bg-[#EAE4D9] hover:bg-[#E2DBD0] rounded-xl overflow-hidden shrink-0 focus-within:ring-2 focus-within:ring-amber-600 transition-colors ${
+      className={`inline-flex items-center rounded-md border border-[#d0d7de] bg-white overflow-hidden shrink-0 focus-within:border-[#0969da] focus-within:ring-1 focus-within:ring-[#0969da] transition-colors shadow-2xs ${
         disabled ? 'opacity-50 pointer-events-none' : ''
       } ${className}`}
     >
@@ -103,13 +103,13 @@ export const Stepper = React.memo(function Stepper({
         type="button"
         onClick={handleDecrement}
         disabled={disabled || value <= min}
-        className="w-8 h-8 flex items-center justify-center text-stone-700 hover:bg-[#DFD7C8] hover:text-stone-900 active:bg-[#D5CCB9] disabled:opacity-30 disabled:hover:bg-transparent transition-colors cursor-pointer"
         title="Decrease value"
         aria-label={ariaLabel ? `Decrease ${ariaLabel}` : 'Decrease value'}
+        className="w-[28px] h-[28px] flex items-center justify-center text-[#656d76] hover:text-[#1f2328] hover:bg-[#f6f8fa] active:bg-[#eaeef2] disabled:opacity-40 transition-colors cursor-pointer"
       >
-        <Minus className="w-3.5 h-3.5" />
+        <DashIcon size={14} />
       </button>
-      <div className="relative flex items-center">
+      <div className="flex items-center border-x border-[#d0d7de] bg-[#f6f8fa] px-1 h-[28px]">
         <input
           id={id}
           type="text"
@@ -138,11 +138,11 @@ export const Stepper = React.memo(function Stepper({
               handleDecrement();
             }
           }}
-          className="w-8 text-center py-0.5 text-xs font-semibold tabular-nums text-stone-900 bg-transparent focus:outline-none"
+          className="w-8 text-center py-0.5 text-xs font-semibold tabular-nums text-[#1f2328] bg-transparent focus:outline-none"
           aria-label={ariaLabel || 'Numeric value'}
         />
         {suffix && (
-          <span className="text-[10px] text-stone-500 -ml-1 pr-1 pointer-events-none select-none">
+          <span className="text-[10px] text-[#656d76] pr-0.5 pointer-events-none select-none">
             {suffix}
           </span>
         )}
@@ -151,11 +151,11 @@ export const Stepper = React.memo(function Stepper({
         type="button"
         onClick={handleIncrement}
         disabled={disabled || value >= max}
-        className="w-8 h-8 flex items-center justify-center text-stone-700 hover:bg-[#DFD7C8] hover:text-stone-900 active:bg-[#D5CCB9] disabled:opacity-30 disabled:hover:bg-transparent transition-colors cursor-pointer"
         title="Increase value"
         aria-label={ariaLabel ? `Increase ${ariaLabel}` : 'Increase value'}
+        className="w-[28px] h-[28px] flex items-center justify-center text-[#656d76] hover:text-[#1f2328] hover:bg-[#f6f8fa] active:bg-[#eaeef2] disabled:opacity-40 transition-colors cursor-pointer"
       >
-        <Plus className="w-3.5 h-3.5" />
+        <PlusIcon size={14} />
       </button>
     </div>
   );

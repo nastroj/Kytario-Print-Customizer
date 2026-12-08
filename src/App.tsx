@@ -18,24 +18,30 @@ import { getChangedSettingsList } from './components/UnappliedSettingsBanner';
 import { Song, SongbookData, PrintSettings, ZoomMode } from './types';
 import type { JsonValue, RawLike } from './types/rawSongbook';
 import {
-  CheckCircle2,
-  AlertCircle,
-  SlidersHorizontal,
-  FolderOpen,
-  FileDown,
-  Loader2,
-  ChevronUp,
-  ChevronLeft,
-  ChevronRight,
-  Minus,
-  Plus,
-  RotateCcw,
-  Maximize2,
-  BookOpen,
-  ListFilter,
-  History,
-  Trash2,
-} from 'lucide-react';
+  Button,
+  Flash,
+  Spinner,
+} from '@primer/react';
+import {
+  ZoomOutIcon,
+  ZoomInIcon,
+  SyncIcon,
+  ScreenFullIcon,
+  ChevronUpIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  FileDirectoryIcon,
+  GearIcon,
+  BookIcon,
+  FilterIcon,
+  FileCodeIcon,
+  DownloadIcon,
+  HistoryIcon,
+  TrashIcon,
+  XIcon,
+  CheckCircleFillIcon,
+  AlertFillIcon,
+} from '@primer/octicons-react';
 import {
   safeParseSongbookJson,
   normalizeSongbookData,
@@ -91,6 +97,7 @@ import { PasteImportPanel } from './components/import/PasteImportPanel';
 import { FileDropzonePanel } from './components/import/FileDropzonePanel';
 import { ResetSongbookDialog } from './components/ResetSongbookDialog';
 import { LoadLastSongbookDialog } from './components/LoadLastSongbookDialog';
+import { ExportPdfModal, type PressExportSettings } from './components/ExportPdfModal';
 
 const defaultSettings: PrintSettings = DEFAULT_PRINT_SETTINGS;
 
@@ -165,6 +172,7 @@ export default function App() {
   const [pendingProjectSelection, setPendingProjectSelection] =
     useState<ProjectSongbookSelectionResult | null>(null);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+  const [isExportModalOpen, setIsExportModalOpen] = useState(false);
   const [isSongNavOpen, setIsSongNavOpen] = useState(false);
   const [isSongSelectionOpen, setIsSongSelectionOpen] = useState(false);
   const [scrollToTopAction, setScrollToTopAction] = useState<(() => void) | null>(null);
@@ -296,7 +304,6 @@ export default function App() {
     setZoomMode('custom');
   }, []);
 
-  const [isDesktopSidebarCollapsed, setIsDesktopSidebarCollapsed] = useState(false);
   const [isLoadingJson, setIsLoadingJson] = useState(false);
   const [toast, setToast] = useState<{
     message: string;
@@ -647,7 +654,6 @@ export default function App() {
     generatePdf: generateWorkerPdf,
     preRenderPdf: preRenderWorkerPdf,
     downloadCachedPdf: downloadWorkerCachedPdf,
-    inspectCachedPdf: inspectWorkerCachedPdf,
     invalidateCachedPdf: invalidateWorkerCachedPdf,
     cancelPdfGeneration: cancelWorkerPdf,
     cancelSilentPreRender: cancelSilentWorkerPreRender,
@@ -805,9 +811,92 @@ export default function App() {
     ],
   );
 
-  const handleOpenResetModal = useCallback(() => {
-    setIsConfirmResetOpen(true);
-  }, []);
+  const hasCachedPdfMatch = useCallback(
+    (candidate: PrintSettings): boolean => {
+      if (!exportData || !workerCachedPdf) return false;
+      return workerCachedPdf.fingerprint === computeFingerprint(exportData, candidate);
+    },
+    [exportData, workerCachedPdf, computeFingerprint],
+  );
+
+  const handleConfirmExportFromModal = useCallback(
+    async (pressSettings: PressExportSettings, forceRegenerate: boolean = false) => {
+      if (!exportData) return;
+
+      const nextSettings: PrintSettings = {
+        ...settings,
+        ...pressSettings,
+      };
+
+      const pressChanged =
+        settings.pageFormat !== pressSettings.pageFormat ||
+        settings.orientation !== pressSettings.orientation ||
+        (settings.sheetFormat ?? settings.pageFormat) !==
+          (pressSettings.sheetFormat ?? pressSettings.pageFormat) ||
+        (settings.sheetOrientation ?? settings.orientation) !==
+          (pressSettings.sheetOrientation ?? pressSettings.orientation) ||
+        (settings.pagesPerSheet ?? 1) !== (pressSettings.pagesPerSheet ?? 1) ||
+        (settings.impositionMode ?? 'sequential') !==
+          (pressSettings.impositionMode ?? 'sequential') ||
+        (settings.sheetGapMm ?? 0) !== (pressSettings.sheetGapMm ?? 0) ||
+        Boolean(settings.showCropMarks) !== Boolean(pressSettings.showCropMarks) ||
+        Boolean(settings.showRegistrationMarks) !== Boolean(pressSettings.showRegistrationMarks) ||
+        (settings.cropMarkMarginMm ?? 6) !== (pressSettings.cropMarkMarginMm ?? 6);
+
+      if (pressChanged) {
+        setSettings(nextSettings);
+        setDraftSettings((prev) => ({
+          ...prev,
+          ...pressSettings,
+        }));
+        try {
+          localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(nextSettings));
+        } catch (err) {
+          console.warn('Auto-save press settings error:', err);
+        }
+      }
+
+      const targetFingerprint = computeFingerprint(exportData, nextSettings);
+      setIsExportModalOpen(false);
+
+      if (
+        !forceRegenerate &&
+        !hasUnappliedSettings &&
+        workerCachedPdf?.fingerprint === targetFingerprint &&
+        downloadWorkerCachedPdf()
+      ) {
+        showToast(
+          `Downloading ready PDF (${workerCachedPdf?.filename || 'Songbook'})`,
+          'success',
+        );
+        return;
+      }
+
+      try {
+        lastPreRenderFingerprintRef.current = targetFingerprint;
+        showToast(
+          isPreRenderingWorkerPdf && !forceRegenerate && !pressChanged
+            ? 'Finishing background PDF build...'
+            : 'Starting PDF generation... compiling pages in background thread.',
+          'info',
+        );
+        await generateWorkerPdf(exportData, nextSettings, targetFingerprint);
+      } catch (err: any) {
+        showToast(err?.message || 'Background PDF generation failed', 'error');
+      }
+    },
+    [
+      exportData,
+      settings,
+      hasUnappliedSettings,
+      workerCachedPdf,
+      downloadWorkerCachedPdf,
+      computeFingerprint,
+      isPreRenderingWorkerPdf,
+      generateWorkerPdf,
+      showToast,
+    ],
+  );
 
   const handleCloseResetModal = useCallback(() => {
     setIsConfirmResetOpen(false);
@@ -823,14 +912,9 @@ export default function App() {
 
   const handleOpenSettings = useCallback(() => {
     setIsMobileSidebarOpen(true);
-    setIsDesktopSidebarCollapsed(false);
   }, []);
 
   // Close Settings/ToC/Songs sheets and Reset dialog cleanly via UnifiedBottomSheet / useFocusTrap
-
-  const handleSidebarDownloadPdf = useCallback(() => {
-    handleDownloadPdf();
-  }, [handleDownloadPdf]);
 
   const handleApplySettings = (newSettings: any) => {
     if (!newSettings || typeof newSettings !== 'object' || 'nativeEvent' in newSettings) {
@@ -1216,12 +1300,6 @@ export default function App() {
     [],
   );
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (!e.target.files || e.target.files.length === 0) return;
-    processUploadedFiles(e.target.files);
-    e.target.value = '';
-  };
-
   const handlePasteSubmit = () => {
     if (!pastedJson.trim()) {
       setErrorMessage('Please paste JSON content first.');
@@ -1488,6 +1566,7 @@ export default function App() {
     setRecoveryNotice(null);
     setIsLoadingJson(false);
     setIsMobileSidebarOpen(false);
+    setIsExportModalOpen(false);
 
     // The previous songbook cache is cleared asynchronously by the persist
     // effect when `songbookData` becomes null — no synchronous localStorage
@@ -1513,7 +1592,7 @@ export default function App() {
 
   if (!songbookData) {
     return (
-      <div className="min-h-screen bg-[#F4F0E8] flex items-center justify-center p-3 sm:p-6 md:p-8 relative font-sans text-stone-900">
+      <div className="min-h-screen bg-[#F5F5F5] flex items-center justify-center p-3 sm:p-6 md:p-8 relative font-sans text-[#242424]">
         {/* Prompt: Load the last used songbook after a page reload */}
         <LoadLastSongbookDialog
           isOpen={showLoadLastPrompt}
@@ -1567,30 +1646,31 @@ export default function App() {
           variant="overlay"
         />
 
-        <main className="max-w-xl w-full bg-[#FAF8F5] rounded-[32px] shadow-xl border border-stone-300/80 p-6 sm:p-8 md:p-10 space-y-6 sm:space-y-7 relative z-10 backdrop-blur-xs">
+        <main className="max-w-xl w-full bg-white rounded-xl shadow-lg border border-[#E0E0E0] p-6 sm:p-8 space-y-6 relative z-10">
           <div className="text-center space-y-3">
             <div className="flex items-center justify-center mx-auto">
-              <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-amber-100/90 border border-amber-300/60 shadow-xs flex items-center justify-center text-amber-800 p-2.5">
+              <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl bg-[#EBF3FC] border border-[#CFE4FA] shadow-xs flex items-center justify-center text-[#0F6CBD] p-2.5">
                 <KytarioLogo className="w-full h-full" />
               </div>
             </div>
             <div className="flex flex-wrap items-center justify-center gap-2">
-              <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-stone-900">
+              <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-[#242424]">
                 Kytario Print Customizer
               </h1>
-              <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300/70">
+              <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-[#F5F5F5] text-[#424242] border border-[#E0E0E0] tabular-nums">
                 v{APP_CONFIG.APP_VERSION}
               </span>
             </div>
-            <p className="text-stone-600 text-xs sm:text-sm max-w-md mx-auto leading-relaxed">
-              Transform your Kytario songbook into professional print-ready PDF pages with automatic Table of Contents, chords, and clean formatting.
+            <p className="text-[#616161] text-xs sm:text-sm max-w-md mx-auto leading-relaxed">
+              Transform your Kytario songbook into professional print-ready PDF pages with automatic
+              Table of Contents, chords, and clean formatting.
             </p>
             <div className="pt-1 flex justify-center">
               <PWAInstallButton variant="primary" />
             </div>
           </div>
 
-          <div className="bg-[#F4F0E8] p-1.5 rounded-2xl border border-stone-300/80 shadow-inner">
+          <div className="bg-[#FAFAFA] p-1 rounded-lg border border-[#E0E0E0]">
             <ImportTabs
               activeTab={activeTab}
               onTabChange={(tab) => {
@@ -1603,14 +1683,9 @@ export default function App() {
 
           {/* Global import error live region for screen readers */}
           {errorMessage && (
-            <div
-              role="alert"
-              aria-live="assertive"
-              className="p-4 bg-red-50 border border-red-200/90 rounded-2xl flex items-start gap-3 text-red-800 text-xs sm:text-sm shadow-xs"
-            >
-              <AlertCircle className="w-5 h-5 shrink-0 text-red-600 mt-0.5" aria-hidden="true" />
-              <div className="flex-1 leading-relaxed">{errorMessage}</div>
-            </div>
+            <Flash variant="danger">
+              {errorMessage}
+            </Flash>
           )}
 
           <div
@@ -1674,13 +1749,13 @@ export default function App() {
           </div>
 
           {offlineSongbooks.length > 0 && (
-            <div className="pt-5 border-t border-stone-300/80 space-y-3">
+            <div className="pt-5 border-t border-[#d0d7de] space-y-3">
               <div className="flex items-center justify-between">
-                <h2 className="text-xs font-bold uppercase tracking-wider text-stone-700 flex items-center gap-1.5">
-                  <History className="w-4 h-4 text-stone-500" aria-hidden="true" />
+                <h2 className="text-xs font-semibold uppercase tracking-wider text-[#1f2328] flex items-center gap-1.5">
+                  <HistoryIcon size={16} className="text-[#0969da]" aria-hidden="true" />
                   <span>Saved Offline Songbooks</span>
                 </h2>
-                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[#EAE4D9] text-stone-700">
+                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-[#f6f8fa] border border-[#d0d7de] text-[#1f2328] tabular-nums">
                   {offlineSongbooks.length} cached
                 </span>
               </div>
@@ -1688,38 +1763,37 @@ export default function App() {
                 {offlineSongbooks.map((entry) => (
                   <li
                     key={entry.id}
-                    className="flex items-center justify-between gap-3 p-3 rounded-2xl bg-[#F4F0E8] border border-stone-300/80 hover:border-amber-500/50 hover:bg-[#EFE9DD] transition-all"
+                    className="flex items-center justify-between gap-3 p-3 rounded-lg bg-[#f6f8fa] border border-[#d0d7de] hover:border-[#0969da] transition-colors"
                   >
                     <button
                       type="button"
                       onClick={() => handleOpenOfflineSongbook(entry.id)}
                       className="flex-1 min-w-0 text-left cursor-pointer group"
                     >
-                      <div className="text-xs sm:text-sm font-semibold text-stone-900 truncate group-hover:text-amber-700 transition-colors">
+                      <div className="text-xs sm:text-sm font-semibold text-[#1f2328] truncate group-hover:text-[#0969da] transition-colors">
                         {entry.title}
                       </div>
-                      <div className="text-[11px] text-stone-500 truncate mt-0.5">
+                      <div className="text-[11px] text-[#656d76] truncate mt-0.5">
                         {entry.songCount} {entry.songCount === 1 ? 'song' : 'songs'}
                         {entry.shortUrl ? ` • ${entry.shortUrl}` : ''}
                       </div>
                     </button>
                     <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
+                      <Button
+                        variant="primary"
+                        size="small"
                         onClick={() => handleOpenOfflineSongbook(entry.id)}
-                        className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-[#1C1917] hover:bg-stone-800 text-[#FAF8F5] transition-colors cursor-pointer shadow-xs min-h-[36px] flex items-center"
                       >
                         Open
-                      </button>
-                      <button
-                        type="button"
+                      </Button>
+                      <Button
+                        variant="invisible"
+                        size="small"
+                        leadingVisual={() => <TrashIcon size={14} />}
                         onClick={() => handleRemoveOfflineSongbook(entry.id)}
                         title={`Remove "${entry.title}" from offline cache`}
                         aria-label={`Remove "${entry.title}" from offline cache`}
-                        className="p-2 rounded-xl text-stone-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer min-h-[36px] min-w-[36px] flex items-center justify-center"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                      />
                     </div>
                   </li>
                 ))}
@@ -1736,11 +1810,11 @@ export default function App() {
   const songCount = (songbookData.songs || songbookData.items || []).length;
 
   return (
-    <div className="flex h-screen h-[100dvh] min-h-[100dvh] bg-zinc-50 text-zinc-900 overflow-hidden font-sans relative print:h-auto print:min-h-0 print:overflow-visible print:block print:bg-white print:text-black print:p-0 print:m-0">
+    <div className="flex h-screen h-[100dvh] min-h-[100dvh] bg-[#F5F5F5] text-[#242424] overflow-hidden font-sans relative print:h-auto print:min-h-0 print:overflow-visible print:block print:bg-white print:text-black print:p-0 print:m-0">
       {/* Keyboard users can jump straight to the songbook preview, skipping the sidebar controls */}
       <a
         href="#main-preview"
-        className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-[200] focus:px-4 focus:py-2 focus:bg-white focus:text-zinc-900 focus:rounded-lg focus:shadow-lg focus:text-sm focus:font-semibold print:hidden"
+        className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-[200] focus:px-4 focus:py-2 focus:bg-white focus:text-[#242424] focus:rounded-lg focus:shadow-lg focus:text-sm focus:font-semibold print:hidden"
       >
         Skip to songbook preview
       </a>
@@ -1754,7 +1828,7 @@ export default function App() {
         variant="overlay"
       />
 
-      {/* Sidebar Component (handles desktop docked + mobile drawer modal) */}
+      {/* Sidebar Component */}
       <Sidebar
         settings={settings}
         draftSettings={draftSettings}
@@ -1765,19 +1839,10 @@ export default function App() {
         onApplySettings={handleApplySettings}
         onSaveSettings={handleSaveSettings}
         onResetToDefaults={handleResetToDefaults}
-        onResetSongbook={handleOpenResetModal}
-        onFileUpload={handleFileUpload}
-        onDownloadPdf={handleSidebarDownloadPdf}
-        isDownloadingPdf={isDownloadingPdf || isGeneratingWorkerPdf}
-        isPdfReady={isPdfReady}
-        hasCachedPdf={Boolean(workerCachedPdf)}
-        onInspectCachedPdf={inspectWorkerCachedPdf}
+        onNotify={showToast}
         isMobileOpen={isMobileSidebarOpen}
         onMobileClose={handleCloseMobileSidebar}
-        isCollapsed={isDesktopSidebarCollapsed}
-        onToggleCollapse={setIsDesktopSidebarCollapsed}
         isUpdatingLayout={isUpdatingLayout}
-        isLoadingJson={isLoadingJson}
       />
 
       <div className="flex-1 flex flex-col h-full min-h-0 overflow-hidden print:h-auto print:min-h-0 print:overflow-visible print:block print:p-0 print:m-0">
@@ -1788,30 +1853,47 @@ export default function App() {
           onConfirm={resetSongbook}
         />
 
+        {/* Fluent 2 Export PDF Modal (hosts Professional Print & Press settings) */}
+        <ExportPdfModal
+          isOpen={isExportModalOpen}
+          onClose={() => setIsExportModalOpen(false)}
+          songbookTitle={songbookData.title || songbookData.name || 'Songbook'}
+          songCount={exportData?.songs?.length ?? songCount}
+          settings={settings}
+          hasUnappliedSettings={hasUnappliedSettings}
+          isGenerating={isDownloadingPdf || isGeneratingWorkerPdf}
+          hasCachedPdfMatch={hasCachedPdfMatch}
+          onApplyPendingSettings={() => handleApplySettings(draftSettings)}
+          onExport={handleConfirmExportFromModal}
+        />
+
         {recoveryNotice && (
-          <div className="bg-amber-50 border-b border-amber-200 px-4 sm:px-6 py-2 text-xs font-medium text-amber-800 flex items-center justify-between print:hidden shrink-0">
-            <span className="truncate mr-2">{recoveryNotice}</span>
-            <button
+          <div className="border-b border-[#d4a72c] px-3 sm:px-6 py-2 bg-[#fff8c5] text-[#9a6700] print:hidden shrink-0 flex items-center justify-between gap-3 text-xs sm:text-sm">
+            <div className="leading-relaxed whitespace-normal break-words flex-1">
+              {recoveryNotice}
+            </div>
+            <Button
+              variant="invisible"
+              size="small"
+              leadingVisual={() => <XIcon size={14} />}
               onClick={() => setRecoveryNotice(null)}
-              className="text-amber-600 hover:text-amber-900 text-xs font-bold p-1"
-            >
-              ✕
-            </button>
+              aria-label="Dismiss recovery notice"
+            />
           </div>
         )}
 
         {warningMessage && (
-          <div className="bg-amber-50 border-b border-amber-200 px-4 sm:px-6 py-2 text-xs font-medium text-amber-800 flex items-center justify-between print:hidden shrink-0">
-            <span className="truncate mr-2 flex items-center gap-1.5">
-              <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+          <div className="border-b border-[#d4a72c] px-3 sm:px-6 py-2 bg-[#fff8c5] text-[#9a6700] print:hidden shrink-0 flex items-center justify-between gap-3 text-xs sm:text-sm">
+            <div className="leading-relaxed whitespace-normal break-words flex-1">
               {warningMessage}
-            </span>
-            <button
+            </div>
+            <Button
+              variant="invisible"
+              size="small"
+              leadingVisual={() => <XIcon size={14} />}
               onClick={() => setWarningMessage(null)}
-              className="text-amber-600 hover:text-amber-900 text-xs font-bold p-1"
-            >
-              ✕
-            </button>
+              aria-label="Dismiss warning"
+            />
           </div>
         )}
 
@@ -1872,7 +1954,7 @@ export default function App() {
           />
         </main>
 
-        {/* Floating Bottom Menu - Unified Material 3 Toolbar */}
+        {/* Floating Bottom Menu - Fluent 2 Light Toolbars */}
         <div
           className="fixed left-1/2 -translate-x-1/2 z-40 w-fit max-w-[calc(100vw-1rem)] flex items-center justify-center print:hidden select-none pointer-events-none"
           style={{ bottom: 'max(0.75rem, calc(0.5rem + env(safe-area-inset-bottom, 0px)))' }}
@@ -1883,58 +1965,58 @@ export default function App() {
               aria-label="Songbook controls"
               className="flex w-max flex-col items-center gap-2 min-[480px]:flex-row min-[480px]:items-center"
             >
-              <div className="flex w-max flex-nowrap items-center gap-1 rounded-3xl border border-stone-300/80 bg-[#FAF8F5]/95 p-1 backdrop-blur-md">
-                {/* 1. Zoom Out (-) */}
+              {/* Navigation & Zoom Bar */}
+              <div className="flex w-max flex-nowrap items-center gap-1 rounded-xl border border-[#d0d7de] bg-white/95 shadow-lg p-1 backdrop-blur-md">
                 <button
+                  type="button"
                   onClick={handleZoomOut}
                   disabled={customZoom <= 0.25}
-                  className="flex h-10 w-10 shrink-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-2xl text-stone-700 transition-colors hover:bg-[#EAE4D9] hover:text-stone-950 active:bg-[#DFD7C8] disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent min-[640px]:h-11 min-[640px]:w-11 min-[768px]:h-12 min-[768px]:w-12 min-[1280px]:h-14 min-[1280px]:w-14"
+                  className="flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-md text-[#656d76] transition-colors hover:bg-[#f6f8fa] hover:text-[#1f2328] active:bg-[#eaeef2] disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent"
                   title="Zoom Out"
                   aria-label="Zoom Out"
                 >
-                  <Minus className="h-5 w-5 sm:h-6 sm:w-6" aria-hidden="true" />
+                  <ZoomOutIcon size={16} aria-hidden="true" />
                 </button>
 
-                {/* 2. Reset Zoom */}
                 <button
+                  type="button"
                   onClick={handleResetZoom}
-                  className="flex h-10 w-10 shrink-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-2xl text-stone-700 transition-colors hover:bg-[#EAE4D9] hover:text-stone-950 active:bg-[#DFD7C8] min-[640px]:h-11 min-[640px]:w-11 min-[768px]:h-12 min-[768px]:w-12 min-[1280px]:h-14 min-[1280px]:w-14"
+                  className="flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-md text-[#656d76] transition-colors hover:bg-[#f6f8fa] hover:text-[#1f2328] active:bg-[#eaeef2]"
                   title="Reset Zoom to 100%"
                   aria-label={`Reset zoom from ${Math.round(activeScale * 100)}% to 100%`}
                 >
-                  <RotateCcw className="h-5 w-5 sm:h-6 sm:w-6" aria-hidden="true" />
+                  <SyncIcon size={16} aria-hidden="true" />
                 </button>
 
-                {/* 3. Fit View */}
                 <button
+                  type="button"
                   onClick={() =>
                     setZoomMode((prev) => (prev === 'fit-width' ? 'fit-page' : 'fit-width'))
                   }
-                  className={`flex h-10 w-10 shrink-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-2xl transition-colors min-[640px]:h-11 min-[640px]:w-11 min-[768px]:h-12 min-[768px]:w-12 min-[1280px]:h-14 min-[1280px]:w-14 ${
+                  className={`flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-md transition-colors ${
                     zoomMode === 'fit-width' || zoomMode === 'fit-page'
-                      ? 'text-amber-950 font-semibold bg-amber-100/90'
-                      : 'text-stone-700 hover:text-stone-950 hover:bg-[#EAE4D9] active:bg-[#DFD7C8]'
+                      ? 'text-[#0969da] font-semibold bg-[#ddf4ff]'
+                      : 'text-[#656d76] hover:text-[#1f2328] hover:bg-[#f6f8fa] active:bg-[#eaeef2]'
                   }`}
                   title={zoomMode === 'fit-width' ? 'Switch to Fit Page' : 'Switch to Fit Width'}
                   aria-label={
                     zoomMode === 'fit-width' ? 'Switch to Fit Page' : 'Switch to Fit Width'
                   }
                 >
-                  <Maximize2 className="h-5 w-5 sm:h-6 sm:w-6" aria-hidden="true" />
+                  <ScreenFullIcon size={16} aria-hidden="true" />
                 </button>
 
-                {/* 4. Zoom In (+) */}
                 <button
+                  type="button"
                   onClick={handleZoomIn}
                   disabled={customZoom >= 3.0}
-                  className="flex h-10 w-10 shrink-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-2xl text-stone-700 transition-colors hover:bg-[#EAE4D9] hover:text-stone-950 active:bg-[#DFD7C8] disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent min-[640px]:h-11 min-[640px]:w-11 min-[768px]:h-12 min-[768px]:w-12 min-[1280px]:h-14 min-[1280px]:w-14"
+                  className="flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-md text-[#656d76] transition-colors hover:bg-[#f6f8fa] hover:text-[#1f2328] active:bg-[#eaeef2] disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent"
                   title="Zoom In"
                   aria-label="Zoom In"
                 >
-                  <Plus className="h-5 w-5 sm:h-6 sm:w-6" aria-hidden="true" />
+                  <ZoomInIcon size={16} aria-hidden="true" />
                 </button>
 
-                {/* 5. Go to Top */}
                 <button
                   type="button"
                   onClick={() => {
@@ -1944,19 +2026,18 @@ export default function App() {
                       window.scrollTo({ top: 0, behavior: 'smooth' });
                     }
                   }}
-                  className="flex h-10 w-10 shrink-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-2xl text-stone-700 transition-colors hover:bg-[#EAE4D9] hover:text-stone-950 active:bg-[#DFD7C8] min-[640px]:h-11 min-[640px]:w-11 min-[768px]:h-12 min-[768px]:w-12 min-[1280px]:h-14 min-[1280px]:w-14"
+                  className="flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-md text-[#656d76] transition-colors hover:bg-[#f6f8fa] hover:text-[#1f2328] active:bg-[#eaeef2]"
                   title="Scroll to top"
                   aria-label="Scroll to top"
                 >
-                  <ChevronUp className="h-5 w-5 sm:h-6 sm:w-6" aria-hidden="true" />
+                  <ChevronUpIcon size={16} aria-hidden="true" />
                 </button>
 
-                {/* 6. Previous Song (<) */}
                 <button
                   type="button"
                   onClick={songNavigation?.onPrevSong}
                   disabled={!songNavigation?.canPrevSong}
-                  className="flex h-10 w-10 shrink-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-2xl text-stone-700 transition-colors hover:bg-[#EAE4D9] hover:text-stone-950 active:bg-[#DFD7C8] disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent min-[640px]:h-11 min-[640px]:w-11 min-[768px]:h-12 min-[768px]:w-12 min-[1280px]:h-14 min-[1280px]:w-14"
+                  className="flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-md text-[#656d76] transition-colors hover:bg-[#f6f8fa] hover:text-[#1f2328] active:bg-[#eaeef2] disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent"
                   title={
                     songNavigation
                       ? `Previous Song (${Math.max(1, songNavigation.currentSongNumber - 1)} of ${songNavigation.totalSongs})`
@@ -1964,15 +2045,14 @@ export default function App() {
                   }
                   aria-label="Previous Song"
                 >
-                  <ChevronLeft className="h-5 w-5 sm:h-6 sm:w-6" aria-hidden="true" />
+                  <ChevronLeftIcon size={16} aria-hidden="true" />
                 </button>
 
-                {/* 7. Next Song (>) */}
                 <button
                   type="button"
                   onClick={songNavigation?.onNextSong}
                   disabled={!songNavigation?.canNextSong}
-                  className="flex h-10 w-10 shrink-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-2xl text-stone-700 transition-colors hover:bg-[#EAE4D9] hover:text-stone-950 active:bg-[#DFD7C8] disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent min-[640px]:h-11 min-[640px]:w-11 min-[768px]:h-12 min-[768px]:w-12 min-[1280px]:h-14 min-[1280px]:w-14"
+                  className="flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-md text-[#656d76] transition-colors hover:bg-[#f6f8fa] hover:text-[#1f2328] active:bg-[#eaeef2] disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent"
                   title={
                     songNavigation
                       ? `Next Song (${Math.min(songNavigation.totalSongs, songNavigation.currentSongNumber + 1)} of ${songNavigation.totalSongs})`
@@ -1980,31 +2060,32 @@ export default function App() {
                   }
                   aria-label="Next Song"
                 >
-                  <ChevronRight className="h-5 w-5 sm:h-6 sm:w-6" aria-hidden="true" />
+                  <ChevronRightIcon size={16} aria-hidden="true" />
                 </button>
               </div>
 
-              <div className="flex w-max flex-nowrap items-center justify-center gap-1 rounded-3xl border border-stone-300/80 bg-[#FAF8F5]/95 p-1 backdrop-blur-md mx-auto min-[480px]:mx-0">
-                {/* 5. Import Songbook */}
+              {/* Actions Bar (Centered) */}
+              <div className="flex w-max flex-nowrap items-center justify-center gap-1 rounded-xl border border-[#d0d7de] bg-white/95 shadow-lg p-1 backdrop-blur-md mx-auto min-[480px]:mx-0">
                 <button
+                  type="button"
                   onClick={() => setIsConfirmResetOpen(true)}
-                  className="flex h-10 w-10 shrink-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-2xl text-stone-700 transition-colors hover:bg-[#EAE4D9] hover:text-stone-950 active:bg-[#DFD7C8] min-[640px]:h-11 min-[640px]:w-11 min-[768px]:h-12 min-[768px]:w-12 min-[1280px]:h-14 min-[1280px]:w-14"
+                  className="flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-md text-[#656d76] transition-colors hover:bg-[#f6f8fa] hover:text-[#1f2328] active:bg-[#eaeef2]"
                   title="Import Songbook (load different JSON)"
                 >
-                  <FolderOpen className="h-5 w-5 sm:h-6 sm:w-6" aria-hidden="true" />
+                  <FileDirectoryIcon size={16} aria-hidden="true" />
                   <span className="h-3 text-[9px] font-semibold leading-3 sm:text-[10px]">
                     Import
                   </span>
                 </button>
 
-                {/* 6. Settings */}
                 <button
                   id="floating-settings-btn"
+                  type="button"
                   onClick={handleOpenMobileSidebar}
-                  className={`relative flex h-10 w-10 shrink-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-2xl transition-colors min-[640px]:h-11 min-[640px]:w-11 min-[768px]:h-12 min-[768px]:w-12 min-[1280px]:h-14 min-[1280px]:w-14 ${
+                  className={`relative flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-md transition-colors ${
                     isMobileSidebarOpen
-                      ? 'text-amber-950 font-semibold bg-amber-100/90'
-                      : 'text-stone-700 hover:bg-[#EAE4D9] hover:text-stone-950 active:bg-[#DFD7C8]'
+                      ? 'text-[#0969da] font-semibold bg-[#ddf4ff]'
+                      : 'text-[#656d76] hover:bg-[#f6f8fa] hover:text-[#1f2328] active:bg-[#eaeef2]'
                   }`}
                   title={
                     hasUnappliedSettings
@@ -2012,49 +2093,49 @@ export default function App() {
                       : 'Open Settings'
                   }
                 >
-                  <SlidersHorizontal className="h-5 w-5 sm:h-6 sm:w-6" aria-hidden="true" />
+                  <GearIcon size={16} aria-hidden="true" />
                   <span className="h-3 text-[9px] font-semibold leading-3 sm:text-[10px]">
                     Settings
                   </span>
                   {hasUnappliedSettings && (
                     <span
-                      className="absolute top-1 right-1.5 inline-flex rounded-full h-2 w-2 bg-amber-600 ring-2 ring-[#FAF8F5]"
+                      className="absolute top-1 right-1.5 inline-flex rounded-full h-2 w-2 bg-[#0969da] ring-2 ring-white"
                       aria-hidden="true"
                     />
                   )}
                 </button>
 
-                {/* 7. ToC (Table of Contents) */}
                 <button
                   id="floating-nav-btn"
+                  type="button"
                   onClick={() => setIsSongNavOpen((prev) => !prev)}
-                  className={`flex h-10 w-10 shrink-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-2xl transition-colors min-[640px]:h-11 min-[640px]:w-11 min-[768px]:h-12 min-[768px]:w-12 min-[1280px]:h-14 min-[1280px]:w-14 ${
+                  className={`flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-md transition-colors ${
                     isSongNavOpen
-                      ? 'text-amber-950 font-semibold bg-amber-100/90'
-                      : 'text-stone-700 hover:text-stone-950 hover:bg-[#EAE4D9] active:bg-[#DFD7C8]'
+                      ? 'text-[#0969da] font-semibold bg-[#ddf4ff]'
+                      : 'text-[#656d76] hover:text-[#1f2328] hover:bg-[#f6f8fa] active:bg-[#eaeef2]'
                   }`}
                   title="Table of Contents & Jump to Song"
                   aria-label="Table of contents and jump to song"
                 >
-                  <BookOpen className="h-5 w-5 sm:h-6 sm:w-6" aria-hidden="true" />
+                  <BookIcon size={16} aria-hidden="true" />
                   <span className="h-3 text-[9px] font-semibold leading-3 sm:text-[10px]">ToC</span>
                 </button>
 
-                {/* 8. Songs (Manage Songs Visibility) */}
                 <button
                   id="floating-manage-songs-btn"
+                  type="button"
                   onClick={() => setIsSongSelectionOpen(true)}
-                  className={`relative flex h-10 w-10 shrink-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-2xl transition-colors min-[640px]:h-11 min-[640px]:w-11 min-[768px]:h-12 min-[768px]:w-12 min-[1280px]:h-14 min-[1280px]:w-14 ${
+                  className={`relative flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-md transition-colors ${
                     isSongSelectionOpen
-                      ? 'text-amber-950 font-semibold bg-amber-100/90'
-                      : 'text-stone-700 hover:bg-[#EAE4D9] hover:text-stone-950 active:bg-[#DFD7C8]'
+                      ? 'text-[#0969da] font-semibold bg-[#ddf4ff]'
+                      : 'text-[#656d76] hover:bg-[#f6f8fa] hover:text-[#1f2328] active:bg-[#eaeef2]'
                   }`}
                   title={`Manage songs (${selectedSongIds.size} of ${songCount} visible)`}
                 >
-                  <div className="relative">
-                    <ListFilter className="h-5 w-5 sm:h-6 sm:w-6" aria-hidden="true" />
+                  <div className="relative flex items-center justify-center">
+                    <FilterIcon size={16} aria-hidden="true" />
                     {selectedSongIds.size < songCount && (
-                      <span className="absolute -top-1 -right-2 text-[8px] font-semibold tabular-nums bg-amber-600 text-white px-1 rounded-full leading-none py-0.5">
+                      <span className="absolute -top-1 -right-2 text-[8px] font-semibold tabular-nums bg-[#0969da] text-white px-1 rounded leading-none py-0.5">
                         {selectedSongIds.size}
                       </span>
                     )}
@@ -2064,29 +2145,36 @@ export default function App() {
                   </span>
                 </button>
 
-                {/* 9. Export PDF */}
                 <button
-                  onClick={() => handleDownloadPdf()}
+                  id="floating-export-pdf-btn"
+                  type="button"
+                  onClick={() => setIsExportModalOpen(true)}
                   disabled={isDownloadingPdf || isGeneratingWorkerPdf}
-                  className={`relative flex h-10 w-10 shrink-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-2xl transition-all min-[640px]:h-11 min-[640px]:w-11 min-[768px]:h-12 min-[768px]:w-12 min-[1280px]:h-14 min-[1280px]:w-14 ${
-                    isPdfReady
-                      ? 'text-emerald-900 font-semibold bg-emerald-100 hover:bg-emerald-200/80'
-                      : 'text-stone-700 hover:text-stone-950 hover:bg-[#EAE4D9] active:bg-[#DFD7C8]'
+                  className={`relative flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-md transition-all ${
+                    isExportModalOpen
+                      ? 'text-[#0969da] font-semibold bg-[#ddf4ff]'
+                      : isPdfReady
+                        ? 'text-[#1f883d] font-semibold bg-[#dafbe1] hover:bg-[#c2f4cc]'
+                        : 'text-[#656d76] hover:text-[#1f2328] hover:bg-[#f6f8fa] active:bg-[#eaeef2]'
                   }`}
                   title={
                     isPdfReady
-                      ? 'PDF is ready! Click to download again instantly'
-                      : 'Export and download as PDF'
+                      ? 'Configure press options or download ready PDF'
+                      : 'Configure press options and export PDF'
                   }
                 >
                   {isDownloadingPdf || isGeneratingWorkerPdf ? (
-                    <Loader2 className="h-5 w-5 animate-spin sm:h-6 sm:w-6" aria-hidden="true" />
+                    <Spinner size="small" />
                   ) : (
-                    <div className="relative">
-                      <FileDown className="h-5 w-5 sm:h-6 sm:w-6" aria-hidden="true" />
+                    <div className="relative flex items-center justify-center">
+                      {isPdfReady ? (
+                        <DownloadIcon size={16} aria-hidden="true" />
+                      ) : (
+                        <FileCodeIcon size={16} aria-hidden="true" />
+                      )}
                       {isPdfReady && (
                         <span className="absolute -top-0.5 -right-0.5 flex h-1.5 w-1.5">
-                          <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-600" />
+                          <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-[#1f883d]" />
                         </span>
                       )}
                     </div>
@@ -2109,27 +2197,28 @@ export default function App() {
             {toast && (
               <div className="pointer-events-auto animate-in fade-in slide-in-from-top-3 duration-300">
                 <div
-                  className={`flex items-center gap-3 px-4 py-3 rounded-2xl shadow-xl border text-xs sm:text-sm font-medium ${
-                    toast.type === 'error'
-                      ? 'bg-red-950 text-[#FAF8F5] border-red-800/60'
-                      : 'bg-[#1C1917] text-[#FAF8F5] border-stone-700/60'
+                  className={`flex items-center gap-3 px-4 py-2.5 rounded-md shadow-lg border text-xs sm:text-sm font-medium bg-white text-[#1f2328] ${
+                    toast.type === 'error' ? 'border-[#ff8182]/50' : 'border-[#d0d7de]'
                   }`}
                 >
                   {toast.type === 'error' ? (
-                    <AlertCircle className="w-4 h-4 text-red-400 shrink-0" aria-hidden="true" />
+                    <AlertFillIcon size={16} className="text-[#cf222e] shrink-0" aria-hidden="true" />
                   ) : (
-                    <CheckCircle2 className="w-4 h-4 text-amber-400 shrink-0" aria-hidden="true" />
+                    <CheckCircleFillIcon
+                      size={16}
+                      className="text-[#0969da] shrink-0"
+                      aria-hidden="true"
+                    />
                   )}
                   <span>{toast.message}</span>
-                  <button
-                    type="button"
+                  <Button
+                    variant="invisible"
+                    size="small"
+                    leadingVisual={() => <XIcon size={14} />}
                     onClick={() => setToast(null)}
-                    className="ml-2 text-stone-300 hover:text-white transition-colors p-1 cursor-pointer"
                     aria-label="Dismiss notification"
                     title="Dismiss"
-                  >
-                    ✕
-                  </button>
+                  />
                 </div>
               </div>
             )}
