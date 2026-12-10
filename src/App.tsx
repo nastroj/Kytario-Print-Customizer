@@ -819,6 +819,44 @@ export default function App() {
     [exportData, workerCachedPdf, computeFingerprint],
   );
 
+  const handlePressSettingsChange = useCallback((pressSettings: PressExportSettings) => {
+    const current = settingsRef.current;
+    const pressChanged =
+      current.pageFormat !== pressSettings.pageFormat ||
+      current.orientation !== pressSettings.orientation ||
+      (current.sheetFormat ?? current.pageFormat) !==
+        (pressSettings.sheetFormat ?? pressSettings.pageFormat) ||
+      (current.sheetOrientation ?? current.orientation) !==
+        (pressSettings.sheetOrientation ?? pressSettings.orientation) ||
+      (current.pagesPerSheet ?? 1) !== (pressSettings.pagesPerSheet ?? 1) ||
+      (current.impositionMode ?? 'sequential') !==
+        (pressSettings.impositionMode ?? 'sequential') ||
+      (current.sheetGapMm ?? 0) !== (pressSettings.sheetGapMm ?? 0) ||
+      Boolean(current.showCropMarks) !== Boolean(pressSettings.showCropMarks) ||
+      Boolean(current.showRegistrationMarks) !== Boolean(pressSettings.showRegistrationMarks) ||
+      (current.cropMarkMarginMm ?? 6) !== (pressSettings.cropMarkMarginMm ?? 6);
+
+    if (!pressChanged) return;
+
+    const nextSettings: PrintSettings = {
+      ...current,
+      ...pressSettings,
+    };
+
+    settingsRef.current = nextSettings;
+    setSettings(nextSettings);
+    setDraftSettings((prev) => ({
+      ...prev,
+      ...pressSettings,
+    }));
+
+    try {
+      localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(nextSettings));
+    } catch (err) {
+      console.warn('Auto-save press settings error:', err);
+    }
+  }, []);
+
   const handleConfirmExportFromModal = useCallback(
     async (pressSettings: PressExportSettings, forceRegenerate: boolean = false) => {
       if (!exportData) return;
@@ -1864,6 +1902,7 @@ export default function App() {
           isGenerating={isDownloadingPdf || isGeneratingWorkerPdf}
           hasCachedPdfMatch={hasCachedPdfMatch}
           onApplyPendingSettings={() => handleApplySettings(draftSettings)}
+          onPressSettingsChange={handlePressSettingsChange}
           onExport={handleConfirmExportFromModal}
         />
 
@@ -1954,7 +1993,7 @@ export default function App() {
           />
         </main>
 
-        {/* Floating Bottom Menu - Fluent 2 Light Toolbars */}
+        {/* Floating Bottom Menu - GitHub Primer Light Toolbars */}
         <div
           className="fixed left-1/2 -translate-x-1/2 z-40 w-fit max-w-[calc(100vw-1rem)] flex items-center justify-center print:hidden select-none pointer-events-none"
           style={{ bottom: 'max(0.75rem, calc(0.5rem + env(safe-area-inset-bottom, 0px)))' }}
@@ -1963,7 +2002,7 @@ export default function App() {
             <div
               role="toolbar"
               aria-label="Songbook controls"
-              className="flex w-max flex-col items-center gap-2 min-[480px]:flex-row min-[480px]:items-center"
+              className="flex w-max flex-col items-center gap-2 md:flex-row md:items-center"
             >
               {/* Navigation & Zoom Bar */}
               <div className="flex w-max flex-nowrap items-center gap-1 rounded-xl border border-[#d0d7de] bg-white/95 shadow-lg p-1 backdrop-blur-md">
@@ -2065,7 +2104,7 @@ export default function App() {
               </div>
 
               {/* Actions Bar (Centered) */}
-              <div className="flex w-max flex-nowrap items-center justify-center gap-1 rounded-xl border border-[#d0d7de] bg-white/95 shadow-lg p-1 backdrop-blur-md mx-auto min-[480px]:mx-0">
+              <div className="flex w-max flex-nowrap items-center justify-center gap-1 rounded-xl border border-[#d0d7de] bg-white/95 shadow-lg p-1 backdrop-blur-md mx-auto md:mx-0">
                 <button
                   type="button"
                   onClick={() => setIsConfirmResetOpen(true)}

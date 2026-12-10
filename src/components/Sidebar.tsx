@@ -197,17 +197,17 @@ export const Sidebar = memo(function Sidebar({
         onSettingChange={handleSettingChange}
       />
 
-      <CoverPageSection
-        idSuffix="bottom-sheet"
-        draftSettings={draftSettings}
-        hasCoverChanges={hasCoverChanges}
-        onSettingChange={handleSettingChange}
-      />
-
       <TypographySection
         idSuffix="bottom-sheet"
         draftSettings={draftSettings}
         hasTypoChanges={hasTypographyChanges}
+        onSettingChange={handleSettingChange}
+      />
+
+      <CoverPageSection
+        idSuffix="bottom-sheet"
+        draftSettings={draftSettings}
+        hasCoverChanges={hasCoverChanges}
         onSettingChange={handleSettingChange}
       />
 

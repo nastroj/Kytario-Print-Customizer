@@ -186,8 +186,11 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
         </div>
       </div>
 
-      {/* Row 2: Book Mode & Page Numbers */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+      {/* Row 2: Book Mode & Page Margins */}
+      <div
+        ref={marginsRef}
+        className="bg-white rounded-md border border-[#d0d7de] overflow-hidden"
+      >
         <div
           onClick={() => {
             const nextBookMode = !draftSettings.bookMode;
@@ -196,7 +199,7 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
               pageNumberPosition: nextBookMode ? 'outer' : 'right',
             });
           }}
-          className="min-h-[48px] px-3 py-2 bg-white rounded-md border border-[#d0d7de] hover:border-[#afb8c1] flex items-center justify-between gap-2 cursor-pointer transition-colors select-none"
+          className="min-h-[48px] px-3 py-2.5 hover:bg-[#f6f8fa] flex items-center justify-between gap-2 cursor-pointer transition-colors select-none"
           title="Alternate inner/outer page margins & page numbers for book binding"
         >
           <div className="flex items-center gap-2 min-w-0">
@@ -219,35 +222,213 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
           />
         </div>
 
-        <div className="min-h-[48px] px-3 py-2 bg-white rounded-md border border-[#d0d7de] flex items-center justify-between gap-2 min-w-0">
-          <label
-            htmlFor={`pageNumberPosition-${idSuffix}`}
-            className="text-xs font-semibold text-[#1f2328] flex items-center gap-1.5 shrink-0"
+        <div className="p-3 border-t border-[#d0d7de] space-y-2.5">
+          <div
+            onClick={handleToggleMargins}
+            className="flex items-center justify-between cursor-pointer select-none group"
           >
-            <HashIcon className="text-[#656d76] shrink-0" />
-            <span>Page Numbers</span>
-          </label>
-          <select
-            id={`pageNumberPosition-${idSuffix}`}
-            value={
-              draftSettings.bookMode
-                ? (draftSettings.pageNumberPosition ?? 'outer')
-                : draftSettings.pageNumberPosition === 'outer' || !draftSettings.pageNumberPosition
-                  ? 'right'
-                  : draftSettings.pageNumberPosition
-            }
-            onChange={(e) => onSettingChange('pageNumberPosition', e.target.value as any)}
-            className="px-2 py-1 text-xs border border-[#d0d7de] rounded-md bg-white text-[#1f2328] focus:border-[#0969da] focus:outline-none min-w-0 flex-1 max-w-[150px]"
-          >
-            {draftSettings.bookMode && <option value="outer">Outer</option>}
-            <option value="right">Right</option>
-            <option value="left">Left</option>
-            <option value="none">Hidden</option>
-          </select>
+            <div className="min-w-0 pr-2">
+              <span className="block text-xs font-semibold text-[#1f2328]">
+                Page Margins {draftSettings.bookMode ? '(Book)' : '(Standard)'}
+              </span>
+              <p className="text-[11px] text-[#656d76] leading-tight truncate tabular-nums mt-0.5">
+                {draftSettings.bookMode
+                  ? `Top ${draftSettings.pageMarginTop ?? 6} · Bottom ${draftSettings.pageMarginBottom ?? 6} · Inner ${draftSettings.pageMarginInner ?? 15} · Outer ${draftSettings.pageMarginOuter ?? 5} mm`
+                  : `Top ${draftSettings.pageMarginTop ?? 6} · Bottom ${draftSettings.pageMarginBottom ?? 6} · Left ${draftSettings.pageMarginLeft ?? 5} · Right ${draftSettings.pageMarginRight ?? 5} mm`}
+              </p>
+            </div>
+            <div className="text-[#656d76] group-hover:text-[#1f2328] transition-colors shrink-0">
+              {isMarginsOpen ? <ChevronDownIcon size={16} /> : <ChevronRightIcon size={16} />}
+            </div>
+          </div>
+
+          {isMarginsOpen && (
+            <div className="grid grid-cols-2 gap-2.5 pt-2.5 border-t border-[#d0d7de] animate-in fade-in duration-100">
+              <div className="min-w-0 space-y-1">
+                <label htmlFor={`pageMarginTop-${idSuffix}`} className="block text-xs font-semibold text-[#1f2328]">
+                  Top
+                </label>
+                <select
+                  id={`pageMarginTop-${idSuffix}`}
+                  value={String(
+                    draftSettings.pageMarginTop ??
+                      draftSettings.pageMarginTopBottom ??
+                      (draftSettings.pageMargin ? Math.round(draftSettings.pageMargin * 1.2) : 6),
+                  )}
+                  onChange={(e) => onSettingChange('pageMarginTop', parseInt(e.target.value, 10))}
+                  className="w-full px-2 py-1 text-xs border border-[#d0d7de] rounded-md bg-white text-[#1f2328] focus:border-[#0969da] focus:outline-none"
+                >
+                  {MARGIN_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="min-w-0 space-y-1">
+                <label htmlFor={`pageMarginBottom-${idSuffix}`} className="block text-xs font-semibold text-[#1f2328]">
+                  Bottom
+                </label>
+                <select
+                  id={`pageMarginBottom-${idSuffix}`}
+                  value={String(
+                    draftSettings.pageMarginBottom ??
+                      draftSettings.pageMarginTopBottom ??
+                      (draftSettings.pageMargin ? Math.round(draftSettings.pageMargin * 1.2) : 6),
+                  )}
+                  onChange={(e) =>
+                    onSettingChange('pageMarginBottom', parseInt(e.target.value, 10))
+                  }
+                  className="w-full px-2 py-1 text-xs border border-[#d0d7de] rounded-md bg-white text-[#1f2328] focus:border-[#0969da] focus:outline-none"
+                >
+                  {MARGIN_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {draftSettings.bookMode ? (
+                <>
+                  <div className="min-w-0 space-y-1">
+                    <label htmlFor={`pageMarginInner-${idSuffix}`} className="block text-xs font-semibold text-[#1f2328]">
+                      Inner (Binding)
+                    </label>
+                    <select
+                      id={`pageMarginInner-${idSuffix}`}
+                      value={String(
+                        draftSettings.pageMarginInner ??
+                          draftSettings.pageMarginLeftRight ??
+                          draftSettings.pageMargin ??
+                          15,
+                      )}
+                      onChange={(e) =>
+                        onSettingChange('pageMarginInner', parseInt(e.target.value, 10))
+                      }
+                      className="w-full px-2 py-1 text-xs border border-[#d0d7de] rounded-md bg-white text-[#1f2328] focus:border-[#0969da] focus:outline-none"
+                    >
+                      {MARGIN_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.value === '15' ? '15 mm (Binding)' : opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="min-w-0 space-y-1">
+                    <label htmlFor={`pageMarginOuter-${idSuffix}`} className="block text-xs font-semibold text-[#1f2328]">
+                      Outer Edge
+                    </label>
+                    <select
+                      id={`pageMarginOuter-${idSuffix}`}
+                      value={String(
+                        draftSettings.pageMarginOuter ??
+                          draftSettings.pageMarginLeftRight ??
+                          draftSettings.pageMargin ??
+                          5,
+                      )}
+                      onChange={(e) =>
+                        onSettingChange('pageMarginOuter', parseInt(e.target.value, 10))
+                      }
+                      className="w-full px-2 py-1 text-xs border border-[#d0d7de] rounded-md bg-white text-[#1f2328] focus:border-[#0969da] focus:outline-none"
+                    >
+                      {MARGIN_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.value === '5' ? '5 mm (Standard)' : opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="min-w-0 space-y-1">
+                    <label htmlFor={`pageMarginLeft-${idSuffix}`} className="block text-xs font-semibold text-[#1f2328]">
+                      Left
+                    </label>
+                    <select
+                      id={`pageMarginLeft-${idSuffix}`}
+                      value={String(
+                        draftSettings.pageMarginLeft ??
+                          draftSettings.pageMarginLeftRight ??
+                          draftSettings.pageMargin ??
+                          5,
+                      )}
+                      onChange={(e) =>
+                        onSettingChange('pageMarginLeft', parseInt(e.target.value, 10))
+                      }
+                      className="w-full px-2 py-1 text-xs border border-[#d0d7de] rounded-md bg-white text-[#1f2328] focus:border-[#0969da] focus:outline-none"
+                    >
+                      {MARGIN_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.value === '5' ? '5 mm (Standard)' : opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="min-w-0 space-y-1">
+                    <label htmlFor={`pageMarginRight-${idSuffix}`} className="block text-xs font-semibold text-[#1f2328]">
+                      Right
+                    </label>
+                    <select
+                      id={`pageMarginRight-${idSuffix}`}
+                      value={String(
+                        draftSettings.pageMarginRight ??
+                          draftSettings.pageMarginLeftRight ??
+                          draftSettings.pageMargin ??
+                          5,
+                      )}
+                      onChange={(e) =>
+                        onSettingChange('pageMarginRight', parseInt(e.target.value, 10))
+                      }
+                      className="w-full px-2 py-1 text-xs border border-[#d0d7de] rounded-md bg-white text-[#1f2328] focus:border-[#0969da] focus:outline-none"
+                    >
+                      {MARGIN_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.value === '5' ? '5 mm (Standard)' : opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
-      {/* Row 3: Chords & Guide Lines (2-column pair) */}
+      {/* Row 3: Page Numbers */}
+      <div className="min-h-[48px] px-3 py-2 bg-white rounded-md border border-[#d0d7de] flex items-center justify-between gap-2 min-w-0">
+        <label
+          htmlFor={`pageNumberPosition-${idSuffix}`}
+          className="text-xs font-semibold text-[#1f2328] flex items-center gap-1.5 shrink-0"
+        >
+          <HashIcon className="text-[#656d76] shrink-0" />
+          <span>Page Numbers</span>
+        </label>
+        <select
+          id={`pageNumberPosition-${idSuffix}`}
+          value={
+            draftSettings.bookMode
+              ? (draftSettings.pageNumberPosition ?? 'outer')
+              : draftSettings.pageNumberPosition === 'outer' || !draftSettings.pageNumberPosition
+                ? 'right'
+                : draftSettings.pageNumberPosition
+          }
+          onChange={(e) => onSettingChange('pageNumberPosition', e.target.value as any)}
+          className="w-40 max-w-full px-2 py-1 text-xs border border-[#d0d7de] rounded-md bg-white text-[#1f2328] focus:border-[#0969da] focus:outline-none"
+        >
+          {draftSettings.bookMode && <option value="outer">Outer</option>}
+          <option value="right">Right</option>
+          <option value="left">Left</option>
+          <option value="none">Hidden</option>
+        </select>
+      </div>
+
+      {/* Row 4: Chords & Guide Lines (2-column pair) */}
       <div className="grid grid-cols-2 gap-2.5">
         <div
           onClick={() => onSettingChange('showChords', !draftSettings.showChords)}
@@ -280,7 +461,7 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
         </div>
       </div>
 
-      {/* Row 4: Table of Contents Sort Order & Grouping */}
+      {/* Row 5: Table of Contents Sort Order & Grouping */}
       <div className="p-3 bg-white rounded-md border border-[#d0d7de] space-y-2.5">
         <div className="flex items-center justify-between gap-3">
           <label
@@ -336,187 +517,6 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
                   ariaLabel="Show Letter Group Dividers"
                 />
               </div>
-            )}
-          </div>
-        )}
-      </div>
-
-      {/* Collapsible Card: Page Margins */}
-      <div
-        ref={marginsRef}
-        className="p-3 bg-white rounded-md border border-[#d0d7de] space-y-2.5"
-      >
-        <div
-          onClick={handleToggleMargins}
-          className="flex items-center justify-between cursor-pointer select-none group"
-        >
-          <div className="min-w-0 pr-2">
-            <span className="block text-xs font-semibold text-[#1f2328]">
-              Page Margins {draftSettings.bookMode ? '(Book)' : '(Standard)'}
-            </span>
-            <p className="text-[11px] text-[#656d76] leading-tight truncate tabular-nums mt-0.5">
-              {draftSettings.bookMode
-                ? `Top ${draftSettings.pageMarginTop ?? 6} · Bottom ${draftSettings.pageMarginBottom ?? 6} · Inner ${draftSettings.pageMarginInner ?? 15} · Outer ${draftSettings.pageMarginOuter ?? 5} mm`
-                : `Top ${draftSettings.pageMarginTop ?? 6} · Bottom ${draftSettings.pageMarginBottom ?? 6} · Left ${draftSettings.pageMarginLeft ?? 5} · Right ${draftSettings.pageMarginRight ?? 5} mm`}
-            </p>
-          </div>
-          <div className="text-[#656d76] group-hover:text-[#1f2328] transition-colors shrink-0">
-            {isMarginsOpen ? <ChevronDownIcon size={16} /> : <ChevronRightIcon size={16} />}
-          </div>
-        </div>
-
-        {isMarginsOpen && (
-          <div className="grid grid-cols-2 gap-2.5 pt-2.5 border-t border-[#d0d7de] animate-in fade-in duration-100">
-            <div className="min-w-0 space-y-1">
-              <label htmlFor={`pageMarginTop-${idSuffix}`} className="block text-xs font-semibold text-[#1f2328]">
-                Top
-              </label>
-              <select
-                id={`pageMarginTop-${idSuffix}`}
-                value={String(
-                  draftSettings.pageMarginTop ??
-                    draftSettings.pageMarginTopBottom ??
-                    (draftSettings.pageMargin ? Math.round(draftSettings.pageMargin * 1.2) : 6),
-                )}
-                onChange={(e) => onSettingChange('pageMarginTop', parseInt(e.target.value, 10))}
-                className="w-full px-2 py-1 text-xs border border-[#d0d7de] rounded-md bg-white text-[#1f2328] focus:border-[#0969da] focus:outline-none"
-              >
-                {MARGIN_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="min-w-0 space-y-1">
-              <label htmlFor={`pageMarginBottom-${idSuffix}`} className="block text-xs font-semibold text-[#1f2328]">
-                Bottom
-              </label>
-              <select
-                id={`pageMarginBottom-${idSuffix}`}
-                value={String(
-                  draftSettings.pageMarginBottom ??
-                    draftSettings.pageMarginTopBottom ??
-                    (draftSettings.pageMargin ? Math.round(draftSettings.pageMargin * 1.2) : 6),
-                )}
-                onChange={(e) =>
-                  onSettingChange('pageMarginBottom', parseInt(e.target.value, 10))
-                }
-                className="w-full px-2 py-1 text-xs border border-[#d0d7de] rounded-md bg-white text-[#1f2328] focus:border-[#0969da] focus:outline-none"
-              >
-                {MARGIN_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {draftSettings.bookMode ? (
-              <>
-                <div className="min-w-0 space-y-1">
-                  <label htmlFor={`pageMarginInner-${idSuffix}`} className="block text-xs font-semibold text-[#1f2328]">
-                    Inner (Binding)
-                  </label>
-                  <select
-                    id={`pageMarginInner-${idSuffix}`}
-                    value={String(
-                      draftSettings.pageMarginInner ??
-                        draftSettings.pageMarginLeftRight ??
-                        draftSettings.pageMargin ??
-                        15,
-                    )}
-                    onChange={(e) =>
-                      onSettingChange('pageMarginInner', parseInt(e.target.value, 10))
-                    }
-                    className="w-full px-2 py-1 text-xs border border-[#d0d7de] rounded-md bg-white text-[#1f2328] focus:border-[#0969da] focus:outline-none"
-                  >
-                    {MARGIN_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {opt.value === '15' ? '15 mm (Binding)' : opt.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="min-w-0 space-y-1">
-                  <label htmlFor={`pageMarginOuter-${idSuffix}`} className="block text-xs font-semibold text-[#1f2328]">
-                    Outer Edge
-                  </label>
-                  <select
-                    id={`pageMarginOuter-${idSuffix}`}
-                    value={String(
-                      draftSettings.pageMarginOuter ??
-                        draftSettings.pageMarginLeftRight ??
-                        draftSettings.pageMargin ??
-                        5,
-                    )}
-                    onChange={(e) =>
-                      onSettingChange('pageMarginOuter', parseInt(e.target.value, 10))
-                    }
-                    className="w-full px-2 py-1 text-xs border border-[#d0d7de] rounded-md bg-white text-[#1f2328] focus:border-[#0969da] focus:outline-none"
-                  >
-                    {MARGIN_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {opt.value === '5' ? '5 mm (Standard)' : opt.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </>
-            ) : (
-              <>
-                <div className="min-w-0 space-y-1">
-                  <label htmlFor={`pageMarginLeft-${idSuffix}`} className="block text-xs font-semibold text-[#1f2328]">
-                    Left
-                  </label>
-                  <select
-                    id={`pageMarginLeft-${idSuffix}`}
-                    value={String(
-                      draftSettings.pageMarginLeft ??
-                        draftSettings.pageMarginLeftRight ??
-                        draftSettings.pageMargin ??
-                        5,
-                    )}
-                    onChange={(e) =>
-                      onSettingChange('pageMarginLeft', parseInt(e.target.value, 10))
-                    }
-                    className="w-full px-2 py-1 text-xs border border-[#d0d7de] rounded-md bg-white text-[#1f2328] focus:border-[#0969da] focus:outline-none"
-                  >
-                    {MARGIN_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {opt.value === '5' ? '5 mm (Standard)' : opt.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="min-w-0 space-y-1">
-                  <label htmlFor={`pageMarginRight-${idSuffix}`} className="block text-xs font-semibold text-[#1f2328]">
-                    Right
-                  </label>
-                  <select
-                    id={`pageMarginRight-${idSuffix}`}
-                    value={String(
-                      draftSettings.pageMarginRight ??
-                        draftSettings.pageMarginLeftRight ??
-                        draftSettings.pageMargin ??
-                        5,
-                    )}
-                    onChange={(e) =>
-                      onSettingChange('pageMarginRight', parseInt(e.target.value, 10))
-                    }
-                    className="w-full px-2 py-1 text-xs border border-[#d0d7de] rounded-md bg-white text-[#1f2328] focus:border-[#0969da] focus:outline-none"
-                  >
-                    {MARGIN_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {opt.value === '5' ? '5 mm (Standard)' : opt.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </>
             )}
           </div>
         )}

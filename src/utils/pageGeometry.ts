@@ -279,6 +279,136 @@ export function getSheetGrid(
   }
 }
 
+export interface SmartOutputSheet {
+  sheetFormat: PageFormat;
+  sheetOrientation: 'portrait' | 'landscape';
+}
+
+/**
+ * Selects the optimal physical output sheet format and orientation for placing
+ * `pagesPerSheet` logical pages of `(pageFormat, pageOrientation)`.
+ */
+export function getSmartOutputSheet(
+  pageFormat: unknown = 'A4',
+  pageOrientation: 'portrait' | 'landscape' = 'portrait',
+  pagesPerSheet: unknown = 1,
+): SmartOutputSheet {
+  const pageDims = getPaperDimensions(pageFormat, pageOrientation);
+  const normalizedN = normalizePagesPerSheet(pagesPerSheet);
+
+  if (normalizedN === 1) {
+    return {
+      sheetFormat: pageDims.format,
+      sheetOrientation: pageDims.orientation,
+    };
+  }
+
+  const pageSpec = PAPER_FORMAT_SPECS[pageDims.format];
+  const familySpecs = Object.values(PAPER_FORMAT_SPECS).filter(
+    (spec) => spec.category === pageSpec.category,
+  );
+  const candidates = familySpecs.length > 0 ? familySpecs : [pageSpec];
+
+  interface EvaluatedCandidate {
+    sheetFormat: PageFormat;
+    sheetOrientation: 'portrait' | 'landscape';
+    fitScale: number;
+    utilization: number;
+    sheetAreaMm2: number;
+    fitsUnscaled: boolean;
+    sameFormat: boolean;
+    sameOrientation: boolean;
+  }
+
+  const evaluated: EvaluatedCandidate[] = [];
+  const totalPageAreaMm2 = normalizedN * pageDims.widthMm * pageDims.heightMm;
+
+  for (const spec of candidates) {
+    for (const orient of ['portrait', 'landscape'] as const) {
+      const sheetDims = getPaperDimensions(spec.id, orient);
+      const { cols, rows } = getSheetGrid(normalizedN, orient);
+      const cellW = sheetDims.widthMm / cols;
+      const cellH = sheetDims.heightMm / rows;
+      const fitScale = Math.min(cellW / pageDims.widthMm, cellH / pageDims.heightMm);
+      const sheetAreaMm2 = sheetDims.widthMm * sheetDims.heightMm;
+      const utilization = (totalPageAreaMm2 * fitScale * fitScale) / sheetAreaMm2;
+
+      evaluated.push({
+        sheetFormat: spec.id,
+        sheetOrientation: orient,
+        fitScale,
+        utilization,
+        sheetAreaMm2,
+        fitsUnscaled: fitScale >= 0.995,
+        sameFormat: spec.id === pageDims.format,
+        sameOrientation: orient === pageDims.orientation,
+      });
+    }
+  }
+
+  const unscaledFits = evaluated.filter((c) => c.fitsUnscaled);
+  if (unscaledFits.length > 0) {
+    unscaledFits.sort((a, b) => {
+      if (Math.abs(a.sheetAreaMm2 - b.sheetAreaMm2) > 1) {
+        return a.sheetAreaMm2 - b.sheetAreaMm2;
+      }
+      if (Math.abs(b.utilization - a.utilization) > 0.001) {
+        return b.utilization - a.utilization;
+      }
+      if (Math.abs(b.fitScale - a.fitScale) > 0.001) {
+        return b.fitScale - a.fitScale;
+      }
+      if (a.sameFormat !== b.sameFormat) return a.sameFormat ? -1 : 1;
+      return 0;
+    });
+    return {
+      sheetFormat: unscaledFits[0].sheetFormat,
+      sheetOrientation: unscaledFits[0].sheetOrientation,
+    };
+  }
+
+  evaluated.sort((a, b) => {
+    if (Math.abs(b.fitScale - a.fitScale) > 0.002) {
+      return b.fitScale - a.fitScale;
+    }
+    if (Math.abs(b.utilization - a.utilization) > 0.002) {
+      return b.utilization - a.utilization;
+    }
+    if (Math.abs(a.sheetAreaMm2 - b.sheetAreaMm2) > 1) {
+      return a.sheetAreaMm2 - b.sheetAreaMm2;
+    }
+    if (a.sameFormat !== b.sameFormat) return a.sameFormat ? -1 : 1;
+    if (a.sameOrientation !== b.sameOrientation) return a.sameOrientation ? -1 : 1;
+    return 0;
+  });
+
+  return {
+    sheetFormat: evaluated[0].sheetFormat,
+    sheetOrientation: evaluated[0].sheetOrientation,
+  };
+}
+
+export function isSmartOutputSheetMatch(
+  pageFormat: unknown,
+  pageOrientation: 'portrait' | 'landscape',
+  pagesPerSheet: unknown,
+  sheetFormat?: unknown,
+  sheetOrientation?: unknown,
+): boolean {
+  const smart = getSmartOutputSheet(pageFormat, pageOrientation, pagesPerSheet);
+  const resolvedSheetFormat = isValidPageFormat(sheetFormat)
+    ? sheetFormat
+    : getPaperDimensions(pageFormat, pageOrientation).format;
+  const resolvedSheetOrientation =
+    sheetOrientation === 'portrait' || sheetOrientation === 'landscape'
+      ? sheetOrientation
+      : pageOrientation;
+  return (
+    resolvedSheetFormat === smart.sheetFormat &&
+    resolvedSheetOrientation === smart.sheetOrientation
+  );
+}
+
 export interface LogicalPageMetrics {
   // Logical songbook page
   pageFormat: PageFormat;

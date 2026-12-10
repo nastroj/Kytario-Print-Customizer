@@ -10,6 +10,8 @@ import {
   getLogicalPageMetrics,
   getPaperDimensions,
   getSheetGrid,
+  getSmartOutputSheet,
+  isSmartOutputSheetMatch,
 } from './pageGeometry';
 import { PageFormat, PagesPerSheet } from '../types';
 
@@ -264,5 +266,90 @@ describe('pageGeometry', () => {
     expect(
       oversize.sheets[0].cells[0].renderWidthMm / oversize.sheets[0].cells[0].renderHeightMm,
     ).toBeCloseTo(210 / 297, 3);
+  });
+
+  it('smartly auto-selects optimal output sheet size and orientation for N-up imposition', () => {
+    // 1-up always matches page format & orientation
+    expect(getSmartOutputSheet('A4', 'landscape', 1)).toEqual({
+      sheetFormat: 'A4',
+      sheetOrientation: 'landscape',
+    });
+
+    // 2-up A4 landscape -> A3 portrait (1x2 stacked = 297x420 mm, 100% 1:1 fit)
+    expect(getSmartOutputSheet('A4', 'landscape', 2)).toEqual({
+      sheetFormat: 'A3',
+      sheetOrientation: 'portrait',
+    });
+
+    // 2-up A4 portrait -> A3 landscape (2x1 side-by-side = 420x297 mm, 100% 1:1 fit)
+    expect(getSmartOutputSheet('A4', 'portrait', 2)).toEqual({
+      sheetFormat: 'A3',
+      sheetOrientation: 'landscape',
+    });
+
+    // 2-up A5 portrait -> A4 landscape; 4-up A5 portrait -> A3 portrait
+    expect(getSmartOutputSheet('A5', 'portrait', 2)).toEqual({
+      sheetFormat: 'A4',
+      sheetOrientation: 'landscape',
+    });
+    expect(getSmartOutputSheet('A5', 'portrait', 4)).toEqual({
+      sheetFormat: 'A3',
+      sheetOrientation: 'portrait',
+    });
+
+    // 2-up A6 portrait -> A5 landscape; 4-up A6 portrait -> A4 portrait; 8-up A6 portrait -> A3 landscape
+    expect(getSmartOutputSheet('A6', 'portrait', 2)).toEqual({
+      sheetFormat: 'A5',
+      sheetOrientation: 'landscape',
+    });
+    expect(getSmartOutputSheet('A6', 'portrait', 4)).toEqual({
+      sheetFormat: 'A4',
+      sheetOrientation: 'portrait',
+    });
+    expect(getSmartOutputSheet('A6', 'portrait', 8)).toEqual({
+      sheetFormat: 'A3',
+      sheetOrientation: 'landscape',
+    });
+
+    // Scaled multi-up A4 maximizes readable scale & utilization
+    expect(getSmartOutputSheet('A4', 'portrait', 4)).toEqual({
+      sheetFormat: 'A3',
+      sheetOrientation: 'portrait',
+    });
+    expect(getSmartOutputSheet('A4', 'portrait', 8)).toEqual({
+      sheetFormat: 'A3',
+      sheetOrientation: 'landscape',
+    });
+    expect(getSmartOutputSheet('A4', 'landscape', 8)).toEqual({
+      sheetFormat: 'A3',
+      sheetOrientation: 'portrait',
+    });
+
+    // Stays within paper family (North American, ISO B, Commercial Press)
+    expect(getSmartOutputSheet('Letter', 'portrait', 2)).toEqual({
+      sheetFormat: 'Tabloid',
+      sheetOrientation: 'landscape',
+    });
+    expect(getSmartOutputSheet('Letter', 'landscape', 2)).toEqual({
+      sheetFormat: 'Tabloid',
+      sheetOrientation: 'portrait',
+    });
+    expect(getSmartOutputSheet('Statement', 'portrait', 2)).toEqual({
+      sheetFormat: 'Letter',
+      sheetOrientation: 'landscape',
+    });
+    expect(getSmartOutputSheet('B5', 'portrait', 2)).toEqual({
+      sheetFormat: 'B4',
+      sheetOrientation: 'landscape',
+    });
+    expect(getSmartOutputSheet('SRA4', 'landscape', 2)).toEqual({
+      sheetFormat: 'SRA3',
+      sheetOrientation: 'portrait',
+    });
+
+    // Smart sheet matcher distinguishes auto vs custom output sheet
+    expect(isSmartOutputSheetMatch('A4', 'landscape', 2, 'A3', 'portrait')).toBe(true);
+    expect(isSmartOutputSheetMatch('A4', 'landscape', 2, 'A4', 'landscape')).toBe(false);
+    expect(isSmartOutputSheetMatch('A4', 'portrait', 1, undefined, undefined)).toBe(true);
   });
 });
