@@ -23,13 +23,13 @@ interface SongSelectionModalProps {
 
 type SortOption = 'title' | 'artist' | 'original';
 
-export const SongSelectionModal: React.FC<SongSelectionModalProps> = ({
+export const SongSelectionModal = React.memo(function SongSelectionModal({
   isOpen,
   songs,
   selectedSongIds,
   onApply,
   onCancel,
-}) => {
+}: SongSelectionModalProps) {
   const [draftSelectedIds, setDraftSelectedIds] = useState<Set<string | number>>(
     () => new Set(selectedSongIds),
   );
@@ -357,4 +357,4 @@ export const SongSelectionModal: React.FC<SongSelectionModalProps> = ({
       )}
     </UnifiedBottomSheet>
   );
-};
+});

@@ -16,13 +16,15 @@ import {
  */
 export function convertKytarioSectionsToChordpro(sections: readonly unknown[]): string {
   if (!Array.isArray(sections) || sections.length === 0) return '';
-  let fullText = '';
+  // Chunk buffer instead of repeated string concatenation: large token streams would
+  // otherwise degrade to O(n^2) allocations on long songbooks.
+  const parts: string[] = [];
   for (const rawSec of sections) {
     const sec = asRecord(rawSec);
     if (!sec) continue;
     // Always add a section title line to distinguish from inline references, even if empty
     const title = firstRawString(sec, ['title']).trim();
-    fullText += `- ${title}`.trim() + '\n';
+    parts.push(`- ${title}`.trim() + '\n');
 
     const tokens = Array.isArray(sec.tokens) ? (sec.tokens as JsonValue[]) : undefined;
     if (tokens) {
@@ -33,44 +35,44 @@ export function convertKytarioSectionsToChordpro(sections: readonly unknown[]): 
         const type = rawNumber(t, 'type');
         const content = t.content;
         if (type === 0) {
-          fullText += content !== undefined ? String(content) : '';
+          parts.push(content !== undefined ? String(content) : '');
         } else if (type === 1 || type === 2) {
           const chord = content !== undefined ? String(content).trim() : '';
           if (chord) {
-            fullText += `[${chord}]`;
+            parts.push(`[${chord}]`);
             if (type === 1 && t.occupySpace === true) {
               const nextTok = i + 1 < tokens.length ? asRecord(tokens[i + 1]) : null;
               const nextType = nextTok ? rawNumber(nextTok, 'type') : undefined;
               const nextContent =
                 nextTok && nextTok.content !== undefined ? String(nextTok.content) : '';
               if (nextTok && nextType !== 6 && !(nextType === 0 && /^\s/.test(nextContent))) {
-                fullText += ' ';
+                parts.push(' ');
               }
             }
           }
         } else if (type === 3) {
           const count = Number(content) || 1;
-          fullText += ' '.repeat(Math.max(1, count));
+          parts.push(' '.repeat(Math.max(1, count)));
         } else if (type === 4) {
-          fullText += '|: ';
+          parts.push('|: ');
         } else if (type === 5) {
           const count = content !== undefined ? String(content) : '2';
-          fullText += ` :| (${count}x)`;
+          parts.push(` :| (${count}x)`);
         } else if (type === 6) {
-          fullText += '\n';
+          parts.push('\n');
         } else if (content !== undefined) {
-          fullText += String(content);
+          parts.push(String(content));
         }
       }
     } else {
       const contentStr = firstRawString(sec, ['content']);
       const textStr = firstRawString(sec, ['text']);
-      if (typeof sec.content === 'string') fullText += contentStr;
-      else if (typeof sec.text === 'string') fullText += textStr;
+      if (typeof sec.content === 'string') parts.push(contentStr);
+      else if (typeof sec.text === 'string') parts.push(textStr);
     }
-    fullText += '\n\n';
+    parts.push('\n\n');
   }
-  return fullText.trim();
+  return parts.join('').trim();
 }
 
 /** True when the value is a non-null, non-array plain object. */

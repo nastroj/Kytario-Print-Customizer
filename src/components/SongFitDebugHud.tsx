@@ -1,22 +1,22 @@
 import React, { useState } from 'react';
 import { SongFitDebugInfo } from '../types';
 import {
-  Bug,
-  X,
-  Copy,
-  Check,
-  Terminal,
-  Minimize2,
-  Maximize2,
-  ChevronLeft,
-  ChevronRight,
-  Hash,
-  Type,
-  Ruler,
-  Columns,
-  ChevronDown,
-  ChevronUp,
-} from 'lucide-react';
+  BugIcon,
+  XIcon,
+  CopyIcon,
+  CheckIcon,
+  TerminalIcon,
+  ScreenNormalIcon,
+  ScreenFullIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  HashIcon,
+  TypographyIcon,
+  ArrowBothIcon,
+  ColumnsIcon,
+  ChevronDownIcon,
+  ChevronUpIcon,
+} from '@primer/octicons-react';
 
 interface SongFitDebugHudProps {
   debugInfo: SongFitDebugInfo | null;
@@ -152,14 +152,14 @@ export const SongFitDebugHud: React.FC<SongFitDebugHudProps> = ({
           className="p-1 hover:bg-zinc-800 text-zinc-400 hover:text-zinc-100 rounded cursor-pointer transition-colors"
           title="Expand Debug View"
         >
-          <Maximize2 className="w-3.5 h-3.5" />
+          <ScreenFullIcon className="w-3.5 h-3.5" />
         </button>
         <button
           onClick={onClose}
           className="p-1 hover:bg-zinc-800 text-zinc-400 hover:text-zinc-100 rounded cursor-pointer transition-colors"
           title="Close Debug View"
         >
-          <X className="w-3.5 h-3.5" />
+          <XIcon className="w-3.5 h-3.5" />
         </button>
       </div>
     );
@@ -173,7 +173,7 @@ export const SongFitDebugHud: React.FC<SongFitDebugHudProps> = ({
       {/* HUD Header */}
       <div className="flex items-center justify-between px-3.5 py-2.5 bg-zinc-900/90 border-b border-zinc-800 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
-          <Bug className="w-4 h-4 text-amber-400 shrink-0" />
+          <BugIcon className="w-4 h-4 text-amber-400 shrink-0" />
           <span className="font-bold text-amber-300 text-[11px] uppercase tracking-wider shrink-0">
             Song Fit Debug
           </span>
@@ -189,9 +189,9 @@ export const SongFitDebugHud: React.FC<SongFitDebugHudProps> = ({
             title="Copy Debug Info"
           >
             {copied ? (
-              <Check className="w-3.5 h-3.5 text-emerald-400" />
+              <CheckIcon className="w-3.5 h-3.5 text-emerald-400" />
             ) : (
-              <Copy className="w-3.5 h-3.5" />
+              <CopyIcon className="w-3.5 h-3.5" />
             )}
           </button>
           <button
@@ -200,9 +200,9 @@ export const SongFitDebugHud: React.FC<SongFitDebugHudProps> = ({
             title="Log to DevTools Console"
           >
             {logged ? (
-              <Check className="w-3.5 h-3.5 text-emerald-400" />
+              <CheckIcon className="w-3.5 h-3.5 text-emerald-400" />
             ) : (
-              <Terminal className="w-3.5 h-3.5" />
+              <TerminalIcon className="w-3.5 h-3.5" />
             )}
           </button>
           <button
@@ -210,14 +210,14 @@ export const SongFitDebugHud: React.FC<SongFitDebugHudProps> = ({
             className="p-1.5 hover:bg-zinc-800 text-zinc-400 hover:text-zinc-200 rounded transition-colors cursor-pointer"
             title="Minimize"
           >
-            <Minimize2 className="w-3.5 h-3.5" />
+            <ScreenNormalIcon className="w-3.5 h-3.5" />
           </button>
           <button
             onClick={onClose}
             className="p-1.5 hover:bg-zinc-800 text-zinc-400 hover:text-zinc-200 rounded transition-colors cursor-pointer"
             title="Close (Ctrl+Shift+D)"
           >
-            <X className="w-3.5 h-3.5" />
+            <XIcon className="w-3.5 h-3.5" />
           </button>
         </div>
       </div>
@@ -230,7 +230,7 @@ export const SongFitDebugHud: React.FC<SongFitDebugHudProps> = ({
           className="p-1 hover:bg-zinc-800 text-zinc-400 hover:text-zinc-200 disabled:opacity-30 disabled:hover:bg-transparent rounded cursor-pointer transition-colors"
           title="Previous Song"
         >
-          <ChevronLeft className="w-4 h-4" />
+          <ChevronLeftIcon className="w-4 h-4" />
         </button>
 
         <div
@@ -250,7 +250,7 @@ export const SongFitDebugHud: React.FC<SongFitDebugHudProps> = ({
           className="p-1 hover:bg-zinc-800 text-zinc-400 hover:text-zinc-200 disabled:opacity-30 disabled:hover:bg-transparent rounded cursor-pointer transition-colors"
           title="Next Song"
         >
-          <ChevronRight className="w-4 h-4" />
+          <ChevronRightIcon className="w-4 h-4" />
         </button>
       </div>
 
@@ -261,7 +261,7 @@ export const SongFitDebugHud: React.FC<SongFitDebugHudProps> = ({
           {/* Total Line Count Box */}
           <div className="bg-zinc-900/80 border border-zinc-800 rounded-xl p-2.5 flex flex-col justify-between">
             <div className="flex items-center gap-1.5 text-zinc-400 text-[10px] uppercase font-bold tracking-wider">
-              <Hash className="w-3 h-3 text-emerald-400" />
+              <HashIcon className="w-3 h-3 text-emerald-400" />
               <span>Total Lines</span>
             </div>
             <div className="my-1">
@@ -289,7 +289,7 @@ export const SongFitDebugHud: React.FC<SongFitDebugHudProps> = ({
           {/* Chosen Font Size Box */}
           <div className="bg-zinc-900/80 border border-zinc-800 rounded-xl p-2.5 flex flex-col justify-between">
             <div className="flex items-center gap-1.5 text-zinc-400 text-[10px] uppercase font-bold tracking-wider">
-              <Type className="w-3 h-3 text-amber-400" />
+              <TypographyIcon className="w-3 h-3 text-amber-400" />
               <span>Chosen Font</span>
             </div>
             <div className="my-1">
@@ -339,7 +339,7 @@ export const SongFitDebugHud: React.FC<SongFitDebugHudProps> = ({
         <div className="bg-zinc-900/60 border border-zinc-800 rounded-xl p-2.5 space-y-2">
           <div className="flex items-center justify-between text-[11px]">
             <span className="text-zinc-400 flex items-center gap-1.5">
-              <Ruler className="w-3.5 h-3.5 text-blue-400" />
+              <ArrowBothIcon className="w-3.5 h-3.5 text-blue-400" />
               <span>Column Height Utilization</span>
             </span>
             <span className="font-bold text-zinc-200">{debugInfo.heightUtilization}%</span>
@@ -370,7 +370,7 @@ export const SongFitDebugHud: React.FC<SongFitDebugHudProps> = ({
 
           <div className="border-t border-zinc-800/80 pt-2 flex items-center justify-between text-[10px] text-zinc-400">
             <span className="flex items-center gap-1">
-              <Columns className="w-3 h-3 text-zinc-500" />
+              <ColumnsIcon className="w-3 h-3 text-zinc-500" />
               <span>{debugInfo.columns} Columns</span>
             </span>
             <span>
@@ -423,9 +423,9 @@ export const SongFitDebugHud: React.FC<SongFitDebugHudProps> = ({
                 Sections ({debugInfo.sectionsCount})
               </span>
               {showSections ? (
-                <ChevronUp className="w-3.5 h-3.5 text-zinc-500" />
+                <ChevronUpIcon className="w-3.5 h-3.5 text-zinc-500" />
               ) : (
-                <ChevronDown className="w-3.5 h-3.5 text-zinc-500" />
+                <ChevronDownIcon className="w-3.5 h-3.5 text-zinc-500" />
               )}
             </button>
 

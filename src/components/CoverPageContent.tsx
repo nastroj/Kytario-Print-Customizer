@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import { PrintSettings } from '../types';
-import { Book } from 'lucide-react';
+import { BookIcon } from '@primer/octicons-react';
 import { getLogicalPageMetrics, resolveCoverUrl } from '../utils';
 
 interface CoverPageContentProps {
@@ -170,7 +170,7 @@ export function CoverPageContent({
               className={`flex items-center gap-2 ${alignment === 'center' ? 'justify-center' : 'justify-start'} font-medium opacity-80 mt-2.5`}
               style={{ fontSize: `${urlFontPx}px` }}
             >
-              <Book className="w-4 h-4 shrink-0 opacity-80" />
+              <BookIcon className="w-4 h-4 shrink-0 opacity-80" />
               <span className="tracking-wide">{displayUrl}</span>
             </div>
           )}

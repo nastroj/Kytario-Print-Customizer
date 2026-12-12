@@ -16,7 +16,6 @@ import { OfflineIndicator } from './components/OfflineIndicator';
 import { KytarioLogo } from './components/KytarioLogo';
 import { getChangedSettingsList } from './components/UnappliedSettingsBanner';
 import { Song, SongbookData, PrintSettings, ZoomMode } from './types';
-import type { JsonValue, RawLike } from './types/rawSongbook';
 import {
   Button,
   Flash,
@@ -42,12 +41,7 @@ import {
   CheckCircleFillIcon,
   AlertFillIcon,
 } from '@primer/octicons-react';
-import {
-  safeParseSongbookJson,
-  normalizeSongbookData,
-  normalizeSingleSong,
-  formatCoverDisplayUrl,
-} from './utils';
+import { normalizeSongbookData, formatCoverDisplayUrl } from './utils';
 import {
   peekCachedSongbookFromLocalStorage,
   getCachedSongbookMeta,
@@ -87,6 +81,7 @@ import {
   saveDraftSettingsToStorage,
 } from './utils/draftSettingsStorage';
 import { useBackgroundPdfGenerator } from './hooks/useBackgroundPdfGenerator';
+import { useImportWorker } from './hooks/useImportWorker';
 import { BackgroundPdfProgressModal } from './components/BackgroundPdfProgressModal';
 import { SongSelectionModal } from './components/SongSelectionModal';
 import { ZipProjectSelectModal } from './components/ZipProjectSelectModal';
@@ -100,6 +95,8 @@ import { LoadLastSongbookDialog } from './components/LoadLastSongbookDialog';
 import { ExportPdfModal, type PressExportSettings } from './components/ExportPdfModal';
 
 const defaultSettings: PrintSettings = DEFAULT_PRINT_SETTINGS;
+/** Stable empty array so memoized children keep identity when no songbook is loaded. */
+const EMPTY_SONGS: Song[] = [];
 
 /** Migrate & sanitize persisted settings; falls back to defaults on any error. */
 function getInitialSettings(): PrintSettings {
@@ -661,6 +658,10 @@ export default function App() {
     clearLastGenerated: clearWorkerPdfLastGenerated,
   } = useBackgroundPdfGenerator();
 
+  // Off-main-thread parsing for large imports (ZIP archives, multi-file, pasted JSON).
+  const { parseJson: parseImportedJson, parseZip: parseImportedZip, parseFiles: parseImportedFiles } =
+    useImportWorker();
+
   const lastPreRenderFingerprintRef = useRef<string>('');
 
   // Compute a stable fingerprint of the songbook data & applied settings
@@ -954,33 +955,69 @@ export default function App() {
 
   // Close Settings/ToC/Songs sheets and Reset dialog cleanly via UnifiedBottomSheet / useFocusTrap
 
-  const handleApplySettings = (newSettings: any) => {
-    if (!newSettings || typeof newSettings !== 'object' || 'nativeEvent' in newSettings) {
-      return;
-    }
-    const safeSettings: PrintSettings = {
-      ...defaultSettings,
-      ...newSettings,
-      columns: 2,
-    };
-
-    runWithLayoutOverlay(() => {
-      setSettings(safeSettings);
-      setDraftSettings(safeSettings);
-
-      // Automatically save settings to local storage on update/apply and clear draft snapshot
-      const key = STORAGE_KEYS.SETTINGS;
-      try {
-        localStorage.setItem(key, JSON.stringify(safeSettings));
-      } catch (err) {
-        console.warn('Auto-save settings error:', err);
+  // Stable identity keeps the memoized Sidebar from re-rendering on unrelated App updates.
+  const handleApplySettings = useCallback(
+    (newSettings: any) => {
+      if (!newSettings || typeof newSettings !== 'object' || 'nativeEvent' in newSettings) {
+        return;
       }
-      clearDraftSettingsFromStorage();
-      lastPersistedDraftJsonRef.current = null;
-      setRecoveryNotice(null);
-      showToast('Settings successfully applied!', 'success');
-    });
-  };
+      const safeSettings: PrintSettings = {
+        ...defaultSettings,
+        ...newSettings,
+        columns: 2,
+      };
+
+      runWithLayoutOverlay(() => {
+        setSettings(safeSettings);
+        setDraftSettings(safeSettings);
+
+        // Automatically save settings to local storage on update/apply and clear draft snapshot
+        const key = STORAGE_KEYS.SETTINGS;
+        try {
+          localStorage.setItem(key, JSON.stringify(safeSettings));
+        } catch (err) {
+          console.warn('Auto-save settings error:', err);
+        }
+        clearDraftSettingsFromStorage();
+        lastPersistedDraftJsonRef.current = null;
+        setRecoveryNotice(null);
+        showToast('Settings successfully applied!', 'success');
+      });
+    },
+    [runWithLayoutOverlay, showToast],
+  );
+
+  // Stable callbacks for memoized modals/preview. Reading the draft from a ref keeps
+  // the callback identity constant while sidebar sliders are being dragged.
+  const handleCloseExportModal = useCallback(() => {
+    setIsExportModalOpen(false);
+  }, []);
+
+  const handleApplyPendingSettings = useCallback(() => {
+    handleApplySettings(draftSettingsRef.current);
+  }, [handleApplySettings]);
+
+  const handleOpenManageSongs = useCallback(() => {
+    setIsSongSelectionOpen(true);
+  }, []);
+
+  const handleApplySongSelection = useCallback(
+    (newSelectedIds: Set<string | number>) => {
+      setIsSongSelectionOpen(false);
+      runWithLayoutOverlay(() => {
+        updateSelectedSongIds(newSelectedIds);
+        showToast(
+          `Showing ${newSelectedIds.size} visible song${newSelectedIds.size === 1 ? '' : 's'}`,
+          'success',
+        );
+      });
+    },
+    [runWithLayoutOverlay, updateSelectedSongIds, showToast],
+  );
+
+  const handleCancelSongSelection = useCallback(() => {
+    setIsSongSelectionOpen(false);
+  }, []);
 
   const pendingPreviewFinalizeRef = useRef<(() => void) | null>(null);
   const loadRunIdRef = useRef(0);
@@ -1150,7 +1187,7 @@ export default function App() {
   );
 
   const processJsonString = useCallback(
-    (rawString: string, fileName?: string) => {
+    async (rawString: string, fileName?: string) => {
       setErrorMessage(null);
       setRecoveryNotice(null);
       setWarningMessage(null);
@@ -1161,28 +1198,27 @@ export default function App() {
         progress: 10,
       });
 
-      // Short timeout allows the browser to render the loading spinner before computational work
-      setTimeout(() => {
-        try {
-          const { data, isRepaired, recoveredCount } = safeParseSongbookJson(rawString);
-          animateSongbookLoad(data, {
-            startProgress: 20,
-            isRepaired,
-            recoveredCount,
-            sourceType: fileName ? 'file' : 'paste',
-            sourceLabel: fileName,
-          });
-        } catch (err: any) {
-          console.error('JSON parse error:', err);
-          setIsLoadingJson(false);
-          setErrorMessage(
-            err.message ||
-              'Could not parse JSON. Please check that it is valid Kytario songbook data.',
-          );
-        }
-      }, 100);
+      // Parsing/repair/normalization runs in a worker so the spinner keeps animating and
+      // the UI thread stays responsive even for multi-megabyte songbooks.
+      try {
+        const { data, isRepaired, recoveredCount } = await parseImportedJson(rawString);
+        animateSongbookLoad(data, {
+          startProgress: 20,
+          isRepaired,
+          recoveredCount,
+          sourceType: fileName ? 'file' : 'paste',
+          sourceLabel: fileName,
+        });
+      } catch (err: any) {
+        console.error('JSON parse error:', err);
+        setIsLoadingJson(false);
+        setErrorMessage(
+          err?.message ||
+            'Could not parse JSON. Please check that it is valid Kytario songbook data.',
+        );
+      }
     },
-    [animateSongbookLoad],
+    [animateSongbookLoad, parseImportedJson],
   );
 
   const processUploadedFiles = useCallback(
@@ -1201,8 +1237,7 @@ export default function App() {
         });
 
         try {
-          const { parseKytarioZip } = await import('./utils/zipParser');
-          const result = await parseKytarioZip(zipFile);
+          const result = await parseImportedZip(await zipFile.arrayBuffer());
           if (result.projects.length > 1) {
             setIsLoadingJson(false);
             setPendingZipResult({
@@ -1235,41 +1270,17 @@ export default function App() {
         });
 
         try {
-          const combinedSongs: Song[] = [];
-          const unreadableFiles: string[] = [];
-          for (const file of files) {
-            try {
-              // Non-blocking async read (File.text() with FileReader fallback)
-              const text = await readFileAsText(file);
-              const parsed: JsonValue = JSON.parse(text);
-              if (Array.isArray(parsed)) {
-                combinedSongs.push(
-                  ...parsed.map((s, idx) =>
-                    normalizeSingleSong(s as RawLike, combinedSongs.length + idx),
-                  ),
-                );
-              } else if (
-                !Array.isArray(parsed) &&
-                parsed &&
-                typeof parsed === 'object' &&
-                'song' in parsed
-              ) {
-                const songVal = (parsed as RawLike).song;
-                combinedSongs.push(normalizeSingleSong(songVal as RawLike, combinedSongs.length));
-              } else if (
-                parsed &&
-                typeof parsed === 'object' &&
-                !Array.isArray(parsed) &&
-                ('name' in parsed || 'title' in parsed || 'content' in parsed || 'sections' in parsed)
-              ) {
-                combinedSongs.push(normalizeSingleSong(parsed as RawLike, combinedSongs.length));
-              } else {
-                unreadableFiles.push(file.name);
+          // Read asynchronously, then normalize/parse off the main thread in the import worker.
+          const fileTexts = await Promise.all(
+            files.map(async (file) => {
+              try {
+                return { name: file.name, text: await readFileAsText(file) };
+              } catch {
+                return { name: file.name, text: '' };
               }
-            } catch {
-              unreadableFiles.push(file.name);
-            }
-          }
+            }),
+          );
+          const { songs: combinedSongs, unreadableFiles } = await parseImportedFiles(fileTexts);
 
           if (unreadableFiles.length > 0) {
             setWarningMessage(
@@ -1317,7 +1328,7 @@ export default function App() {
         setErrorMessage(err?.message || 'Failed to read file.');
       }
     },
-    [animateSongbookLoad, processJsonString, showToast],
+    [animateSongbookLoad, processJsonString, parseImportedZip, parseImportedFiles, showToast],
   );
 
   const handleAcceptedFiles = useCallback(
@@ -1894,14 +1905,14 @@ export default function App() {
         {/* Fluent 2 Export PDF Modal (hosts Professional Print & Press settings) */}
         <ExportPdfModal
           isOpen={isExportModalOpen}
-          onClose={() => setIsExportModalOpen(false)}
+          onClose={handleCloseExportModal}
           songbookTitle={songbookData.title || songbookData.name || 'Songbook'}
           songCount={exportData?.songs?.length ?? songCount}
           settings={settings}
           hasUnappliedSettings={hasUnappliedSettings}
           isGenerating={isDownloadingPdf || isGeneratingWorkerPdf}
           hasCachedPdfMatch={hasCachedPdfMatch}
-          onApplyPendingSettings={() => handleApplySettings(draftSettings)}
+          onApplyPendingSettings={handleApplyPendingSettings}
           onPressSettingsChange={handlePressSettingsChange}
           onExport={handleConfirmExportFromModal}
         />
@@ -1944,7 +1955,8 @@ export default function App() {
           <SongbookPreview
             data={previewData}
             settings={settings}
-            isUpdatingLayout={isUpdatingLayout || selectedSongIds !== deferredSelectedSongIds}
+            isUpdatingLayout={isUpdatingLayout}
+            isDeferringSelection={selectedSongIds !== deferredSelectedSongIds}
             onDownloadStatusChange={setIsDownloadingPdf}
             onOpenSettings={handleOpenSettings}
             zoomMode={zoomMode}
@@ -1956,7 +1968,7 @@ export default function App() {
             setIsSongNavOpen={setIsSongNavOpen}
             onScrollToTopActionChange={handleScrollToTopActionChange}
             onSongNavigationChange={handleSongNavigationChange}
-            onOpenManageSongs={() => setIsSongSelectionOpen(true)}
+            onOpenManageSongs={handleOpenManageSongs}
             onPreviewReady={handlePreviewReady}
           />
 
@@ -1977,19 +1989,10 @@ export default function App() {
 
           <SongSelectionModal
             isOpen={isSongSelectionOpen}
-            songs={songbookData?.songs || []}
+            songs={songbookData?.songs ?? EMPTY_SONGS}
             selectedSongIds={selectedSongIds}
-            onApply={(newSelectedIds) => {
-              setIsSongSelectionOpen(false);
-              runWithLayoutOverlay(() => {
-                updateSelectedSongIds(newSelectedIds);
-                showToast(
-                  `Showing ${newSelectedIds.size} visible song${newSelectedIds.size === 1 ? '' : 's'}`,
-                  'success',
-                );
-              });
-            }}
-            onCancel={() => setIsSongSelectionOpen(false)}
+            onApply={handleApplySongSelection}
+            onCancel={handleCancelSongSelection}
           />
         </main>
 

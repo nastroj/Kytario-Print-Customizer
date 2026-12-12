@@ -324,6 +324,9 @@ interface SongDisplayProps {
   isDebugMode?: boolean;
 }
 
+const DEFAULT_LINE_COLOR = '#a1a1aa';
+const DEFAULT_REFRAIN_LINE_COLOR = '#2563eb';
+
 export const SongDisplay = memo(function SongDisplay({
   song,
   index,
@@ -425,9 +428,6 @@ export const SongDisplay = memo(function SongDisplay({
     return `${Math.max(2.2, maxLen * 0.6 + 0.4)}em`;
   }, [sections, hasAnyMarkers]);
 
-  const defaultLineCol = '#a1a1aa';
-  const defaultRefrainLineCol = '#2563eb';
-
   const lineMargin = useMemo(() => {
     return computeSmartFitLineMargin(
       sections,
@@ -438,30 +438,34 @@ export const SongDisplay = memo(function SongDisplay({
     );
   }, [sections, settings, computedScale, title, hasSubtitle]);
 
-  const dynamicStyles = {
-    '--title-color': settings.titleColor,
-    '--artist-color': settings.artistColor,
-    '--lyrics-color': settings.lyricsColor,
-    '--chords-color': settings.chordsColor,
-    '--marker-color': settings.markerColor,
-    '--section-line-color': settings.sectionLineColor || defaultLineCol,
-    '--refrain-line-color':
-      settings.refrainLineColor || settings.chordsColor || defaultRefrainLineCol,
-    '--songbook-font-family': getFontFamilyStack(settings.fontFamily),
-    '--title-size': `${settings.titleFontSize}px`,
-    '--artist-size': `${settings.artistFontSize}px`,
-    '--lyrics-size': `${settings.lyricsFontSize}px`,
-    '--chords-size': `${settings.chordsFontSize}px`,
-    '--lyrics-font-style': settings.lyricsItalic ? 'italic' : 'normal',
-    '--chords-font-style': settings.chordsItalic ? 'italic' : 'normal',
-    '--song-scale': computedScale.toString(),
-    '--marker-width': markerColWidth,
-    '--line-margin': `${lineMargin}px`,
-    '--section-padding-left': '0.20rem',
-    '--section-separator-color':
-      settings.sectionSeparatorColor || settings.separatorLineColor || '#e4e4e7',
-    fontFamily: 'var(--songbook-font-family)',
-  } as React.CSSProperties;
+  const dynamicStyles = useMemo(
+    () =>
+      ({
+        '--title-color': settings.titleColor,
+        '--artist-color': settings.artistColor,
+        '--lyrics-color': settings.lyricsColor,
+        '--chords-color': settings.chordsColor,
+        '--marker-color': settings.markerColor,
+        '--section-line-color': settings.sectionLineColor || DEFAULT_LINE_COLOR,
+        '--refrain-line-color':
+          settings.refrainLineColor || settings.chordsColor || DEFAULT_REFRAIN_LINE_COLOR,
+        '--songbook-font-family': getFontFamilyStack(settings.fontFamily),
+        '--title-size': `${settings.titleFontSize}px`,
+        '--artist-size': `${settings.artistFontSize}px`,
+        '--lyrics-size': `${settings.lyricsFontSize}px`,
+        '--chords-size': `${settings.chordsFontSize}px`,
+        '--lyrics-font-style': settings.lyricsItalic ? 'italic' : 'normal',
+        '--chords-font-style': settings.chordsItalic ? 'italic' : 'normal',
+        '--song-scale': computedScale.toString(),
+        '--marker-width': markerColWidth,
+        '--line-margin': `${lineMargin}px`,
+        '--section-padding-left': '0.20rem',
+        '--section-separator-color':
+          settings.sectionSeparatorColor || settings.separatorLineColor || '#e4e4e7',
+        fontFamily: 'var(--songbook-font-family)',
+      }) as React.CSSProperties,
+    [settings, computedScale, markerColWidth, lineMargin],
+  );
 
   const {
     showChords,
@@ -841,8 +845,8 @@ export const SongDisplay = memo(function SongDisplay({
 
                 const showSectionLines = settings.showSectionLines !== false;
                 const currentLineColor = sec.isRefrain
-                  ? settings.refrainLineColor || settings.chordsColor || defaultRefrainLineCol
-                  : settings.sectionLineColor || defaultLineCol;
+                  ? settings.refrainLineColor || settings.chordsColor || DEFAULT_REFRAIN_LINE_COLOR
+                  : settings.sectionLineColor || DEFAULT_LINE_COLOR;
 
                 return (
                   <div

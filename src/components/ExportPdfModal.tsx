@@ -91,7 +91,7 @@ function buildInitialDraft(
   };
 }
 
-export const ExportPdfModal: React.FC<ExportPdfModalProps> = ({
+export const ExportPdfModal = React.memo(function ExportPdfModal({
   isOpen,
   onClose,
   songbookTitle,
@@ -103,7 +103,7 @@ export const ExportPdfModal: React.FC<ExportPdfModalProps> = ({
   onApplyPendingSettings,
   onPressSettingsChange,
   onExport,
-}) => {
+}: ExportPdfModalProps) {
   const [pressDraft, setPressDraft] = useState<PressExportSettings>(() =>
     buildInitialDraft(settings),
   );
@@ -1033,4 +1033,4 @@ export const ExportPdfModal: React.FC<ExportPdfModalProps> = ({
       </div>
     </UnifiedBottomSheet>
   );
-};
+});

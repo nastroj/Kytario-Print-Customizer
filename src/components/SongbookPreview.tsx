@@ -27,7 +27,7 @@ import {
   type SheetMarksGeometry,
 } from '../utils';
 import { isDebugHudConfigured } from '../config';
-import { FileText, BookOpen, Bug } from 'lucide-react';
+import { FileIcon, BookIcon, BugIcon } from '@primer/octicons-react';
 import { Spinner } from '@primer/react';
 import { TocBottomSheet } from './TocBottomSheet';
 
@@ -44,6 +44,8 @@ interface SongbookPreviewProps {
   data: SongbookData;
   settings: PrintSettings;
   isUpdatingLayout?: boolean;
+  /** True while a deferred song-selection update is still catching up with the UI. */
+  isDeferringSelection?: boolean;
   onOpenSettings?: () => void;
   onDownloadStatusChange?: (isDownloading: boolean) => void;
   onScrollToTopActionChange?: (action: (() => void) | null) => void;
@@ -987,14 +989,14 @@ const SongPagesList = memo(function SongPagesList({
 
               <div className="grid grid-cols-2 gap-6 w-full px-4">
                 <div className="bg-white border border-[#E0E0E0] rounded-lg p-5 flex flex-col items-center text-center shadow-sm">
-                  <FileText className="w-8 h-8 text-[#0F6CBD] mb-3" />
+                  <FileIcon className="w-8 h-8 text-[#0F6CBD] mb-3" />
                   <span className="font-semibold text-zinc-700 mb-1">Auto-formatted</span>
                   <span className="text-sm text-zinc-500">
                     Chords and lyrics automatically aligned
                   </span>
                 </div>
                 <div className="bg-white border border-black/5 rounded-lg p-5 flex flex-col items-center text-center shadow-sm">
-                  <BookOpen className="w-8 h-8 text-blue-500 mb-3" />
+                  <BookIcon className="w-8 h-8 text-blue-500 mb-3" />
                   <span className="font-semibold text-zinc-700 mb-1">Print Ready</span>
                   <span className="text-sm text-zinc-500">Smart columns and index generation</span>
                 </div>
@@ -1084,6 +1086,9 @@ const songbookPreviewComparator = (
   if (Boolean(prevProps.isUpdatingLayout) !== Boolean(nextProps.isUpdatingLayout)) {
     return false;
   }
+  if (Boolean(prevProps.isDeferringSelection) !== Boolean(nextProps.isDeferringSelection)) {
+    return false;
+  }
 
   // If zoom props change, re-render immediately
   if (prevProps.zoomMode !== nextProps.zoomMode) return false;
@@ -1118,6 +1123,7 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
   data,
   settings,
   isUpdatingLayout = false,
+  isDeferringSelection = false,
   onDownloadStatusChange,
   onScrollToTopActionChange,
   onSongNavigationChange,
@@ -1175,6 +1181,9 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
   const isSongNavOpen = propsIsSongNavOpen !== undefined ? propsIsSongNavOpen : internalSongNavOpen;
   const setIsSongNavOpen =
     propsSetSongNavOpen !== undefined ? propsSetSongNavOpen : setInternalSongNavOpen;
+  const handleCloseSongNav = useCallback(() => {
+    setIsSongNavOpen(false);
+  }, [setIsSongNavOpen]);
 
   const [showScrollTop, setShowScrollTop] = useState(false);
 
@@ -1346,11 +1355,23 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
 
     let initialDist = 0;
     let initialScaleVal = effectiveScaleRef.current;
+    let pendingScale: number | null = null;
+    let frameId = 0;
 
     const getDistance = (t1: Touch, t2: Touch) => {
       const dx = t1.clientX - t2.clientX;
       const dy = t1.clientY - t2.clientY;
       return Math.sqrt(dx * dx + dy * dy);
+    };
+
+    // Coalesce raw touchmove events into one state update per animation frame; pinch
+    // gestures can fire well above 60Hz and each write re-renders the preview tree.
+    const flushPendingZoom = () => {
+      frameId = 0;
+      if (pendingScale === null) return;
+      setCustomZoom(pendingScale);
+      setZoomMode('custom');
+      pendingScale = null;
     };
 
     const handleTouchStart = (e: TouchEvent) => {
@@ -1369,14 +1390,20 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
         const factor = dist / initialDist;
         const targetScale = Math.min(3.0, Math.max(0.25, initialScaleVal * factor));
 
-        // Update customZoom and set mode to custom
-        setCustomZoom(Math.round(targetScale * 100) / 100);
-        setZoomMode('custom');
+        pendingScale = Math.round(targetScale * 100) / 100;
+        if (!frameId) {
+          frameId = requestAnimationFrame(flushPendingZoom);
+        }
       }
     };
 
     const handleTouchEnd = () => {
       initialDist = 0;
+      if (frameId) {
+        cancelAnimationFrame(frameId);
+        frameId = 0;
+      }
+      flushPendingZoom();
     };
 
     el.addEventListener('touchstart', handleTouchStart, { passive: false });
@@ -1385,6 +1412,7 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
     el.addEventListener('touchcancel', handleTouchEnd);
 
     return () => {
+      if (frameId) cancelAnimationFrame(frameId);
       el.removeEventListener('touchstart', handleTouchStart);
       el.removeEventListener('touchmove', handleTouchMove);
       el.removeEventListener('touchend', handleTouchEnd);
@@ -1770,7 +1798,8 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
       if (!ticking) {
         requestAnimationFrame(() => {
           if (el) {
-            setShowScrollTop(el.scrollTop > 400);
+            const nextShowScrollTop = el.scrollTop > 400;
+            setShowScrollTop((prev) => (prev === nextShowScrollTop ? prev : nextShowScrollTop));
 
             const nextWindow = computeWindowForScroll(
               el.scrollTop,
@@ -1787,7 +1816,9 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
                 allPageIds.length - 1,
                 Math.max(0, Math.floor((el.scrollTop + pageStep * 0.45) / pageStep)),
               );
-              setActivePageIndex(computedPageIndex);
+              setActivePageIndex((prev) =>
+                prev === computedPageIndex ? prev : computedPageIndex,
+              );
             }
 
             // Determine currently active song in viewport with high-performance O(1) page step math
@@ -2052,6 +2083,19 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
 
   return (
     <div className="flex-1 flex flex-col h-full overflow-hidden relative print:h-auto print:min-h-0 print:overflow-visible print:block print:static">
+      {/* Lightweight indicator while deferred song-selection changes settle.
+          Avoids the expensive full-screen backdrop blur for a non-blocking update. */}
+      {isDeferringSelection && !isUpdatingLayout && (
+        <div
+          className="pointer-events-none fixed top-3 left-1/2 -translate-x-1/2 z-[140] print:hidden flex items-center gap-2 rounded-full border border-[#d0d7de] bg-white/95 px-3 py-1.5 text-xs font-medium text-[#1f2328] shadow-md"
+          role="status"
+          aria-live="polite"
+        >
+          <Spinner size="small" />
+          <span>Updating preview…</span>
+        </div>
+      )}
+
       {/* Blurred & Locked Centered Overlay when Preview Layout is Updating (above all toasts/toolbars) */}
       {isUpdatingLayout && (
         <div
@@ -2136,7 +2180,7 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
         settings={settings}
         isOpen={isSongNavOpen}
         onScrollTo={handleScrollTo}
-        onClose={() => setIsSongNavOpen?.(false)}
+        onClose={handleCloseSongNav}
       />
 
       {/* Toggle Hidden Song Fit Debug View - ONLY rendered if ENABLE_DEBUG_HUD is true in src/config.ts */}
@@ -2161,7 +2205,7 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
           title="Toggle Song Fit Debug View"
           aria-label="Toggle Debug View"
         >
-          <Bug className="w-5 h-5" />
+          <BugIcon className="w-5 h-5" />
         </button>
       )}
 

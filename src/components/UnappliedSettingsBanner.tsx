@@ -1,5 +1,5 @@
 import { PrintSettings } from '../types';
-import { AlertCircle, RefreshCw, RotateCcw, SlidersHorizontal } from 'lucide-react';
+import { AlertIcon, SyncIcon, UndoIcon, SlidersIcon } from '@primer/octicons-react';
 
 export interface ChangedSettingItem {
   key: keyof PrintSettings;
@@ -244,7 +244,7 @@ export function UnappliedSettingsBanner({
     >
       <div className="flex items-center gap-2.5 min-w-0 flex-1">
         <div className="w-8 h-8 rounded-md bg-white border border-[#E0E0E0] text-[#8A5100] flex items-center justify-center shrink-0">
-          <AlertCircle className="w-4 h-4" />
+          <AlertIcon className="w-4 h-4" />
         </div>
         <div className="min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
@@ -274,7 +274,7 @@ export function UnappliedSettingsBanner({
             className="hidden lg:flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md text-[#242424] bg-white hover:bg-[#F5F5F5] border border-[#D1D1D1] transition-colors cursor-pointer"
             title="Review modified settings in panel"
           >
-            <SlidersHorizontal className="w-3.5 h-3.5" />
+            <SlidersIcon className="w-3.5 h-3.5" />
             <span>Review</span>
           </button>
         )}
@@ -287,7 +287,7 @@ export function UnappliedSettingsBanner({
           className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md text-[#242424] bg-white hover:bg-[#F5F5F5] border border-[#D1D1D1] transition-colors cursor-pointer disabled:opacity-50"
           title="Discard pending changes and keep current layout"
         >
-          <RotateCcw className="w-3.5 h-3.5" />
+          <UndoIcon className="w-3.5 h-3.5" />
           <span>Discard</span>
         </button>
 
@@ -299,7 +299,7 @@ export function UnappliedSettingsBanner({
           className="flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-md text-white bg-[#0F6CBD] hover:bg-[#115EA3] transition-colors cursor-pointer disabled:opacity-50"
           title="Apply pending settings changes and recalculate layout"
         >
-          <RefreshCw className={`w-3.5 h-3.5 ${isUpdatingLayout ? 'animate-spin' : ''}`} />
+          <SyncIcon className={`w-3.5 h-3.5 ${isUpdatingLayout ? 'animate-spin' : ''}`} />
           <span>Update Layout</span>
         </button>
       </div>

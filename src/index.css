@@ -102,18 +102,12 @@
   min-height: calc(var(--song-scale, 1) * var(--lyrics-size));
 }
 
-.song-page-outer-wrapper {
-  will-change: width, height;
-}
-
+/* Note: no permanent `will-change` on page wrappers. With 250+ virtual slots it forces
+   the compositor to keep layout/paint hints for every page, which costs memory and can
+   slow scrolling on low-end devices. `content-visibility` already handles off-screen work. */
 .songbook-print-root.is-printing-mode .song-page-outer-wrapper {
   content-visibility: visible !important;
   contain-intrinsic-size: none !important;
-}
-
-.print-page-container,
-.print-index-container {
-  will-change: transform, width, height;
 }
 
 /* Smart Column Balancing & Orphan Prevention */

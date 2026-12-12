@@ -1,6 +1,9 @@
 import JSZip from 'jszip';
 import { Song, SongbookData } from '../types';
-import { normalizeSingleSong, safeParseSongbookJson } from '../utils';
+// Import leaf modules directly instead of the `../utils` barrel so the import worker
+// does not pull the layout/render engine into its bundle.
+import { normalizeSingleSong } from './normalizeSong';
+import { safeParseSongbookJson } from './safeParseSongbook';
 
 export { isZipFile } from './fileIO';
 

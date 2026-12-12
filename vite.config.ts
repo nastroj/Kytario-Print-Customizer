@@ -240,8 +240,13 @@ export default defineConfig(({ command, mode }) => {
             if (id.includes('node_modules/react/') || id.includes('node_modules/react-dom/')) {
               return 'react-vendor';
             }
-            if (id.includes('node_modules/lucide-react/')) {
-              return 'icons-vendor';
+            if (
+              id.includes('node_modules/@primer/') ||
+              id.includes('node_modules/@lit-labs/') ||
+              id.includes('node_modules/@github/') ||
+              id.includes('node_modules/@oddbird/')
+            ) {
+              return 'primer-vendor';
             }
           },
         },
@@ -269,7 +274,6 @@ export default defineConfig(({ command, mode }) => {
         'react-dom/client',
         '@primer/react',
         '@primer/octicons-react',
-        'lucide-react',
         'jszip',
         'qrcode',
         'pdf-lib',

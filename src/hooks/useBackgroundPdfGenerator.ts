@@ -2,6 +2,7 @@ import { useState, useRef, useCallback, useEffect } from 'react';
 import { SongbookData, PrintSettings } from '../types';
 import { WorkerInMessage, WorkerOutMessage } from '../workers/pdfWorker';
 import { saveGeneratedPdfToStorage, loadGeneratedPdfFromStorage } from '../utils/storage';
+import { getEncodedSongbook, type EncodedSongbookCache } from '../utils/songbookEncoding';
 import {
   CachedPdfSnapshot,
   createCachedPdfSnapshot,
@@ -87,6 +88,9 @@ export function useBackgroundPdfGenerator() {
   const activeJobRef = useRef<ActivePdfJob | null>(null);
   const latestProgressRef = useRef<GenerationProgress | null>(null);
   const cachedPdfRef = useRef<CachedPdfInfo | null>(null);
+  // Encoded songbook payload keyed by object identity. Settings-only rebuilds reuse the
+  // bytes instead of re-stringifying the whole songbook on the main thread for every job.
+  const encodedSongbookCacheRef = useRef<EncodedSongbookCache | null>(null);
 
   useEffect(() => {
     cachedPdfRef.current = cachedPdf;
@@ -107,6 +111,7 @@ export function useBackgroundPdfGenerator() {
         workerRef.current = null;
       }
       activeJobRef.current = null;
+      encodedSongbookCacheRef.current = null;
     };
   }, []);
 
@@ -388,9 +393,13 @@ export function useBackgroundPdfGenerator() {
           const fontItalicUrl = getAbsoluteAssetUrl('fonts/Inter-Italic.ttf');
           const fontBoldItalicUrl = getAbsoluteAssetUrl('fonts/Inter-BoldItalic.ttf');
 
-          // Zero-copy binary transfer avoids structured cloning overhead on large songbooks
-          const songbookJson = JSON.stringify(songbookData);
-          const encodedData = new TextEncoder().encode(songbookJson);
+          // Encode once per songbook version, then reuse the bytes for every settings-only
+          // rebuild. The message is posted without transferring the buffer so the cached
+          // copy stays usable; the browser's structured clone is a fast memcpy compared to
+          // re-running JSON.stringify + TextEncoder.encode on the main thread.
+          const encoding = getEncodedSongbook(encodedSongbookCacheRef.current, songbookData);
+          const encodedData = encoding.encoded;
+          encodedSongbookCacheRef.current = encoding.cache;
 
           const inMessage: WorkerInMessage = {
             type: 'GENERATE_PDF',
@@ -405,7 +414,7 @@ export function useBackgroundPdfGenerator() {
             },
           };
 
-          worker.postMessage(inMessage, [encodedData.buffer]);
+          worker.postMessage(inMessage);
         } catch (err: any) {
           activeJobRef.current = null;
           const errMsg = err?.message || 'Failed to initialize PDF worker.';
