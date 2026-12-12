@@ -68,5 +68,8 @@
     "typescript-eslint": "^8.72.1",
     "vite-plugin-pwa": "^1.3.0",
     "vitest": "^3.2.7"
+  },
+  "overrides": {
+    "@github/mini-throttle": "2.1.1"
   }
 }

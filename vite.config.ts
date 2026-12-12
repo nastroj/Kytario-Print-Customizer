@@ -248,7 +248,14 @@ export default defineConfig(({ command, mode }) => {
       },
     },
     resolve: {
-      dedupe: ['react', 'react-dom'],
+      dedupe: [
+        'react',
+        'react-dom',
+        'react/jsx-runtime',
+        'react/jsx-dev-runtime',
+        '@primer/react',
+        '@primer/octicons-react',
+      ],
       alias: {
         '@': path.resolve(__dirname, '.'),
       },
@@ -260,6 +267,8 @@ export default defineConfig(({ command, mode }) => {
         'react/jsx-runtime',
         'react/jsx-dev-runtime',
         'react-dom/client',
+        '@primer/react',
+        '@primer/octicons-react',
         'lucide-react',
         'jszip',
         'qrcode',
