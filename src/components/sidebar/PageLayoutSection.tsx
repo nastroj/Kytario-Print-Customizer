@@ -130,7 +130,7 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
   return (
     <div className="space-y-2.5">
       {/* Row 1: Paper Size & Orientation */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 bg-white rounded-md border border-[#d0d7de]">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-2.5 sm:p-3 bg-white rounded-md border border-[#d0d7de]">
         <div className="min-w-0 space-y-1">
           <label htmlFor={`pageFormat-${idSuffix}`} className="block text-xs font-semibold text-[#1f2328]">
             Paper Size
@@ -199,7 +199,7 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
               pageNumberPosition: nextBookMode ? 'outer' : 'right',
             });
           }}
-          className="min-h-[48px] px-3 py-2.5 hover:bg-[#f6f8fa] flex items-center justify-between gap-2 cursor-pointer transition-colors select-none"
+          className="min-h-[44px] px-2.5 sm:px-3 py-2 hover:bg-[#f6f8fa] flex items-center justify-between gap-2 cursor-pointer transition-colors select-none"
           title="Alternate inner/outer page margins & page numbers for book binding"
         >
           <div className="flex items-center gap-2 min-w-0">
@@ -401,13 +401,13 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
       </div>
 
       {/* Row 3: Page Numbers */}
-      <div className="min-h-[48px] px-3 py-2 bg-white rounded-md border border-[#d0d7de] flex items-center justify-between gap-2 min-w-0">
+      <div className="min-h-[40px] px-2.5 sm:px-3 py-2 bg-white rounded-md border border-[#d0d7de] flex items-center justify-between gap-3 min-w-0">
         <label
           htmlFor={`pageNumberPosition-${idSuffix}`}
           className="text-xs font-semibold text-[#1f2328] flex items-center gap-1.5 shrink-0"
         >
           <HashIcon className="text-[#656d76] shrink-0" />
-          <span>Page Numbers</span>
+          <span>Page numbers</span>
         </label>
         <select
           id={`pageNumberPosition-${idSuffix}`}
@@ -419,7 +419,7 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
                 : draftSettings.pageNumberPosition
           }
           onChange={(e) => onSettingChange('pageNumberPosition', e.target.value as any)}
-          className="w-40 max-w-full px-2 py-1 text-xs border border-[#d0d7de] rounded-md bg-white text-[#1f2328] focus:border-[#0969da] focus:outline-none"
+          className="w-36 sm:w-40 max-w-full px-2 py-1 text-xs border border-[#d0d7de] rounded-md bg-white text-[#1f2328] focus:border-[#0969da] focus:outline-none"
         >
           {draftSettings.bookMode && <option value="outer">Outer</option>}
           <option value="right">Right</option>
@@ -429,10 +429,10 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
       </div>
 
       {/* Row 4: Chords & Guide Lines (2-column pair) */}
-      <div className="grid grid-cols-2 gap-2.5">
+      <div className="grid grid-cols-2 gap-2">
         <div
           onClick={() => onSettingChange('showChords', !draftSettings.showChords)}
-          className="min-h-[44px] px-3 py-2 bg-white rounded-md border border-[#d0d7de] hover:border-[#afb8c1] flex items-center justify-between gap-2 cursor-pointer transition-colors select-none"
+          className="min-h-[40px] px-2.5 sm:px-3 py-2 bg-[#f6f8fa] rounded-md border border-[#d0d7de] hover:border-[#afb8c1] flex items-center justify-between gap-2 cursor-pointer transition-colors select-none"
           title="Show chord diagrams & notation above lyrics"
         >
           <span className="text-xs font-semibold text-[#1f2328] truncate">Chords</span>
@@ -440,7 +440,7 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
             id={`showChords-${idSuffix}`}
             checked={draftSettings.showChords}
             onChange={(checked) => onSettingChange('showChords', checked)}
-            ariaLabel="Display Chords"
+            ariaLabel="Display chords"
           />
         </div>
 
@@ -448,21 +448,21 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
           onClick={() =>
             onSettingChange('showSectionLines', !(draftSettings.showSectionLines ?? true))
           }
-          className="min-h-[44px] px-3 py-2 bg-white rounded-md border border-[#d0d7de] hover:border-[#afb8c1] flex items-center justify-between gap-2 cursor-pointer transition-colors select-none"
+          className="min-h-[40px] px-2.5 sm:px-3 py-2 bg-[#f6f8fa] rounded-md border border-[#d0d7de] hover:border-[#afb8c1] flex items-center justify-between gap-2 cursor-pointer transition-colors select-none"
           title="Vertical guide lines beside verses & chorus"
         >
-          <span className="text-xs font-semibold text-[#1f2328] truncate">Guide Lines</span>
+          <span className="text-xs font-semibold text-[#1f2328] truncate">Guide lines</span>
           <MaterialToggle
             id={`showSectionLines-${idSuffix}`}
             checked={draftSettings.showSectionLines ?? true}
             onChange={(checked) => onSettingChange('showSectionLines', checked)}
-            ariaLabel="Section Guide Lines"
+            ariaLabel="Section guide lines"
           />
         </div>
       </div>
 
       {/* Row 5: Table of Contents Sort Order & Grouping */}
-      <div className="p-3 bg-white rounded-md border border-[#d0d7de] space-y-2.5">
+      <div className="p-2.5 sm:p-3 bg-white rounded-md border border-[#d0d7de] space-y-2.5">
         <div className="flex items-center justify-between gap-3">
           <label
             htmlFor={`indexSortOrder-${idSuffix}`}
@@ -525,7 +525,7 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
       {/* Collapsible Card: Smart Auto-scale & Layout Caps */}
       <div
         ref={smartFitRef}
-        className="p-3 bg-white rounded-md border border-[#d0d7de] space-y-2.5"
+        className="p-2.5 sm:p-3 bg-white rounded-md border border-[#d0d7de] space-y-2.5"
       >
         <div
           onClick={handleToggleSmartFit}

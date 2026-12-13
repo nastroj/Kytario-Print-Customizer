@@ -6,6 +6,8 @@ import {
   SyncIcon,
   RowsIcon,
   ColumnsIcon,
+  ChevronDownIcon,
+  ChevronRightIcon,
 } from '@primer/octicons-react';
 import { ImpositionMode, PageFormat, PagesPerSheet, PrintSettings } from '../types';
 import {
@@ -139,6 +141,9 @@ export const ExportPdfModal = React.memo(function ExportPdfModal({
     typeof window !== 'undefined'
       ? { width: window.innerWidth, height: window.innerHeight }
       : { width: 1024, height: 800 },
+  );
+  const [isPreviewExpanded, setIsPreviewExpanded] = useState(() =>
+    typeof window !== 'undefined' ? window.innerHeight > 740 && window.innerWidth > 640 : true,
   );
 
   useEffect(() => {
@@ -281,10 +286,10 @@ export const ExportPdfModal = React.memo(function ExportPdfModal({
 
   const isCachedMatch = !hasUnappliedSettings && hasCachedPdfMatch(mergedCandidate);
 
-  // Larger sticky schematic stage box utilizing expanded sheet height/width
+  // Compact schematic stage (smaller on mobile/short viewports to preserve control space)
   const previewStageBox = useMemo(() => {
-    const maxW = Math.min(440, Math.max(240, viewport.width - 80));
-    const maxH = viewport.height <= 680 ? 148 : viewport.height <= 820 ? 184 : 216;
+    const maxW = Math.min(420, Math.max(220, viewport.width - 96));
+    const maxH = viewport.height <= 680 ? 112 : viewport.height <= 820 ? 136 : 168;
     const ratio = metrics.sheetWidthMm / Math.max(1, metrics.sheetHeightMm);
     let width = maxW;
     let height = width / ratio;
@@ -424,228 +429,251 @@ export const ExportPdfModal = React.memo(function ExportPdfModal({
     </>
   );
 
-  // Sticky larger schematic preview pinned above the scrollable controls
+  // Compact sticky preview (collapsible) to preserve space for controls on mobile
   const stickyPreviewToolbar = (
-    <div className="px-4 sm:px-6 py-2.5 bg-white border-b border-[#d0d7de] shrink-0 space-y-2">
-      <div className="flex items-center justify-between gap-2">
-        <div className="min-w-0 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-          <span className="text-xs font-semibold text-[#1f2328]">Sheet Preview</span>
-          <span className="text-[11px] text-[#656d76] tabular-nums">
-            {sheets.length} {sheets.length === 1 ? 'sheet' : 'sheets'} · {metrics.cols}×
-            {metrics.rows} layout · {displayScalePct}% fit
+    <div className="px-4 sm:px-6 py-2 bg-white border-b border-[#d0d7de] shrink-0">
+      <div className="flex items-center justify-between gap-2 min-w-0">
+        <button
+          type="button"
+          onClick={() => setIsPreviewExpanded((v) => !v)}
+          className="min-w-0 flex items-center gap-2 text-left cursor-pointer rounded-md -ml-1 px-1 py-1 hover:bg-[#f6f8fa] transition-colors"
+          aria-expanded={isPreviewExpanded}
+          aria-controls="export-sheet-preview-panel"
+          title={isPreviewExpanded ? 'Hide sheet preview' : 'Show sheet preview'}
+        >
+          <span className="text-[#656d76] shrink-0">
+            {isPreviewExpanded ? <ChevronDownIcon size={14} /> : <ChevronRightIcon size={14} />}
+          </span>
+          <span className="min-w-0 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+            <span className="text-xs font-semibold text-[#1f2328]">Sheet preview</span>
+            <span className="text-[11px] text-[#656d76] tabular-nums truncate">
+              {metrics.pageFormat} → {metrics.sheetFormat} · {sheets.length}{' '}
+              {sheets.length === 1 ? 'sheet' : 'sheets'} · {metrics.cols}×{metrics.rows} ·{' '}
+              {displayScalePct}% fit
+            </span>
+          </span>
+        </button>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          {activeImposition === 'booklet' && sheets.length > 1 && (
+            <div className="flex items-center gap-0.5 bg-[#f6f8fa] p-0.5 rounded-md border border-[#d0d7de]">
+              <button
+                type="button"
+                onClick={() => setPreviewSide('front')}
+                className={`px-2 py-0.5 text-[11px] font-medium rounded transition-colors cursor-pointer ${
+                  previewSide === 'front'
+                    ? 'bg-white text-[#1f2328] shadow-xs'
+                    : 'text-[#656d76] hover:text-[#1f2328]'
+                }`}
+              >
+                Front
+              </button>
+              <button
+                type="button"
+                onClick={() => setPreviewSide('back')}
+                className={`px-2 py-0.5 text-[11px] font-medium rounded transition-colors cursor-pointer ${
+                  previewSide === 'back'
+                    ? 'bg-white text-[#1f2328] shadow-xs'
+                    : 'text-[#656d76] hover:text-[#1f2328]'
+                }`}
+              >
+                Back
+              </button>
+            </div>
+          )}
+          <span className="text-[11px] font-medium text-[#656d76] select-none hidden sm:inline">
+            {isPreviewExpanded ? 'Hide' : 'Show'}
           </span>
         </div>
-
-        {activeImposition === 'booklet' && sheets.length > 1 && (
-          <div className="flex items-center gap-0.5 bg-[#f6f8fa] p-0.5 rounded-md border border-[#d0d7de] shrink-0">
-            <button
-              type="button"
-              onClick={() => setPreviewSide('front')}
-              className={`px-2 py-0.5 text-[11px] font-medium rounded transition-colors cursor-pointer ${
-                previewSide === 'front'
-                  ? 'bg-white text-[#1f2328] shadow-xs'
-                  : 'text-[#656d76] hover:text-[#1f2328]'
-              }`}
-            >
-              Front
-            </button>
-            <button
-              type="button"
-              onClick={() => setPreviewSide('back')}
-              className={`px-2 py-0.5 text-[11px] font-medium rounded transition-colors cursor-pointer ${
-                previewSide === 'back'
-                  ? 'bg-white text-[#1f2328] shadow-xs'
-                  : 'text-[#656d76] hover:text-[#1f2328]'
-              }`}
-            >
-              Back
-            </button>
-          </div>
-        )}
       </div>
 
-      <div className="bg-[#f6f8fa] border border-[#d0d7de] rounded-lg py-2.5 px-3 flex items-center justify-center">
-        <div
-          aria-label={`Preview of ${metrics.sheetFormat} ${metrics.sheetOrientation} sheet with ${activePagesPerSheet} pages per sheet`}
-          className="bg-white relative shadow-[0_2px_10px_rgba(31,35,40,0.1)] border border-[#d0d7de]"
-          style={{
-            width: `${previewStageBox.width}px`,
-            height: `${previewStageBox.height}px`,
-          }}
-        >
-          <svg
-            viewBox={`0 0 ${metrics.sheetWidthMm} ${metrics.sheetHeightMm}`}
-            className="w-full h-full block"
-            preserveAspectRatio="none"
-          >
-            {/* Outer trim margin guide when marks are enabled */}
-            {metrics.outerMarginMm > 0 && (
-              <rect
-                x={metrics.outerMarginMm}
-                y={metrics.outerMarginMm}
-                width={Math.max(0, metrics.sheetWidthMm - 2 * metrics.outerMarginMm)}
-                height={Math.max(0, metrics.sheetHeightMm - 2 * metrics.outerMarginMm)}
-                fill="none"
-                stroke="#0969da"
-                strokeOpacity={0.25}
-                strokeWidth={0.6}
-                strokeDasharray="2 2"
-              />
-            )}
-
-            {/* Sheet cell slots & rendered page rectangles */}
-            {(activePreviewSheet?.cells ?? []).map((cell, idx) => {
-              const label =
-                cell.logicalPageIndex !== null
-                  ? logicalLabels[cell.logicalPageIndex] ?? String(cell.logicalPageIndex + 1)
-                  : null;
-              const isBlank = label === null;
-              const rx = cell.renderXMm;
-              const ry = cell.renderYMm;
-              const rw = cell.renderWidthMm;
-              const rh = cell.renderHeightMm;
-              const fontSize = Math.max(4.5, Math.min(rw, rh) * 0.16);
-
-              return (
-                <g key={idx}>
-                  {/* Cell slot outline if page aspect ratio leaves letterbox space */}
-                  {(Math.abs(rw - cell.widthMm) > 0.5 || Math.abs(rh - cell.heightMm) > 0.5) && (
-                    <rect
-                      x={cell.xMm}
-                      y={cell.yMm}
-                      width={cell.widthMm}
-                      height={cell.heightMm}
-                      fill="#f6f8fa"
-                      stroke="#d0d7de"
-                      strokeWidth={0.5}
-                      strokeDasharray="1.5 1.5"
-                    />
-                  )}
-
-                  {/* Rendered logical page bounds */}
+      {isPreviewExpanded && (
+        <div id="export-sheet-preview-panel" className="mt-2 space-y-1.5">
+          <div className="bg-[#f6f8fa] border border-[#d0d7de] rounded-md py-2 px-2 flex items-center justify-center">
+            <div
+              aria-label={`Preview of ${metrics.sheetFormat} ${metrics.sheetOrientation} sheet with ${activePagesPerSheet} pages per sheet`}
+              className="bg-white relative shadow-[0_1px_6px_rgba(31,35,40,0.1)] border border-[#d0d7de]"
+              style={{
+                width: `${previewStageBox.width}px`,
+                height: `${previewStageBox.height}px`,
+              }}
+            >
+              <svg
+                viewBox={`0 0 ${metrics.sheetWidthMm} ${metrics.sheetHeightMm}`}
+                className="w-full h-full block"
+                preserveAspectRatio="none"
+              >
+                {/* Outer trim margin guide when marks are enabled */}
+                {metrics.outerMarginMm > 0 && (
                   <rect
-                    x={rx + 0.4}
-                    y={ry + 0.4}
-                    width={Math.max(1, rw - 0.8)}
-                    height={Math.max(1, rh - 0.8)}
-                    rx={1}
-                    fill={isBlank ? '#f6f8fa' : '#f0f7ff'}
-                    stroke={isBlank ? '#d0d7de' : '#0969da'}
-                    strokeOpacity={isBlank ? 0.7 : 0.48}
-                    strokeWidth={0.7}
-                    strokeDasharray={isBlank ? '2 2' : undefined}
+                    x={metrics.outerMarginMm}
+                    y={metrics.outerMarginMm}
+                    width={Math.max(0, metrics.sheetWidthMm - 2 * metrics.outerMarginMm)}
+                    height={Math.max(0, metrics.sheetHeightMm - 2 * metrics.outerMarginMm)}
+                    fill="none"
+                    stroke="#0969da"
+                    strokeOpacity={0.25}
+                    strokeWidth={0.6}
+                    strokeDasharray="2 2"
                   />
+                )}
 
-                  {/* Subtle songbook wireframe lines inside active pages */}
-                  {!isBlank && rw > 18 && rh > 22 && (
-                    <g opacity={0.22} fill="#0969da">
+                {/* Sheet cell slots & rendered page rectangles */}
+                {(activePreviewSheet?.cells ?? []).map((cell, idx) => {
+                  const label =
+                    cell.logicalPageIndex !== null
+                      ? logicalLabels[cell.logicalPageIndex] ?? String(cell.logicalPageIndex + 1)
+                      : null;
+                  const isBlank = label === null;
+                  const rx = cell.renderXMm;
+                  const ry = cell.renderYMm;
+                  const rw = cell.renderWidthMm;
+                  const rh = cell.renderHeightMm;
+                  const fontSize = Math.max(4.5, Math.min(rw, rh) * 0.16);
+
+                  return (
+                    <g key={idx}>
+                      {/* Cell slot outline if page aspect ratio leaves letterbox space */}
+                      {(Math.abs(rw - cell.widthMm) > 0.5 || Math.abs(rh - cell.heightMm) > 0.5) && (
+                        <rect
+                          x={cell.xMm}
+                          y={cell.yMm}
+                          width={cell.widthMm}
+                          height={cell.heightMm}
+                          fill="#f6f8fa"
+                          stroke="#d0d7de"
+                          strokeWidth={0.5}
+                          strokeDasharray="1.5 1.5"
+                        />
+                      )}
+
+                      {/* Rendered logical page bounds */}
                       <rect
-                        x={rx + rw * 0.18}
-                        y={ry + rh * 0.14}
-                        width={rw * 0.64}
-                        height={Math.max(1.2, rh * 0.04)}
-                        rx={0.5}
+                        x={rx + 0.4}
+                        y={ry + 0.4}
+                        width={Math.max(1, rw - 0.8)}
+                        height={Math.max(1, rh - 0.8)}
+                        rx={1}
+                        fill={isBlank ? '#f6f8fa' : '#f0f7ff'}
+                        stroke={isBlank ? '#d0d7de' : '#0969da'}
+                        strokeOpacity={isBlank ? 0.7 : 0.48}
+                        strokeWidth={0.7}
+                        strokeDasharray={isBlank ? '2 2' : undefined}
                       />
-                      <rect
-                        x={rx + rw * 0.14}
-                        y={ry + rh * 0.25}
-                        width={rw * 0.32}
-                        height={Math.max(0.8, rh * 0.02)}
-                        rx={0.4}
-                      />
-                      <rect
-                        x={rx + rw * 0.54}
-                        y={ry + rh * 0.25}
-                        width={rw * 0.32}
-                        height={Math.max(0.8, rh * 0.02)}
-                        rx={0.4}
-                      />
-                      <rect
-                        x={rx + rw * 0.14}
-                        y={ry + rh * 0.76}
-                        width={rw * 0.28}
-                        height={Math.max(0.8, rh * 0.02)}
-                        rx={0.4}
-                      />
-                      <rect
-                        x={rx + rw * 0.54}
-                        y={ry + rh * 0.76}
-                        width={rw * 0.28}
-                        height={Math.max(0.8, rh * 0.02)}
-                        rx={0.4}
-                      />
+
+                      {/* Subtle songbook wireframe lines inside active pages */}
+                      {!isBlank && rw > 18 && rh > 22 && (
+                        <g opacity={0.22} fill="#0969da">
+                          <rect
+                            x={rx + rw * 0.18}
+                            y={ry + rh * 0.14}
+                            width={rw * 0.64}
+                            height={Math.max(1.2, rh * 0.04)}
+                            rx={0.5}
+                          />
+                          <rect
+                            x={rx + rw * 0.14}
+                            y={ry + rh * 0.25}
+                            width={rw * 0.32}
+                            height={Math.max(0.8, rh * 0.02)}
+                            rx={0.4}
+                          />
+                          <rect
+                            x={rx + rw * 0.54}
+                            y={ry + rh * 0.25}
+                            width={rw * 0.32}
+                            height={Math.max(0.8, rh * 0.02)}
+                            rx={0.4}
+                          />
+                          <rect
+                            x={rx + rw * 0.14}
+                            y={ry + rh * 0.76}
+                            width={rw * 0.28}
+                            height={Math.max(0.8, rh * 0.02)}
+                            rx={0.4}
+                          />
+                          <rect
+                            x={rx + rw * 0.54}
+                            y={ry + rh * 0.76}
+                            width={rw * 0.28}
+                            height={Math.max(0.8, rh * 0.02)}
+                            rx={0.4}
+                          />
+                        </g>
+                      )}
+
+                      {/* Centered Page Number / Label */}
+                      <text
+                        x={rx + rw / 2}
+                        y={ry + rh / 2}
+                        textAnchor="middle"
+                        dominantBaseline="central"
+                        fontSize={fontSize}
+                        fontWeight={600}
+                        fill={isBlank ? '#8c959f' : '#0969da'}
+                      >
+                        {isBlank ? 'Blank' : label}
+                      </text>
                     </g>
-                  )}
+                  );
+                })}
 
-                  {/* Centered Page Number / Label */}
-                  <text
-                    x={rx + rw / 2}
-                    y={ry + rh / 2}
-                    textAnchor="middle"
-                    dominantBaseline="central"
-                    fontSize={fontSize}
-                    fontWeight={600}
-                    fill={isBlank ? '#8c959f' : '#0969da'}
-                  >
-                    {isBlank ? 'Blank' : label}
-                  </text>
-                </g>
-              );
-            })}
+                {/* Prepress Crop, Cut, Fold & Registration Marks */}
+                {marks.lines.map((line, idx) => (
+                  <line
+                    key={`m-${idx}`}
+                    x1={line.x1}
+                    y1={line.y1}
+                    x2={line.x2}
+                    y2={line.y2}
+                    stroke={
+                      line.kind === 'cut'
+                        ? '#656d76'
+                        : line.kind === 'fold'
+                          ? '#0969da'
+                          : '#1f2328'
+                    }
+                    strokeWidth={line.kind === 'crop' ? 0.85 : 0.75}
+                    strokeDasharray={
+                      line.kind === 'cut' ? '3 2.5' : line.kind === 'fold' ? '4 2.5' : undefined
+                    }
+                  />
+                ))}
 
-            {/* Prepress Crop, Cut, Fold & Registration Marks */}
-            {marks.lines.map((line, idx) => (
-              <line
-                key={`m-${idx}`}
-                x1={line.x1}
-                y1={line.y1}
-                x2={line.x2}
-                y2={line.y2}
-                stroke={
-                  line.kind === 'cut'
-                    ? '#656d76'
-                    : line.kind === 'fold'
-                      ? '#0969da'
-                      : '#1f2328'
-                }
-                strokeWidth={line.kind === 'crop' ? 0.85 : 0.75}
-                strokeDasharray={
-                  line.kind === 'cut' ? '3 2.5' : line.kind === 'fold' ? '4 2.5' : undefined
-                }
-              />
-            ))}
+                {marks.targets.map((target, idx) => {
+                  const arm = target.r * 1.5;
+                  return (
+                    <g key={`t-${idx}`} stroke="#1f2328" strokeWidth={0.65} fill="none">
+                      <circle cx={target.cx} cy={target.cy} r={target.r} />
+                      <line x1={target.cx - arm} y1={target.cy} x2={target.cx + arm} y2={target.cy} />
+                      <line x1={target.cx} y1={target.cy - arm} x2={target.cx} y2={target.cy + arm} />
+                    </g>
+                  );
+                })}
+              </svg>
+            </div>
+          </div>
 
-            {marks.targets.map((target, idx) => {
-              const arm = target.r * 1.5;
-              return (
-                <g key={`t-${idx}`} stroke="#1f2328" strokeWidth={0.65} fill="none">
-                  <circle cx={target.cx} cy={target.cy} r={target.r} />
-                  <line x1={target.cx - arm} y1={target.cy} x2={target.cx + arm} y2={target.cy} />
-                  <line x1={target.cx} y1={target.cy - arm} x2={target.cx} y2={target.cy + arm} />
-                </g>
-              );
-            })}
-          </svg>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-[#656d76] tabular-nums">
+            <span>
+              Page{' '}
+              <strong className="font-semibold text-[#1f2328]">
+                {metrics.pageFormat} {metrics.pageOrientation === 'landscape' ? 'Landscape' : 'Portrait'}
+              </strong>{' '}
+              <span className="text-[#8c959f]">({Math.round(metrics.pageWidthMm)}×{Math.round(metrics.pageHeightMm)} mm)</span>
+            </span>
+            <span className="text-[#d0d7de] hidden sm:inline">•</span>
+            <span>
+              Sheet{' '}
+              <strong className="font-semibold text-[#1f2328]">
+                {metrics.sheetFormat}{' '}
+                {metrics.sheetOrientation === 'landscape' ? 'Landscape' : 'Portrait'}
+              </strong>{' '}
+              <span className="text-[#8c959f]">({Math.round(metrics.sheetWidthMm)}×{Math.round(metrics.sheetHeightMm)} mm)</span>
+            </span>
+          </div>
         </div>
-      </div>
-
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 text-[11px] text-[#656d76] tabular-nums">
-        <span>
-          Page:{' '}
-          <strong className="font-semibold text-[#1f2328]">
-            {metrics.pageFormat} {metrics.pageOrientation === 'landscape' ? 'Landscape' : 'Portrait'}
-          </strong>{' '}
-          ({Math.round(metrics.pageWidthMm)}×{Math.round(metrics.pageHeightMm)} mm)
-        </span>
-        <span>
-          Sheet:{' '}
-          <strong className="font-semibold text-[#1f2328]">
-            {metrics.sheetFormat}{' '}
-            {metrics.sheetOrientation === 'landscape' ? 'Landscape' : 'Portrait'}
-          </strong>{' '}
-          ({Math.round(metrics.sheetWidthMm)}×{Math.round(metrics.sheetHeightMm)} mm)
-        </span>
-      </div>
+      )}
     </div>
   );
 
@@ -716,9 +744,9 @@ export const ExportPdfModal = React.memo(function ExportPdfModal({
       closeLabel="Close Export PDF"
     >
       {/* Merged Page, N-up & Output Sheet Flow */}
-      <div className="p-3 bg-white rounded-md border border-[#d0d7de] space-y-3">
+      <div className="p-2.5 sm:p-3 bg-white rounded-md border border-[#d0d7de] space-y-2.5">
         {/* Page Size & Orientation */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           <div className="min-w-0 space-y-1">
             <label htmlFor="export-pageFormat" className="block text-xs font-semibold text-[#1f2328]">
               Page Size
@@ -743,7 +771,7 @@ export const ExportPdfModal = React.memo(function ExportPdfModal({
 
           <div className="min-w-0 space-y-1">
             <label className="block text-xs font-semibold text-[#1f2328]">
-              Page Orientation
+              Page orientation
             </label>
             <div className="grid grid-cols-2 gap-1.5">
               <Button
@@ -775,9 +803,9 @@ export const ExportPdfModal = React.memo(function ExportPdfModal({
         </div>
 
         {/* Pages per Sheet & Imposition */}
-        <div className="pt-2.5 border-t border-[#d0d7de] space-y-2.5">
+        <div className="pt-2 border-t border-[#d0d7de] space-y-2">
           <div className="space-y-1">
-            <label className="block text-xs font-semibold text-[#1f2328]">Pages per Sheet</label>
+            <label className="block text-xs font-semibold text-[#1f2328]">Pages per sheet</label>
             <div className="grid grid-cols-5 gap-1.5">
               {([1, 2, 4, 6, 8] as PagesPerSheet[]).map((n) => (
                 <Button
@@ -798,10 +826,10 @@ export const ExportPdfModal = React.memo(function ExportPdfModal({
 
           {activePagesPerSheet === 2 && (
             <div className="space-y-1">
-              <div className="flex items-center justify-between">
-                <label className="text-xs font-semibold text-[#1f2328]">Sheet Imposition</label>
+              <div className="flex items-center justify-between gap-2">
+                <label className="text-xs font-semibold text-[#1f2328]">Sheet imposition</label>
                 {activeImposition === 'booklet' && (
-                  <span className="text-[11px] text-[#656d76]">Saddle-stitch duplex order</span>
+                  <span className="text-[11px] text-[#656d76] truncate">Saddle-stitch order</span>
                 )}
               </div>
               <div className="grid grid-cols-2 gap-2">
@@ -841,7 +869,7 @@ export const ExportPdfModal = React.memo(function ExportPdfModal({
                 htmlFor="export-sheetGapMm"
                 className="text-xs font-semibold text-[#1f2328] shrink-0"
               >
-                Cell Cut Gap
+                Cell cut gap
               </label>
               <select
                 id="export-sheetGapMm"
@@ -866,10 +894,10 @@ export const ExportPdfModal = React.memo(function ExportPdfModal({
         </div>
 
         {/* Integrated Output Sheet Controls */}
-        <div className="pt-2.5 border-t border-[#d0d7de] space-y-2.5">
+        <div className="pt-2 border-t border-[#d0d7de] space-y-2">
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0">
-              <span className="text-xs font-semibold text-[#1f2328] block">Output Sheet</span>
+              <span className="text-xs font-semibold text-[#1f2328] block">Output sheet</span>
               <span className="text-[11px] text-[#656d76] truncate block tabular-nums">
                 {!isSheetExpanded
                   ? `Same as page · ${metrics.sheetFormat} ${metrics.sheetOrientation === 'landscape' ? 'Landscape' : 'Portrait'}`
@@ -889,7 +917,7 @@ export const ExportPdfModal = React.memo(function ExportPdfModal({
                 }
                 className="shrink-0 whitespace-nowrap"
               >
-                {sheetCustomized ? 'Match Page' : 'Custom Sheet'}
+                {sheetCustomized ? 'Match page' : 'Custom sheet'}
               </Button>
             ) : (
               sheetCustomized && (
@@ -900,17 +928,17 @@ export const ExportPdfModal = React.memo(function ExportPdfModal({
                   onClick={handleResetSheetToPage}
                   className="shrink-0 whitespace-nowrap"
                 >
-                  Auto Sheet
+                  Auto sheet
                 </Button>
               )
             )}
           </div>
 
           {isSheetExpanded && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div className="min-w-0 space-y-1">
                 <label htmlFor="export-sheetFormat" className="block text-xs font-semibold text-[#1f2328]">
-                  Sheet Size
+                  Sheet size
                 </label>
                 <select
                   id="export-sheetFormat"
@@ -932,7 +960,7 @@ export const ExportPdfModal = React.memo(function ExportPdfModal({
 
               <div className="min-w-0 space-y-1">
                 <label className="block text-xs font-semibold text-[#1f2328]">
-                  Sheet Orientation
+                  Sheet orientation
                 </label>
                 <div className="grid grid-cols-2 gap-1.5">
                   <Button
@@ -966,18 +994,18 @@ export const ExportPdfModal = React.memo(function ExportPdfModal({
         </div>
       </div>
 
-      {/* 3. Compact Print Marks */}
-      <div className="p-3 bg-white rounded-md border border-[#d0d7de] space-y-2.5">
-        <div className="grid grid-cols-2 gap-2.5">
+      {/* Print marks */}
+      <div className="p-2.5 sm:p-3 bg-white rounded-md border border-[#d0d7de] space-y-2">
+        <div className="grid grid-cols-2 gap-2">
           <div
             id="export-crop-marks-card"
             onClick={() =>
               applyPressChange((prev) => ({ ...prev, showCropMarks: !prev.showCropMarks }))
             }
-            className="flex min-w-0 items-center justify-between gap-1.5 px-2.5 py-2 rounded-md border border-[#d0d7de] bg-[#f6f8fa] hover:border-[#afb8c1] cursor-pointer select-none min-h-[44px] transition-colors sm:px-3"
+            className="flex min-w-0 items-center justify-between gap-2 px-2.5 py-2 rounded-md border border-[#d0d7de] bg-[#f6f8fa] hover:border-[#afb8c1] cursor-pointer select-none min-h-[40px] transition-colors"
             title="Corner trim and cut guides"
           >
-            <span id="export-crop-marks-label" className="min-w-0 flex-1 truncate text-[11px] font-semibold text-[#1f2328] sm:text-xs">Crop Marks</span>
+            <span id="export-crop-marks-label" className="min-w-0 flex-1 truncate text-xs font-semibold text-[#1f2328]">Crop marks</span>
             <ToggleSwitch
               className="shrink-0"
               aria-labelledby="export-crop-marks-label"
@@ -997,10 +1025,10 @@ export const ExportPdfModal = React.memo(function ExportPdfModal({
                 showRegistrationMarks: !prev.showRegistrationMarks,
               }))
             }
-            className="flex min-w-0 items-center justify-between gap-1.5 px-2.5 py-2 rounded-md border border-[#d0d7de] bg-[#f6f8fa] hover:border-[#afb8c1] cursor-pointer select-none min-h-[44px] transition-colors sm:px-3"
+            className="flex min-w-0 items-center justify-between gap-2 px-2.5 py-2 rounded-md border border-[#d0d7de] bg-[#f6f8fa] hover:border-[#afb8c1] cursor-pointer select-none min-h-[40px] transition-colors"
             title="Crosshairs and fold ticks"
           >
-            <span id="export-reg-marks-label" className="min-w-0 flex-1 truncate text-[11px] font-semibold text-[#1f2328] sm:text-xs">Reg Marks</span>
+            <span id="export-reg-marks-label" className="min-w-0 flex-1 truncate text-xs font-semibold text-[#1f2328]">Registration marks</span>
             <ToggleSwitch
               className="shrink-0"
               aria-labelledby="export-reg-marks-label"
@@ -1014,12 +1042,12 @@ export const ExportPdfModal = React.memo(function ExportPdfModal({
         </div>
 
         {hasAnyMarks && (
-          <div className="pt-2.5 border-t border-[#d0d7de] flex items-center justify-between gap-3">
+          <div className="pt-2 border-t border-[#d0d7de] flex items-center justify-between gap-3">
             <label
               htmlFor="export-cropMarkMarginMm"
               className="text-xs font-semibold text-[#1f2328] shrink-0"
             >
-              Trim / Bleed Margin
+              Trim margin
             </label>
             <select
               id="export-cropMarkMarginMm"
@@ -1030,7 +1058,7 @@ export const ExportPdfModal = React.memo(function ExportPdfModal({
                   cropMarkMarginMm: parseInt(e.target.value, 10),
                 }))
               }
-              className="w-40 max-w-full px-2 py-1 text-xs border border-[#d0d7de] rounded-md bg-white text-[#1f2328] focus:border-[#0969da] focus:outline-none"
+              className="w-36 sm:w-40 max-w-full px-2 py-1 text-xs border border-[#d0d7de] rounded-md bg-white text-[#1f2328] focus:border-[#0969da] focus:outline-none"
             >
               <option value="0">0 mm (Edge)</option>
               <option value="3">3 mm (Minimal)</option>

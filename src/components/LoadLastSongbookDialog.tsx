@@ -34,7 +34,7 @@ export function LoadLastSongbookDialog({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-[94vw] max-w-md p-5 sm:p-6 rounded-xl bg-white text-[#1f2328] border border-[#d0d7de] shadow-2xl space-y-4"
+        className="w-[94vw] max-w-md p-4 sm:p-5 rounded-xl bg-white text-[#1f2328] border border-[#d0d7de] shadow-2xl space-y-3"
       >
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2.5">

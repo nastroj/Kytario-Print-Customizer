@@ -198,7 +198,7 @@ export const TypographySection = React.memo(function TypographySection({
   return (
     <div
       ref={containerRef}
-      className="p-3 bg-white rounded-md border border-[#d0d7de] space-y-2.5"
+      className="p-2.5 sm:p-3 bg-white rounded-md border border-[#d0d7de] space-y-2.5"
     >
       <div
         onClick={handleToggle}

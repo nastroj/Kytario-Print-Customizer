@@ -128,7 +128,7 @@ export function FileDropzonePanel({
       onDragOver={(e) => e.preventDefault()}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
-      className={`relative overflow-hidden border-2 border-dashed rounded-xl p-8 sm:p-10 text-center transition-all duration-200 ${
+      className={`relative overflow-hidden border-2 border-dashed rounded-xl p-5 sm:p-8 text-center transition-all duration-200 ${
         isDragging
           ? 'border-[#0969da] bg-[#ddf4ff]/60 shadow-sm'
           : 'border-[#d0d7de] hover:border-[#0969da] bg-[#f6f8fa]'
@@ -160,18 +160,18 @@ export function FileDropzonePanel({
 
       <div className="relative z-10 flex flex-col items-center justify-center">
         <div
-          className={`w-14 h-14 rounded-xl border flex items-center justify-center mb-4 transition-colors ${
+          className={`w-12 h-12 rounded-xl border flex items-center justify-center mb-3 transition-colors ${
             isDragging
               ? 'bg-[#ddf4ff] border-[#54aeff]/40 text-[#0969da]'
               : 'bg-white border-[#d0d7de] text-[#0969da]'
           }`}
         >
-          <UploadIcon size={24} />
+          <UploadIcon size={22} />
         </div>
-        <p className="text-base font-semibold text-[#1f2328] mb-1">
+        <p className="text-sm sm:text-base font-semibold text-[#1f2328] mb-1">
           Drag and drop your Kytario .json or export .zip here
         </p>
-        <p id="dropzone-help" className="text-xs sm:text-sm text-[#656d76] mb-5 max-w-sm">
+        <p id="dropzone-help" className="text-xs text-[#656d76] mb-4 max-w-sm">
           Supports single JSON, multiple song files, or full Kytario export ZIP archives (max{' '}
           {MAX_UPLOAD_SIZE_BYTES / 1024 / 1024} MB each)
         </p>

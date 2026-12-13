@@ -177,7 +177,7 @@ export const TocBottomSheet = memo(function TocBottomSheet({
               onScrollTo(`song-${item.originalIndex - 1}`);
               onClose();
             }}
-            className="w-full min-h-[46px] px-3 py-2 rounded-md text-left text-[#1f2328] bg-white border border-[#d0d7de]/50 hover:border-[#d0d7de] hover:bg-[#f6f8fa] active:bg-[#eaeef2] transition-colors flex items-center justify-between gap-3 cursor-pointer group"
+            className="w-full min-h-[44px] px-3 py-2 rounded-md text-left text-[#1f2328] bg-white border border-[#d0d7de]/50 hover:border-[#d0d7de] hover:bg-[#f6f8fa] active:bg-[#eaeef2] transition-colors flex items-center justify-between gap-3 cursor-pointer group"
           >
             <div className="flex items-center gap-3 min-w-0 flex-1">
               <span className="w-8 h-8 rounded-md bg-[#f6f8fa] border border-[#d0d7de] group-hover:bg-[#ddf4ff] group-hover:border-[#54aeff]/40 text-[#656d76] group-hover:text-[#0969da] font-mono tabular-nums text-xs font-semibold flex items-center justify-center shrink-0 transition-colors">

@@ -62,7 +62,7 @@ export const ZipProjectSelectModal: React.FC<ZipProjectSelectModalProps> = ({
         className="w-[95vw] max-w-lg rounded-xl bg-white text-[#1f2328] border border-[#d0d7de] shadow-2xl max-h-[90vh] flex flex-col overflow-hidden"
       >
         {/* Header */}
-        <div className="p-4 sm:p-5 border-b border-[#d0d7de] bg-white flex items-start justify-between gap-3">
+        <div className="p-3 sm:p-4 border-b border-[#d0d7de] bg-white flex items-start justify-between gap-3">
           <div className="flex items-start gap-3">
             <div className="w-9 h-9 rounded-md bg-[#ddf4ff] text-[#0969da] border border-[#54aeff]/40 flex items-center justify-center shrink-0 mt-0.5">
               <FileZipIcon size={20} />
@@ -96,7 +96,7 @@ export const ZipProjectSelectModal: React.FC<ZipProjectSelectModalProps> = ({
         </div>
 
         {/* Content */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-2.5 bg-[#f6f8fa] min-h-0">
+        <div className="flex-1 overflow-y-auto p-3 sm:p-4 space-y-2 bg-[#f6f8fa] min-h-0">
           {projects.map((proj, idx) => {
             const isSelected = selectedSlug === proj.slug;
             return (
@@ -247,7 +247,7 @@ export const ZipProjectSelectModal: React.FC<ZipProjectSelectModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="p-4 sm:p-5 border-t border-[#d0d7de] bg-white flex flex-col items-stretch gap-3">
+        <div className="p-3 sm:p-4 border-t border-[#d0d7de] bg-white flex flex-col items-stretch gap-2.5">
           <label className="flex items-center gap-2 cursor-pointer select-none text-xs text-[#1f2328]">
             <input
               type="checkbox"

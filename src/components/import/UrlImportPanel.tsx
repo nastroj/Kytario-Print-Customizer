@@ -53,7 +53,7 @@ export function UrlImportPanel({
   );
 
   return (
-    <div className="space-y-4 py-2" role="group" aria-label="Import from Kytario URL">
+    <div className="space-y-3 py-1" role="group" aria-label="Import from Kytario URL">
       <div>
         <label htmlFor="kytario-url-input" className="block text-xs font-semibold text-[#1f2328] mb-1">
           Kytario Songbook Link or Code
@@ -94,17 +94,17 @@ export function UrlImportPanel({
 
       {fetchDetails && (
         <div
-          className="mt-4 p-4 bg-[#f6f8fa] border border-[#d0d7de] rounded-lg space-y-3 text-left"
+          className="mt-3 p-3 bg-[#f6f8fa] border border-[#d0d7de] rounded-md space-y-2.5 text-left"
           role="alert"
         >
           <Flash variant="warning">
-            <span className="font-semibold block mb-0.5">Static Hosting Relay Notice</span>
+            <span className="font-semibold block mb-0.5">Static hosting relay notice</span>
             Automatic import tried public CORS relays but could not fetch this songbook.
             Configure a Cloudflare Worker proxy or use the quick 2-step manual JSON import below.
           </Flash>
 
-          <div className="p-3 bg-white rounded-md border border-[#d0d7de] space-y-2">
-            <div className="text-xs font-semibold text-[#1f2328]">Quick 2-Step Import</div>
+          <div className="p-2.5 sm:p-3 bg-white rounded-md border border-[#d0d7de] space-y-2">
+            <div className="text-xs font-semibold text-[#1f2328]">Quick 2-step import</div>
             <ol className="text-xs text-[#656d76] list-decimal list-inside space-y-1.5 leading-relaxed">
               <li>
                 Open the songbook JSON data directly in your browser:
@@ -187,7 +187,7 @@ export function UrlImportPanel({
             {showProxyConfig && (
               <div
                 id="proxy-config-panel"
-                className="mt-2 p-3 bg-white rounded-md border border-[#d0d7de] text-xs space-y-2"
+                className="mt-2 p-2.5 sm:p-3 bg-white rounded-md border border-[#d0d7de] text-xs space-y-2"
               >
                 <p className="text-[#656d76] leading-relaxed text-[11px]">
                   Enter your Cloudflare Worker URL (e.g.{' '}

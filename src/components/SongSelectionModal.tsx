@@ -310,7 +310,7 @@ export const SongSelectionModal = React.memo(function SongSelectionModal({
               type="button"
               onClick={() => handleToggleSong(song.id)}
               aria-pressed={isSelected}
-              className={`w-full min-h-[48px] flex items-center justify-between px-3.5 py-2 rounded-md border text-left transition-colors cursor-pointer ${
+              className={`w-full min-h-[44px] flex items-center justify-between px-3 py-2 rounded-md border text-left transition-colors cursor-pointer ${
                 isSelected
                   ? 'border-[#54aeff] bg-[#ddf4ff]/50 hover:bg-[#ddf4ff]'
                   : 'border-[#d0d7de] bg-white hover:bg-[#f6f8fa]'

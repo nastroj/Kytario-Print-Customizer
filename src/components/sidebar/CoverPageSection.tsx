@@ -142,7 +142,7 @@ export const CoverPageSection = React.memo(function CoverPageSection({
       {/* FRONT COVER */}
       <div
         ref={frontCoverRef}
-        className="p-3 bg-white rounded-md border border-[#d0d7de] transition-all"
+        className="p-2.5 sm:p-3 bg-white rounded-md border border-[#d0d7de] transition-all"
       >
         <div
           onClick={handleToggleFrontCover}
@@ -395,7 +395,7 @@ export const CoverPageSection = React.memo(function CoverPageSection({
       {/* BACK COVER */}
       <div
         ref={backCoverRef}
-        className="p-3 bg-white rounded-md border border-[#d0d7de] transition-all"
+        className="p-2.5 sm:p-3 bg-white rounded-md border border-[#d0d7de] transition-all"
       >
         <div
           onClick={handleToggleBackCover}
