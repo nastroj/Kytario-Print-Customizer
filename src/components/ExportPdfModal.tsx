@@ -13,7 +13,6 @@ import {
   buildSheetAssignments,
   computeSheetMarksGeometry,
   getSmartOutputSheet,
-  isSmartOutputSheetMatch,
 } from '../utils/pageGeometry';
 import { UnifiedBottomSheet } from './UnifiedBottomSheet';
 
@@ -23,6 +22,7 @@ export type PressExportSettings = Pick<
   | 'orientation'
   | 'sheetFormat'
   | 'sheetOrientation'
+  | 'sheetAuto'
   | 'pagesPerSheet'
   | 'impositionMode'
   | 'sheetGapMm'
@@ -51,6 +51,7 @@ function arePressSettingsEqual(a: PressExportSettings, b: PressExportSettings): 
     a.orientation === b.orientation &&
     (a.sheetFormat ?? a.pageFormat) === (b.sheetFormat ?? b.pageFormat) &&
     (a.sheetOrientation ?? a.orientation) === (b.sheetOrientation ?? b.orientation) &&
+    (a.sheetAuto !== false) === (b.sheetAuto !== false) &&
     (a.pagesPerSheet ?? 1) === (b.pagesPerSheet ?? 1) &&
     (a.impositionMode ?? 'sequential') === (b.impositionMode ?? 'sequential') &&
     (a.sheetGapMm ?? 0) === (b.sheetGapMm ?? 0) &&
@@ -67,6 +68,7 @@ function buildInitialDraft(
     | 'orientation'
     | 'sheetFormat'
     | 'sheetOrientation'
+    | 'sheetAuto'
     | 'pagesPerSheet'
     | 'impositionMode'
     | 'sheetGapMm'
@@ -77,12 +79,31 @@ function buildInitialDraft(
 ): PressExportSettings {
   const pageFormat = settings.pageFormat ?? 'A4';
   const orientation = settings.orientation ?? 'portrait';
+  const pagesPerSheet = settings.pagesPerSheet ?? 1;
+
+  const hasExplicitSheet = Boolean(settings.sheetFormat || settings.sheetOrientation);
+  const resolvedSheetFormat = settings.sheetFormat ?? pageFormat;
+  const resolvedSheetOrientation = settings.sheetOrientation ?? orientation;
+  const smartCandidate = getSmartOutputSheet(pageFormat, orientation, pagesPerSheet);
+  const legacyImplicitSheet =
+    resolvedSheetFormat === pageFormat && resolvedSheetOrientation === orientation;
+  const matchesSmartSheet =
+    resolvedSheetFormat === smartCandidate.sheetFormat &&
+    resolvedSheetOrientation === smartCandidate.sheetOrientation;
+  const sheetAuto =
+    typeof settings.sheetAuto === 'boolean'
+      ? settings.sheetAuto
+      : !hasExplicitSheet || legacyImplicitSheet || matchesSmartSheet;
+
+  const smart = sheetAuto ? smartCandidate : null;
+
   return {
     pageFormat,
     orientation,
-    sheetFormat: settings.sheetFormat ?? pageFormat,
-    sheetOrientation: settings.sheetOrientation ?? orientation,
-    pagesPerSheet: settings.pagesPerSheet ?? 1,
+    sheetAuto,
+    sheetFormat: smart?.sheetFormat ?? settings.sheetFormat ?? pageFormat,
+    sheetOrientation: smart?.sheetOrientation ?? settings.sheetOrientation ?? orientation,
+    pagesPerSheet,
     impositionMode: settings.impositionMode ?? 'sequential',
     sheetGapMm: settings.sheetGapMm ?? 0,
     showCropMarks: Boolean(settings.showCropMarks),
@@ -111,16 +132,8 @@ export const ExportPdfModal = React.memo(function ExportPdfModal({
   pressDraftRef.current = pressDraft;
   const wasOpenRef = useRef(false);
   const lastEmittedRef = useRef<PressExportSettings | null>(null);
+  const sheetCustomized = pressDraft.sheetAuto === false;
 
-  const [sheetCustomized, setSheetCustomized] = useState<boolean>(() =>
-    !isSmartOutputSheetMatch(
-      settings.pageFormat ?? 'A4',
-      settings.orientation ?? 'portrait',
-      settings.pagesPerSheet ?? 1,
-      settings.sheetFormat,
-      settings.sheetOrientation,
-    ),
-  );
   const [previewSide, setPreviewSide] = useState<'front' | 'back'>('front');
   const [viewport, setViewport] = useState<{ width: number; height: number }>(() =>
     typeof window !== 'undefined'
@@ -140,6 +153,7 @@ export const ExportPdfModal = React.memo(function ExportPdfModal({
     orientation: settingsOrientation,
     sheetFormat: settingsSheetFormat,
     sheetOrientation: settingsSheetOrientation,
+    sheetAuto: settingsSheetAuto,
     pagesPerSheet: settingsPagesPerSheet,
     impositionMode: settingsImpositionMode,
     sheetGapMm: settingsSheetGapMm,
@@ -160,6 +174,7 @@ export const ExportPdfModal = React.memo(function ExportPdfModal({
       orientation: settingsOrientation,
       sheetFormat: settingsSheetFormat,
       sheetOrientation: settingsSheetOrientation,
+      sheetAuto: settingsSheetAuto,
       pagesPerSheet: settingsPagesPerSheet,
       impositionMode: settingsImpositionMode,
       sheetGapMm: settingsSheetGapMm,
@@ -168,20 +183,11 @@ export const ExportPdfModal = React.memo(function ExportPdfModal({
       cropMarkMarginMm: settingsCropMarkMarginMm,
     });
 
-    const isCustomSheet = !isSmartOutputSheetMatch(
-      incoming.pageFormat,
-      incoming.orientation,
-      incoming.pagesPerSheet,
-      settingsSheetFormat,
-      settingsSheetOrientation,
-    );
-
     if (!wasOpenRef.current) {
       wasOpenRef.current = true;
       lastEmittedRef.current = null;
       pressDraftRef.current = incoming;
       setPressDraft(incoming);
-      setSheetCustomized(isCustomSheet);
       setPreviewSide('front');
       return;
     }
@@ -192,13 +198,13 @@ export const ExportPdfModal = React.memo(function ExportPdfModal({
 
     pressDraftRef.current = incoming;
     setPressDraft(incoming);
-    setSheetCustomized(isCustomSheet);
   }, [
     isOpen,
     settingsPageFormat,
     settingsOrientation,
     settingsSheetFormat,
     settingsSheetOrientation,
+    settingsSheetAuto,
     settingsPagesPerSheet,
     settingsImpositionMode,
     settingsSheetGapMm,
@@ -294,11 +300,12 @@ export const ExportPdfModal = React.memo(function ExportPdfModal({
 
   const handlePageFormatChange = (nextFormat: PageFormat) => {
     applyPressChange((prev) => {
-      if (!sheetCustomized) {
+      if (prev.sheetAuto !== false) {
         const smart = getSmartOutputSheet(nextFormat, prev.orientation, prev.pagesPerSheet);
         return {
           ...prev,
           pageFormat: nextFormat,
+          sheetAuto: true,
           sheetFormat: smart.sheetFormat,
           sheetOrientation: smart.sheetOrientation,
         };
@@ -312,11 +319,12 @@ export const ExportPdfModal = React.memo(function ExportPdfModal({
 
   const handlePageOrientationChange = (nextOrientation: 'portrait' | 'landscape') => {
     applyPressChange((prev) => {
-      if (!sheetCustomized) {
+      if (prev.sheetAuto !== false) {
         const smart = getSmartOutputSheet(prev.pageFormat, nextOrientation, prev.pagesPerSheet);
         return {
           ...prev,
           orientation: nextOrientation,
+          sheetAuto: true,
           sheetFormat: smart.sheetFormat,
           sheetOrientation: smart.sheetOrientation,
         };
@@ -333,12 +341,13 @@ export const ExportPdfModal = React.memo(function ExportPdfModal({
       const nextImposition =
         n !== 2 && prev.impositionMode === 'booklet' ? 'sequential' : prev.impositionMode;
 
-      if (!sheetCustomized) {
+      if (prev.sheetAuto !== false) {
         const smart = getSmartOutputSheet(prev.pageFormat, prev.orientation, n);
         return {
           ...prev,
           pagesPerSheet: n,
           impositionMode: nextImposition,
+          sheetAuto: true,
           sheetFormat: smart.sheetFormat,
           sheetOrientation: smart.sheetOrientation,
         };
@@ -353,27 +362,27 @@ export const ExportPdfModal = React.memo(function ExportPdfModal({
   };
 
   const handleSheetFormatChange = (nextSheetFormat: PageFormat) => {
-    setSheetCustomized(true);
     applyPressChange((prev) => ({
       ...prev,
+      sheetAuto: false,
       sheetFormat: nextSheetFormat,
     }));
   };
 
   const handleSheetOrientationChange = (nextSheetOrientation: 'portrait' | 'landscape') => {
-    setSheetCustomized(true);
     applyPressChange((prev) => ({
       ...prev,
+      sheetAuto: false,
       sheetOrientation: nextSheetOrientation,
     }));
   };
 
   const handleResetSheetToPage = () => {
-    setSheetCustomized(false);
     applyPressChange((prev) => {
       const smart = getSmartOutputSheet(prev.pageFormat, prev.orientation, prev.pagesPerSheet);
       return {
         ...prev,
+        sheetAuto: true,
         sheetFormat: smart.sheetFormat,
         sheetOrientation: smart.sheetOrientation,
       };
@@ -874,7 +883,9 @@ export const ExportPdfModal = React.memo(function ExportPdfModal({
                 size="small"
                 variant="default"
                 onClick={() =>
-                  sheetCustomized ? handleResetSheetToPage() : setSheetCustomized(true)
+                  sheetCustomized
+                    ? handleResetSheetToPage()
+                    : applyPressChange((prev) => ({ ...prev, sheetAuto: false }))
                 }
                 className="shrink-0 whitespace-nowrap"
               >
@@ -963,11 +974,12 @@ export const ExportPdfModal = React.memo(function ExportPdfModal({
             onClick={() =>
               applyPressChange((prev) => ({ ...prev, showCropMarks: !prev.showCropMarks }))
             }
-            className="flex items-center justify-between gap-2 px-3 py-2 rounded-md border border-[#d0d7de] bg-[#f6f8fa] hover:border-[#afb8c1] cursor-pointer select-none min-h-[44px] transition-colors"
+            className="flex min-w-0 items-center justify-between gap-1.5 px-2.5 py-2 rounded-md border border-[#d0d7de] bg-[#f6f8fa] hover:border-[#afb8c1] cursor-pointer select-none min-h-[44px] transition-colors sm:px-3"
             title="Corner trim and cut guides"
           >
-            <span id="export-crop-marks-label" className="text-xs font-semibold text-[#1f2328] truncate">Crop Marks</span>
+            <span id="export-crop-marks-label" className="min-w-0 flex-1 truncate text-[11px] font-semibold text-[#1f2328] sm:text-xs">Crop Marks</span>
             <ToggleSwitch
+              className="shrink-0"
               aria-labelledby="export-crop-marks-label"
               checked={Boolean(pressDraft.showCropMarks)}
               onClick={(e) => e.stopPropagation()}
@@ -985,11 +997,12 @@ export const ExportPdfModal = React.memo(function ExportPdfModal({
                 showRegistrationMarks: !prev.showRegistrationMarks,
               }))
             }
-            className="flex items-center justify-between gap-2 px-3 py-2 rounded-md border border-[#d0d7de] bg-[#f6f8fa] hover:border-[#afb8c1] cursor-pointer select-none min-h-[44px] transition-colors"
+            className="flex min-w-0 items-center justify-between gap-1.5 px-2.5 py-2 rounded-md border border-[#d0d7de] bg-[#f6f8fa] hover:border-[#afb8c1] cursor-pointer select-none min-h-[44px] transition-colors sm:px-3"
             title="Crosshairs and fold ticks"
           >
-            <span id="export-reg-marks-label" className="text-xs font-semibold text-[#1f2328] truncate">Reg Marks</span>
+            <span id="export-reg-marks-label" className="min-w-0 flex-1 truncate text-[11px] font-semibold text-[#1f2328] sm:text-xs">Reg Marks</span>
             <ToggleSwitch
+              className="shrink-0"
               aria-labelledby="export-reg-marks-label"
               checked={Boolean(pressDraft.showRegistrationMarks)}
               onClick={(e) => e.stopPropagation()}

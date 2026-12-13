@@ -59,6 +59,7 @@ export interface PrintSettings {
   orientation: 'portrait' | 'landscape';
   sheetFormat?: PageFormat; // Physical output PDF sheet format (defaults to pageFormat when omitted)
   sheetOrientation?: 'portrait' | 'landscape'; // Physical output sheet orientation (defaults to orientation when omitted)
+  sheetAuto?: boolean; // Auto-select the output sheet size/orientation so all pages fit (default: true)
   pagesPerSheet?: PagesPerSheet; // 1 (default), 2, 4, 6, 8 pages per physical sheet
   impositionMode?: ImpositionMode; // 'sequential' (default) or 'booklet' (saddle-stitch 2-up)
   sheetGapMm?: number; // Spacing/gutter between pages on multi-page sheets in mm (default: 0)

@@ -1,6 +1,7 @@
 import { DEFAULT_PRINT_SETTINGS, STORAGE_KEYS } from '../config/constants';
 import type { PrintSettings } from '../types';
 import {
+  getSmartOutputSheet,
   isValidPageFormat,
   normalizeImpositionMode,
   normalizePagesPerSheet,
@@ -48,13 +49,38 @@ export function sanitizePrintSettings(raw: unknown): PrintSettings {
   const pageFormat = isValidPageFormat(parsed.pageFormat)
     ? parsed.pageFormat
     : baseDefaults.pageFormat;
-  const sheetFormat = isValidPageFormat(parsed.sheetFormat) ? parsed.sheetFormat : undefined;
-  const sheetOrientation =
+  const pageOrientation =
+    parsed.orientation === 'portrait' || parsed.orientation === 'landscape'
+      ? parsed.orientation
+      : baseDefaults.orientation;
+  const pagesPerSheet = normalizePagesPerSheet(parsed.pagesPerSheet);
+  const impositionMode = normalizeImpositionMode(parsed.impositionMode, pagesPerSheet);
+
+  let sheetFormat = isValidPageFormat(parsed.sheetFormat) ? parsed.sheetFormat : undefined;
+  let sheetOrientation =
     parsed.sheetOrientation === 'portrait' || parsed.sheetOrientation === 'landscape'
       ? parsed.sheetOrientation
       : undefined;
-  const pagesPerSheet = normalizePagesPerSheet(parsed.pagesPerSheet);
-  const impositionMode = normalizeImpositionMode(parsed.impositionMode, pagesPerSheet);
+
+  // Older versions stored an implicit "same as page" sheet even when auto matching
+  // was intended. Treat that as auto and expand the sheet so every page still fits.
+  const resolvedSheetFormat = sheetFormat ?? pageFormat;
+  const resolvedSheetOrientation = sheetOrientation ?? pageOrientation;
+  const smartSheet = getSmartOutputSheet(pageFormat, pageOrientation, pagesPerSheet);
+  const hasLegacyImplicitSheet =
+    resolvedSheetFormat === pageFormat && resolvedSheetOrientation === pageOrientation;
+  const matchesSmartSheet =
+    resolvedSheetFormat === smartSheet.sheetFormat &&
+    resolvedSheetOrientation === smartSheet.sheetOrientation;
+  const sheetAuto =
+    typeof parsed.sheetAuto === 'boolean'
+      ? parsed.sheetAuto
+      : hasLegacyImplicitSheet || matchesSmartSheet;
+
+  if (sheetAuto && pagesPerSheet > 1 && hasLegacyImplicitSheet) {
+    sheetFormat = smartSheet.sheetFormat;
+    sheetOrientation = smartSheet.sheetOrientation;
+  }
   const sheetGapMm =
     typeof parsed.sheetGapMm === 'number' && Number.isFinite(parsed.sheetGapMm)
       ? Math.min(20, Math.max(0, parsed.sheetGapMm))
@@ -71,6 +97,7 @@ export function sanitizePrintSettings(raw: unknown): PrintSettings {
     pageFormat,
     sheetFormat,
     sheetOrientation,
+    sheetAuto,
     pagesPerSheet,
     impositionMode,
     sheetGapMm,

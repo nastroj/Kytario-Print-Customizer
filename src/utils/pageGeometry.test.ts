@@ -351,5 +351,30 @@ describe('pageGeometry', () => {
     expect(isSmartOutputSheetMatch('A4', 'landscape', 2, 'A3', 'portrait')).toBe(true);
     expect(isSmartOutputSheetMatch('A4', 'landscape', 2, 'A4', 'landscape')).toBe(false);
     expect(isSmartOutputSheetMatch('A4', 'portrait', 1, undefined, undefined)).toBe(true);
+    expect(isSmartOutputSheetMatch('A4', 'landscape', 2, undefined, undefined)).toBe(true);
+
+    // Legacy implicit "same as page" sheets upgrade to the smart expanded sheet
+    const legacyAuto = sanitizePrintSettings({
+      pageFormat: 'A4',
+      orientation: 'landscape',
+      pagesPerSheet: 2,
+      impositionMode: 'sequential',
+    });
+    expect(legacyAuto.sheetAuto).toBe(true);
+    expect(legacyAuto.sheetFormat).toBe('A3');
+    expect(legacyAuto.sheetOrientation).toBe('portrait');
+
+    // An explicit custom same-size sheet is preserved
+    const legacyCustom = sanitizePrintSettings({
+      pageFormat: 'A4',
+      orientation: 'landscape',
+      sheetFormat: 'A4',
+      sheetOrientation: 'landscape',
+      sheetAuto: false,
+      pagesPerSheet: 2,
+    });
+    expect(legacyCustom.sheetAuto).toBe(false);
+    expect(legacyCustom.sheetFormat).toBe('A4');
+    expect(legacyCustom.sheetOrientation).toBe('landscape');
   });
 });

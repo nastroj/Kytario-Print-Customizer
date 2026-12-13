@@ -395,6 +395,13 @@ export function isSmartOutputSheetMatch(
   sheetFormat?: unknown,
   sheetOrientation?: unknown,
 ): boolean {
+  // An omitted output sheet means "auto": let the smart matcher choose it.
+  const hasExplicitSheet =
+    isValidPageFormat(sheetFormat) ||
+    sheetOrientation === 'portrait' ||
+    sheetOrientation === 'landscape';
+  if (!hasExplicitSheet) return true;
+
   const smart = getSmartOutputSheet(pageFormat, pageOrientation, pagesPerSheet);
   const resolvedSheetFormat = isValidPageFormat(sheetFormat)
     ? sheetFormat

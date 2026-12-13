@@ -829,6 +829,7 @@ export default function App() {
         (pressSettings.sheetFormat ?? pressSettings.pageFormat) ||
       (current.sheetOrientation ?? current.orientation) !==
         (pressSettings.sheetOrientation ?? pressSettings.orientation) ||
+      (current.sheetAuto !== false) !== (pressSettings.sheetAuto !== false) ||
       (current.pagesPerSheet ?? 1) !== (pressSettings.pagesPerSheet ?? 1) ||
       (current.impositionMode ?? 'sequential') !==
         (pressSettings.impositionMode ?? 'sequential') ||
@@ -874,6 +875,7 @@ export default function App() {
           (pressSettings.sheetFormat ?? pressSettings.pageFormat) ||
         (settings.sheetOrientation ?? settings.orientation) !==
           (pressSettings.sheetOrientation ?? pressSettings.orientation) ||
+        (settings.sheetAuto !== false) !== (pressSettings.sheetAuto !== false) ||
         (settings.pagesPerSheet ?? 1) !== (pressSettings.pagesPerSheet ?? 1) ||
         (settings.impositionMode ?? 'sequential') !==
           (pressSettings.impositionMode ?? 'sequential') ||
