@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import kytarioWorker from '../../cloudflare-worker.js';
+import { extractKytarioSlug } from './api';
+import { isValidSongbookUrlOrSlug } from './urlSlug';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -344,6 +346,45 @@ describe('Kytario Cloudflare Worker', () => {
     expect(data.projectSlug).toBe('band-only');
     expect(data.songbooks).toHaveLength(2);
     expect(data.songbooks.map((s: any) => s.token)).toEqual(['bodg', 'alpha']);
+  });
+
+  it('allows songbook slug and URLs named "pisnicky" without filtering', async () => {
+    expect(extractKytarioSlug('pisnicky')).toBe('pisnicky');
+    expect(extractKytarioSlug('https://kytario.com/pisnicky')).toBe('pisnicky');
+    expect(extractKytarioSlug('https://kytario.com/cs/pisnicky/index-1')).toBe('pisnicky');
+    expect(isValidSongbookUrlOrSlug('https://kytario.com/pisnicky')).toBe(true);
+    expect(isValidSongbookUrlOrSlug('pisnicky')).toBe(true);
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+        const url = String(input);
+        if (url.endsWith('/api/songbooks/pisnicky/sections')) {
+          return new Response(JSON.stringify({ songbookSongs: [{ song: { name: 'Song' } }] }));
+        }
+        if (url.endsWith('/api/songbooks/pisnicky/pdf') && init?.method === 'HEAD') {
+          return new Response('Forbidden', { status: 403 });
+        }
+        if (url === 'https://kytario.com/pisnicky' || url === 'https://kytario.com/cs/pisnicky') {
+          const res = new Response('<html><h1>Písničky</h1></html>', { status: 200 });
+          Object.defineProperty(res, 'url', { value: url });
+          return res;
+        }
+        return new Response('Not found', { status: 404 });
+      }),
+    );
+
+    const request = new Request(
+      'https://worker.example/api/proxy/kytario?url=https%3A%2F%2Fkytario.com%2Fcs%2Fpisnicky',
+      { headers: { Origin: 'https://nastroj.github.io' } },
+    );
+    const response = await kytarioWorker.fetch(request);
+    const data = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(data.urlToken).toBe('pisnicky');
+    expect(data.url).toBe('https://kytario.com/pisnicky');
+    expect(data.title).toBe('Písničky');
   });
 });
 
