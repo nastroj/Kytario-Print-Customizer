@@ -386,5 +386,110 @@ describe('Kytario Cloudflare Worker', () => {
     expect(data.url).toBe('https://kytario.com/pisnicky');
     expect(data.title).toBe('Písničky');
   });
+
+  it('allows singular user songbook slugs like "songbook" and "zpevnik" while filtering system/auth/directory routes', async () => {
+    // Allowed singular songbook URLs and bare slugs
+    expect(extractKytarioSlug('songbook')).toBe('songbook');
+    expect(extractKytarioSlug('https://kytario.com/songbook')).toBe('songbook');
+    expect(extractKytarioSlug('https://kytario.com/cs/songbook/index-1')).toBe('songbook');
+    expect(extractKytarioSlug('https://kytario.com/zpevnik')).toBe('zpevnik');
+    expect(extractKytarioSlug('https://kytario.com/songbook/edit')).toBe('songbook');
+    expect(extractKytarioSlug('https://kytario.com/cs/zpevniky/songbook')).toBe('songbook');
+    expect(extractKytarioSlug('https://kytario.com/api/songbooks/songbook/sections')).toBe(
+      'songbook',
+    );
+    expect(isValidSongbookUrlOrSlug('https://kytario.com/songbook')).toBe(true);
+    expect(isValidSongbookUrlOrSlug('songbook')).toBe(true);
+
+    // Multi-segment prefixes and action suffixes
+    expect(extractKytarioSlug('https://kytario.com/songbook/bodg')).toBe('bodg');
+    expect(extractKytarioSlug('https://kytario.com/bodg/sections')).toBe('bodg');
+    expect(extractKytarioSlug('https://kytario.com/cs/projekty/my-band')).toBe('my-band');
+    expect(extractKytarioSlug('https://kytario.com/projects/my-band')).toBe('my-band');
+
+    // Filtered non-songbook system/auth/legal/directory routes
+    expect(extractKytarioSlug('https://kytario.com/login')).toBe('');
+    expect(extractKytarioSlug('https://kytario.com/cs')).toBe('');
+    expect(extractKytarioSlug('https://kytario.com/projects')).toBe('');
+    expect(extractKytarioSlug('https://kytario.com/playlists/vecerni')).toBe('');
+    expect(isValidSongbookUrlOrSlug('https://kytario.com/login')).toBe(false);
+    expect(isValidSongbookUrlOrSlug('https://kytario.com/cs')).toBe(false);
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+        const url = String(input);
+        if (url.endsWith('/api/songbooks/songbook/sections')) {
+          return new Response(JSON.stringify({ songbookSongs: [{ song: { name: 'Song' } }] }));
+        }
+        if (url.endsWith('/api/songbooks/songbook/pdf') && init?.method === 'HEAD') {
+          return new Response('Forbidden', { status: 403 });
+        }
+        if (
+          url === 'https://kytario.com/cs/songbook/index-1' ||
+          url === 'https://kytario.com/songbook' ||
+          url === 'https://kytario.com/cs/songbook'
+        ) {
+          const res = new Response('<html><h1>Můj zpěvník</h1></html>', { status: 200 });
+          Object.defineProperty(res, 'url', { value: url });
+          return res;
+        }
+        return new Response('Not found', { status: 404 });
+      }),
+    );
+
+    const request = new Request(
+      'https://worker.example/api/proxy/kytario?url=https%3A%2F%2Fkytario.com%2Fcs%2Fsongbook%2Findex-1',
+      { headers: { Origin: 'https://nastroj.github.io' } },
+    );
+    const response = await kytarioWorker.fetch(request);
+    const data = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(data.urlToken).toBe('songbook');
+    expect(data.url).toBe('https://kytario.com/songbook');
+    expect(data.title).toBe('Můj zpěvník');
+
+    // System routes passed to the Worker should be rejected with 400
+    const loginRequest = new Request(
+      'https://worker.example/api/proxy/kytario?url=https%3A%2F%2Fkytario.com%2Flogin',
+      { headers: { Origin: 'https://nastroj.github.io' } },
+    );
+    const loginResponse = await kytarioWorker.fetch(loginRequest);
+    expect(loginResponse.status).toBe(400);
+  });
+
+  it('discovers /songbook links inside project HTML pages', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL | Request) => {
+        const url = String(input);
+        if (url === 'https://kytario.com/projects/my-band') {
+          return new Response(
+            `<html>
+              <main>
+                <h1>My Band</h1>
+                <a href="/songbook">Main Book</a>
+                <a href="/cs/zpevniky/pisnicky">Písničky</a>
+              </main>
+            </html>`,
+            { status: 200 },
+          );
+        }
+        return new Response('Not found', { status: 404 });
+      }),
+    );
+
+    const request = new Request(
+      'https://worker.example/api/proxy/kytario?url=https%3A%2F%2Fkytario.com%2Fprojects%2Fmy-band',
+      { headers: { Origin: 'https://nastroj.github.io' } },
+    );
+    const response = await kytarioWorker.fetch(request);
+    const data = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(data.requiresSelection).toBe(true);
+    expect(data.songbooks.map((s: any) => s.token)).toEqual(['songbook', 'pisnicky']);
+  });
 });
 

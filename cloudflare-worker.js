@@ -170,20 +170,14 @@ const NON_SONGBOOK_ROUTE_SEGMENTS = new Set([
   'manifest',
   'robots',
   'sitemap',
-  'songbook',
+  '404',
+  'error',
   'songbooks',
-  'zpevnik',
   'zpevniky',
-  'pisnicka',
-  'song',
   'songs',
-  'skladba',
   'skladby',
-  'project',
   'projects',
-  'projekt',
   'projekty',
-  'playlist',
   'playlists',
   'playlisty',
   'login',
@@ -191,6 +185,8 @@ const NON_SONGBOOK_ROUTE_SEGMENTS = new Set([
   'register',
   'signup',
   'signin',
+  'sign-in',
+  'sign-up',
   'auth',
   'account',
   'profile',
@@ -198,6 +194,8 @@ const NON_SONGBOOK_ROUTE_SEGMENTS = new Set([
   'users',
   'settings',
   'about',
+  'about-kytario',
+  'about-us',
   'o-nas',
   'contact',
   'kontakt',
@@ -211,14 +209,15 @@ const NON_SONGBOOK_ROUTE_SEGMENTS = new Set([
   'gdpr',
   'podminky',
   'cookies',
+  'report-content',
   'blog',
+  'news',
+  'docs',
   'search',
   'hledat',
   'download',
   'export',
   'print',
-  'share',
-  'shared',
   'create',
   'new',
   'edit',
@@ -493,6 +492,89 @@ const KYTARIO_PREFIX_SEGMENTS = new Set([
   'song',
   'songs',
   'skladba',
+  'share',
+  'shared',
+]);
+const KYTARIO_ACTION_SUFFIXES = new Set([
+  'sections',
+  'export',
+  'print',
+  'edit',
+  'view',
+  'share',
+  'settings',
+  'details',
+  'info',
+  'embed',
+  'preview',
+  'layout',
+  'customizer',
+  'pdf',
+]);
+const STRICT_NON_SONGBOOK_SLUGS = new Set([
+  'api',
+  'v1',
+  'v2',
+  'public',
+  '_next',
+  'static',
+  'assets',
+  'images',
+  'img',
+  'fonts',
+  'icons',
+  'favicon',
+  'favicon.ico',
+  'manifest',
+  'site.webmanifest',
+  'robots',
+  'robots.txt',
+  'sitemap',
+  'sitemap.xml',
+  '404',
+  'error',
+  'cs',
+  'sk',
+  'en',
+  'de',
+  'pl',
+  'login',
+  'logout',
+  'register',
+  'signup',
+  'signin',
+  'sign-in',
+  'sign-up',
+  'auth',
+  'account',
+  'profile',
+  'user',
+  'users',
+  'terms',
+  'privacy',
+  'gdpr',
+  'cookies',
+  'podminky',
+  'report-content',
+  'admin',
+  'dashboard',
+  'about-kytario',
+  'about-us',
+  'o-nas',
+  'pricing',
+  'cenik',
+  'faq',
+  'napoveda',
+  'projects',
+  'projekty',
+  'playlists',
+  'playlisty',
+  'songbooks',
+  'zpevniky',
+  'my-songbooks',
+  'moje-zpevniky',
+  'kategorie',
+  'categories',
 ]);
 
 function isPageForKytarioToken(pageUrl, token) {
@@ -501,15 +583,26 @@ function isPageForKytarioToken(pageUrl, token) {
     if (!['kytario.com', 'www.kytario.com'].includes(parsedUrl.hostname.toLowerCase())) {
       return false;
     }
+    const tokenLower = String(token).toLowerCase();
     const segments = parsedUrl.pathname.split('/').filter(Boolean);
     if (KYTARIO_LOCALE_SEGMENTS.has(segments[0]?.toLowerCase())) {
       segments.shift();
     }
-    if (KYTARIO_PREFIX_SEGMENTS.has(segments[0]?.toLowerCase())) {
+    if (
+      segments[0]?.toLowerCase() === tokenLower &&
+      (segments.length === 1 || /^index(?:-\d+)?$/i.test(segments[1]))
+    ) {
+      return true;
+    }
+    if (
+      segments.length >= 2 &&
+      !/^index(?:-\d+)?$/i.test(segments[1]) &&
+      KYTARIO_PREFIX_SEGMENTS.has(segments[0]?.toLowerCase())
+    ) {
       segments.shift();
     }
     return (
-      segments[0]?.toLowerCase() === String(token).toLowerCase() &&
+      segments[0]?.toLowerCase() === tokenLower &&
       (segments.length === 1 || /^index(?:-\d+)?$/i.test(segments[1]))
     );
   } catch {
@@ -911,26 +1004,66 @@ export default {
       }
     }
 
+    let parsedRawKytarioUrl = false;
     if (!token && rawUrl) {
       try {
         const input = new URL(rawUrl);
         if (['kytario.com', 'www.kytario.com'].includes(input.hostname.toLowerCase())) {
+          parsedRawKytarioUrl = true;
           const segments = input.pathname.split('/').filter(Boolean);
-          if (KYTARIO_LOCALE_SEGMENTS.has(segments[0]?.toLowerCase())) segments.shift();
-          if (segments[0]?.toLowerCase() === 'api' && segments[1]?.toLowerCase() === 'songbooks' && segments[2]) {
-            token = segments[2];
-          } else {
-            if (KYTARIO_PREFIX_SEGMENTS.has(segments[0]?.toLowerCase())) segments.shift();
-            if (segments.length) token = segments[0];
+          while (segments.length > 0 && /^index(?:-\d+)?$/i.test(segments[segments.length - 1])) {
+            segments.pop();
+          }
+          if (segments.length > 0 && KYTARIO_LOCALE_SEGMENTS.has(segments[0].toLowerCase())) {
+            segments.shift();
+          }
+          while (segments.length > 0 && /^index(?:-\d+)?$/i.test(segments[segments.length - 1])) {
+            segments.pop();
+          }
+          if (segments[0]?.toLowerCase() === 'api') {
+            const songbooksIdx = segments.findIndex((s) => s.toLowerCase() === 'songbooks');
+            if (songbooksIdx >= 0 && songbooksIdx + 1 < segments.length) {
+              const candidate = segments[songbooksIdx + 1];
+              if (candidate && !STRICT_NON_SONGBOOK_SLUGS.has(candidate.toLowerCase())) {
+                token = candidate;
+              }
+            }
+          } else if (
+            segments.length > 0 &&
+            ['playlists', 'playlisty'].includes(segments[0].toLowerCase())
+          ) {
+            token = '';
+          } else if (segments.length > 0) {
+            while (
+              segments.length > 1 &&
+              (KYTARIO_ACTION_SUFFIXES.has(segments[segments.length - 1].toLowerCase()) ||
+                /^index(?:-\d+)?$/i.test(segments[segments.length - 1]))
+            ) {
+              segments.pop();
+            }
+            if (
+              segments.length >= 2 &&
+              KYTARIO_PREFIX_SEGMENTS.has(segments[0].toLowerCase())
+            ) {
+              segments.shift();
+            }
+            const candidate = segments[0] || '';
+            if (candidate && !STRICT_NON_SONGBOOK_SLUGS.has(candidate.toLowerCase())) {
+              token = candidate;
+            }
           }
         }
       } catch {
-        token = rawUrl.trim();
+        const trimmed = rawUrl.trim();
+        if (trimmed && !STRICT_NON_SONGBOOK_SLUGS.has(trimmed.toLowerCase())) {
+          token = trimmed;
+        }
       }
     }
-    if (!token) {
+    if (!token && !parsedRawKytarioUrl) {
       const segments = requestUrl.pathname.split('/').filter(Boolean);
-      token = requestUrl.searchParams.get('token') || segments.at(-1) || '';
+      const pathToken = segments.at(-1) || '';
+      token = requestUrl.searchParams.get('token') || pathToken;
     }
 
     if (playlistToken && (!token || token.toLowerCase() === 'playlists')) {

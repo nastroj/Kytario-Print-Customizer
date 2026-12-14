@@ -138,49 +138,80 @@ export function extractKytarioSlug(input: string): string {
 
   if (segments.length === 0) return '';
 
-  // Known Kytario URL prefixes: locale codes, API paths and section slugs that are
-  // never a songbook/project token by themselves.
-  const ignoredSegments = new Set([
+  const localeSegments = new Set(['cs', 'sk', 'en', 'de', 'pl']);
+
+  // Strictly non-songbook routes: system/technical paths, auth/account/legal pages,
+  // locale codes, and plural directory roots. Valid singular user songbook slugs such
+  // as "songbook", "zpevnik", "pisnicky", or "song" are intentionally excluded.
+  const strictNonSongbookSlugs = new Set([
     'api',
     'v1',
     'v2',
     'public',
-    'songbook',
-    'songbooks',
-    'zpevnik',
-    'zpevniky',
-    'pisnicka',
-    'sections',
-    'export',
-    'shared',
+    '_next',
+    'static',
+    'assets',
+    'images',
+    'img',
+    'fonts',
+    'icons',
+    'favicon',
+    'favicon.ico',
+    'manifest',
+    'site.webmanifest',
+    'robots',
+    'robots.txt',
+    'sitemap',
+    'sitemap.xml',
+    '404',
+    'error',
     'cs',
     'sk',
     'en',
     'de',
     'pl',
+    'login',
+    'logout',
+    'register',
+    'signup',
+    'signin',
+    'sign-in',
+    'sign-up',
+    'auth',
+    'account',
+    'profile',
     'user',
     'users',
-    'print',
-    'songs',
-    'song',
-    'skladba',
-    'project',
+    'terms',
+    'privacy',
+    'gdpr',
+    'cookies',
+    'podminky',
+    'report-content',
+    'admin',
+    'dashboard',
+    'about-kytario',
+    'about-us',
+    'o-nas',
+    'pricing',
+    'cenik',
+    'faq',
+    'napoveda',
     'projects',
     'projekty',
-    'projekt',
-    'edit',
-    'view',
-    'share',
-    'settings',
-    'details',
-    'info',
-    'embed',
-    'preview',
-    'layout',
-    'customizer',
+    'playlists',
+    'playlisty',
+    'songbooks',
+    'zpevniky',
+    'my-songbooks',
+    'moje-zpevniky',
+    'kategorie',
+    'categories',
   ]);
 
-  // Prefix segments after which the NEXT segment is always the real songbook/project token.
+  // Prefix segments that wrap a child slug in multi-segment paths (e.g. /zpevniky/<slug>,
+  // /songbook/<slug>, /projects/<slug>). When appearing alone as a single segment, singular
+  // names like /songbook or /zpevnik are still accepted as songbook slugs.
   const prefixSegments = new Set([
     'songbook',
     'songbooks',
@@ -194,32 +225,93 @@ export function extractKytarioSlug(input: string): string {
     'song',
     'songs',
     'skladba',
+    'share',
     'shared',
   ]);
 
-  // Walk the path from the end backwards so patterns like
-  // kytario.com/<lang>/projekty/<slug>, kytario.com/projects/<slug> or
-  // kytario.com/pisnicky/<slug> resolve to the actual slug instead of an
-  // intermediate word such as "projekty" or "pisnicky".
-  for (let i = segments.length - 1; i >= 0; i--) {
-    const seg = segments[i].toLowerCase();
-    if (/^index(?:-\d+)?$/i.test(seg)) continue;
-    if (prefixSegments.has(seg)) {
-      // The token follows the prefix segment.
-      if (i + 1 < segments.length) {
-        const next = segments[i + 1];
-        if (!ignoredSegments.has(next.toLowerCase()) && !/^index(?:-\d+)?$/i.test(next)) {
-          return next;
-        }
+  // Action/sub-route suffixes stripped only when trailing a real slug (segments.length > 1).
+  const actionSuffixSegments = new Set([
+    'sections',
+    'export',
+    'print',
+    'edit',
+    'view',
+    'share',
+    'settings',
+    'details',
+    'info',
+    'embed',
+    'preview',
+    'layout',
+    'customizer',
+    'pdf',
+  ]);
+
+  while (segments.length > 0 && /^index(?:-\d+)?$/i.test(segments[segments.length - 1])) {
+    segments.pop();
+  }
+  if (segments.length > 0 && localeSegments.has(segments[0].toLowerCase())) {
+    segments.shift();
+  }
+  while (segments.length > 0 && /^index(?:-\d+)?$/i.test(segments[segments.length - 1])) {
+    segments.pop();
+  }
+  if (segments.length === 0) return '';
+
+  // API endpoint paths: /api/(v1/)?songbooks/<slug>(/sections)?
+  if (segments[0].toLowerCase() === 'api') {
+    const songbooksIdx = segments.findIndex((s) => s.toLowerCase() === 'songbooks');
+    if (songbooksIdx >= 0 && songbooksIdx + 1 < segments.length) {
+      const candidate = segments[songbooksIdx + 1];
+      if (
+        candidate &&
+        !strictNonSongbookSlugs.has(candidate.toLowerCase()) &&
+        !/^index(?:-\d+)?$/i.test(candidate)
+      ) {
+        return candidate;
       }
-      continue;
     }
-    if (!ignoredSegments.has(seg)) {
-      return segments[i];
-    }
+    return '';
   }
 
-  return '';
+  // Standalone playlist routes (/playlists/<token>) resolve via the playlist resolver.
+  if (['playlists', 'playlisty'].includes(segments[0].toLowerCase())) {
+    return '';
+  }
+
+  // Strip trailing sub-route / action suffixes when they follow another segment.
+  while (
+    segments.length > 1 &&
+    (actionSuffixSegments.has(segments[segments.length - 1].toLowerCase()) ||
+      /^index(?:-\d+)?$/i.test(segments[segments.length - 1]))
+  ) {
+    segments.pop();
+  }
+
+  if (segments.length >= 2) {
+    if (prefixSegments.has(segments[0].toLowerCase())) {
+      const next = segments[1];
+      if (
+        next &&
+        !strictNonSongbookSlugs.has(next.toLowerCase()) &&
+        !/^index(?:-\d+)?$/i.test(next)
+      ) {
+        return next;
+      }
+    }
+    for (let i = segments.length - 1; i >= 0; i--) {
+      const seg = segments[i].toLowerCase();
+      if (/^index(?:-\d+)?$/i.test(seg)) continue;
+      if (!strictNonSongbookSlugs.has(seg) && !actionSuffixSegments.has(seg)) {
+        return segments[i];
+      }
+    }
+    return '';
+  }
+
+  const single = segments[0];
+  if (strictNonSongbookSlugs.has(single.toLowerCase())) return '';
+  return single;
 }
 
 function decodeHtmlEntities(str: string): string {
@@ -870,9 +962,20 @@ function isPageForKytarioToken(pageUrl: string, token: string): boolean {
       return false;
     }
 
+    const tokenLower = token.toLowerCase();
     const segments = parsedUrl.pathname.split('/').filter(Boolean);
     if (['cs', 'sk', 'en', 'de', 'pl'].includes(segments[0]?.toLowerCase())) segments.shift();
+
     if (
+      segments[0]?.toLowerCase() === tokenLower &&
+      (segments.length === 1 || /^index(?:-\d+)?$/i.test(segments[1]))
+    ) {
+      return true;
+    }
+
+    if (
+      segments.length >= 2 &&
+      !/^index(?:-\d+)?$/i.test(segments[1]) &&
       [
         'songbook',
         'songbooks',
@@ -891,7 +994,7 @@ function isPageForKytarioToken(pageUrl: string, token: string): boolean {
       segments.shift();
     }
     return (
-      segments[0]?.toLowerCase() === token.toLowerCase() &&
+      segments[0]?.toLowerCase() === tokenLower &&
       (segments.length === 1 || /^index(?:-\d+)?$/i.test(segments[1]))
     );
   } catch {
@@ -917,20 +1020,14 @@ const NON_SONGBOOK_ROUTE_SEGMENTS = new Set([
   'manifest',
   'robots',
   'sitemap',
-  'songbook',
+  '404',
+  'error',
   'songbooks',
-  'zpevnik',
   'zpevniky',
-  'pisnicka',
-  'song',
   'songs',
-  'skladba',
   'skladby',
-  'project',
   'projects',
-  'projekt',
   'projekty',
-  'playlist',
   'playlists',
   'playlisty',
   'login',
@@ -938,6 +1035,8 @@ const NON_SONGBOOK_ROUTE_SEGMENTS = new Set([
   'register',
   'signup',
   'signin',
+  'sign-in',
+  'sign-up',
   'auth',
   'account',
   'profile',
@@ -945,6 +1044,8 @@ const NON_SONGBOOK_ROUTE_SEGMENTS = new Set([
   'users',
   'settings',
   'about',
+  'about-kytario',
+  'about-us',
   'o-nas',
   'contact',
   'kontakt',
@@ -958,14 +1059,15 @@ const NON_SONGBOOK_ROUTE_SEGMENTS = new Set([
   'gdpr',
   'podminky',
   'cookies',
+  'report-content',
   'blog',
+  'news',
+  'docs',
   'search',
   'hledat',
   'download',
   'export',
   'print',
-  'share',
-  'shared',
   'create',
   'new',
   'edit',

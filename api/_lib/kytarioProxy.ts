@@ -109,47 +109,74 @@ export function registerKytarioProxy(app: Express) {
 
     if (segments.length === 0) return '';
 
-    const ignore = new Set([
+    const localeSegments = new Set(['cs', 'sk', 'en', 'de', 'pl']);
+
+    const strictNonSongbookSlugs = new Set([
       'api',
       'v1',
       'v2',
       'public',
-      'songbook',
-      'songbooks',
-      'zpevnik',
-      'zpevniky',
-      'pisnicka',
-      'sections',
-      'export',
-      'shared',
+      '_next',
+      'static',
+      'assets',
+      'images',
+      'img',
+      'fonts',
+      'icons',
+      'favicon',
+      'favicon.ico',
+      'manifest',
+      'site.webmanifest',
+      'robots',
+      'robots.txt',
+      'sitemap',
+      'sitemap.xml',
+      '404',
+      'error',
       'cs',
       'sk',
       'en',
       'de',
       'pl',
+      'login',
+      'logout',
+      'register',
+      'signup',
+      'signin',
+      'sign-in',
+      'sign-up',
+      'auth',
+      'account',
+      'profile',
       'user',
       'users',
-      'print',
-      'songs',
-      'song',
-      'skladba',
-      'project',
+      'terms',
+      'privacy',
+      'gdpr',
+      'cookies',
+      'podminky',
+      'report-content',
+      'admin',
+      'dashboard',
+      'about-kytario',
+      'about-us',
+      'o-nas',
+      'pricing',
+      'cenik',
+      'faq',
+      'napoveda',
       'projects',
       'projekty',
-      'projekt',
-      'edit',
-      'view',
-      'share',
-      'settings',
-      'details',
-      'info',
-      'embed',
-      'preview',
-      'layout',
-      'customizer',
+      'playlists',
+      'playlisty',
+      'songbooks',
+      'zpevniky',
+      'my-songbooks',
+      'moje-zpevniky',
+      'kategorie',
+      'categories',
     ]);
 
-    // Prefix segments after which the NEXT segment is always the real songbook/project token.
     const prefixSegments = new Set([
       'songbook',
       'songbooks',
@@ -163,32 +190,89 @@ export function registerKytarioProxy(app: Express) {
       'song',
       'songs',
       'skladba',
+      'share',
       'shared',
     ]);
 
-    // Walk the path from the end backwards so patterns like
-    // kytario.com/<lang>/projekty/<slug>, kytario.com/projects/<slug> or
-    // kytario.com/pisnicky/<slug> resolve to the actual slug instead of an
-    // intermediate word such as "projekty" or "pisnicky".
-    for (let i = segments.length - 1; i >= 0; i--) {
-      const seg = segments[i].toLowerCase();
-      if (/^index(?:-\d+)?$/i.test(seg)) continue;
-      if (prefixSegments.has(seg)) {
-        // The token follows the prefix segment.
-        if (i + 1 < segments.length) {
-          const next = segments[i + 1];
-          if (!ignore.has(next.toLowerCase()) && !/^index(?:-\d+)?$/i.test(next)) {
-            return next;
-          }
+    const actionSuffixSegments = new Set([
+      'sections',
+      'export',
+      'print',
+      'edit',
+      'view',
+      'share',
+      'settings',
+      'details',
+      'info',
+      'embed',
+      'preview',
+      'layout',
+      'customizer',
+      'pdf',
+    ]);
+
+    while (segments.length > 0 && /^index(?:-\d+)?$/i.test(segments[segments.length - 1])) {
+      segments.pop();
+    }
+    if (segments.length > 0 && localeSegments.has(segments[0].toLowerCase())) {
+      segments.shift();
+    }
+    while (segments.length > 0 && /^index(?:-\d+)?$/i.test(segments[segments.length - 1])) {
+      segments.pop();
+    }
+    if (segments.length === 0) return '';
+
+    if (segments[0].toLowerCase() === 'api') {
+      const songbooksIdx = segments.findIndex((s) => s.toLowerCase() === 'songbooks');
+      if (songbooksIdx >= 0 && songbooksIdx + 1 < segments.length) {
+        const candidate = segments[songbooksIdx + 1];
+        if (
+          candidate &&
+          !strictNonSongbookSlugs.has(candidate.toLowerCase()) &&
+          !/^index(?:-\d+)?$/i.test(candidate)
+        ) {
+          return candidate;
         }
-        continue;
       }
-      if (!ignore.has(seg)) {
-        return segments[i];
-      }
+      return '';
     }
 
-    return '';
+    if (['playlists', 'playlisty'].includes(segments[0].toLowerCase())) {
+      return '';
+    }
+
+    while (
+      segments.length > 1 &&
+      (actionSuffixSegments.has(segments[segments.length - 1].toLowerCase()) ||
+        /^index(?:-\d+)?$/i.test(segments[segments.length - 1]))
+    ) {
+      segments.pop();
+    }
+
+    if (segments.length >= 2) {
+      if (prefixSegments.has(segments[0].toLowerCase())) {
+        const next = segments[1];
+        if (
+          next &&
+          !strictNonSongbookSlugs.has(next.toLowerCase()) &&
+          !/^index(?:-\d+)?$/i.test(next)
+        ) {
+          return next;
+        }
+      }
+      for (let i = segments.length - 1; i >= 0; i--) {
+        const seg = segments[i].toLowerCase();
+        if (/^index(?:-\d+)?$/i.test(seg)) continue;
+        if (!strictNonSongbookSlugs.has(seg) && !actionSuffixSegments.has(seg)) {
+          return segments[i];
+        }
+      }
+      return '';
+    }
+
+    const single = segments[0];
+    if (strictNonSongbookSlugs.has(single.toLowerCase())) return '';
+    return single;
   }
 
   function decodeHtmlEntities(str: string): string {
@@ -546,20 +630,14 @@ export function registerKytarioProxy(app: Express) {
     'manifest',
     'robots',
     'sitemap',
-    'songbook',
+    '404',
+    'error',
     'songbooks',
-    'zpevnik',
     'zpevniky',
-    'pisnicka',
-    'song',
     'songs',
-    'skladba',
     'skladby',
-    'project',
     'projects',
-    'projekt',
     'projekty',
-    'playlist',
     'playlists',
     'playlisty',
     'login',
@@ -567,6 +645,8 @@ export function registerKytarioProxy(app: Express) {
     'register',
     'signup',
     'signin',
+    'sign-in',
+    'sign-up',
     'auth',
     'account',
     'profile',
@@ -574,6 +654,8 @@ export function registerKytarioProxy(app: Express) {
     'users',
     'settings',
     'about',
+    'about-kytario',
+    'about-us',
     'o-nas',
     'contact',
     'kontakt',
@@ -587,14 +669,15 @@ export function registerKytarioProxy(app: Express) {
     'gdpr',
     'podminky',
     'cookies',
+    'report-content',
     'blog',
+    'news',
+    'docs',
     'search',
     'hledat',
     'download',
     'export',
     'print',
-    'share',
-    'shared',
     'create',
     'new',
     'edit',
