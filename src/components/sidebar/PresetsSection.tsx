@@ -15,6 +15,7 @@ import {
   SettingsPreset,
   buildSettingsPreset,
   doesPresetMatchSettings,
+  formatPresetSummary,
   loadSettingsPresetsFromStorage,
   normalizePresetName,
   saveSettingsPresetsToStorage,
@@ -195,45 +196,53 @@ export const PresetsSection = React.memo(function PresetsSection({
     return (
       <form
         onSubmit={handleSaveNewPreset}
-        className="flex items-center gap-1.5 p-2 bg-white rounded-md border border-[#0969da]"
+        className="p-2.5 sm:p-3 bg-white rounded-md border border-[#0969da] space-y-2"
       >
-        <input
-          id={`new-preset-name-${idSuffix}`}
-          type="text"
-          value={nameInput}
-          onChange={(e) => setNameInput(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Escape') {
-              e.preventDefault();
-              setMode('browse');
-            }
-          }}
-          maxLength={MAX_PRESET_NAME_LENGTH}
-          placeholder="Preset name..."
-          aria-label="New preset name"
-          autoFocus
-          className="flex-1 min-w-0 text-xs px-2.5 py-1 border border-[#d0d7de] rounded-md bg-white text-[#1f2328] focus:border-[#0969da] focus:outline-none focus:ring-1 focus:ring-[#0969da]"
-        />
-        <Button
-          type="submit"
-          id={`save-preset-btn-${idSuffix}`}
-          size="small"
-          variant="primary"
-          leadingVisual={() => <CheckIcon size={14} />}
-          disabled={!trimmedInput}
-          title="Save current settings as preset"
-        >
-          Save
-        </Button>
-        <Button
-          type="button"
-          size="small"
-          variant="invisible"
-          leadingVisual={() => <XIcon size={14} />}
-          onClick={() => setMode('browse')}
-          aria-label="Cancel saving preset"
-          title="Cancel"
-        />
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs font-semibold text-[#1f2328] flex items-center gap-1.5">
+            <BookmarkIcon size={14} className="text-[#0969da] shrink-0" aria-hidden="true" />
+            Save current settings as preset
+          </span>
+          <Button
+            type="button"
+            size="small"
+            variant="invisible"
+            leadingVisual={() => <XIcon size={14} />}
+            onClick={() => setMode('browse')}
+            aria-label="Cancel saving preset"
+            title="Cancel"
+          />
+        </div>
+        <div className="flex items-center gap-1.5">
+          <input
+            id={`new-preset-name-${idSuffix}`}
+            type="text"
+            value={nameInput}
+            onChange={(e) => setNameInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                e.preventDefault();
+                setMode('browse');
+              }
+            }}
+            maxLength={MAX_PRESET_NAME_LENGTH}
+            placeholder="Preset name..."
+            aria-label="New preset name"
+            autoFocus
+            className="flex-1 min-w-0 text-xs px-2.5 py-1.5 border border-[#d0d7de] rounded-md bg-white text-[#1f2328] focus:border-[#0969da] focus:outline-none focus:ring-1 focus:ring-[#0969da]"
+          />
+          <Button
+            type="submit"
+            id={`save-preset-btn-${idSuffix}`}
+            size="small"
+            variant="primary"
+            leadingVisual={() => <CheckIcon size={14} />}
+            disabled={!trimmedInput}
+            title="Save current settings as preset"
+          >
+            Save
+          </Button>
+        </div>
       </form>
     );
   }
@@ -242,60 +251,65 @@ export const PresetsSection = React.memo(function PresetsSection({
     return (
       <form
         onSubmit={handleConfirmRename}
-        className="flex items-center gap-1.5 p-2 bg-white rounded-md border border-[#0969da]"
+        className="p-2.5 sm:p-3 bg-white rounded-md border border-[#0969da] space-y-2"
       >
-        <input
-          type="text"
-          value={nameInput}
-          onChange={(e) => setNameInput(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Escape') {
-              e.preventDefault();
-              setMode('browse');
-            }
-          }}
-          maxLength={MAX_PRESET_NAME_LENGTH}
-          aria-label={`Rename preset ${selectedPreset.name}`}
-          autoFocus
-          className="flex-1 min-w-0 text-xs px-2.5 py-1 border border-[#d0d7de] rounded-md bg-white text-[#1f2328] focus:border-[#0969da] focus:outline-none focus:ring-1 focus:ring-[#0969da]"
-        />
-        <Button
-          type="submit"
-          size="small"
-          variant="primary"
-          leadingVisual={() => <CheckIcon size={14} />}
-          disabled={!trimmedInput}
-          aria-label="Save preset name"
-          title="Save name"
-        />
-        <Button
-          type="button"
-          size="small"
-          variant="invisible"
-          leadingVisual={() => <XIcon size={14} />}
-          onClick={() => setMode('browse')}
-          aria-label="Cancel rename"
-          title="Cancel"
-        />
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs font-semibold text-[#1f2328] truncate">
+            Rename &ldquo;{selectedPreset.name}&rdquo;
+          </span>
+          <Button
+            type="button"
+            size="small"
+            variant="invisible"
+            leadingVisual={() => <XIcon size={14} />}
+            onClick={() => setMode('browse')}
+            aria-label="Cancel rename"
+            title="Cancel"
+          />
+        </div>
+        <div className="flex items-center gap-1.5">
+          <input
+            type="text"
+            value={nameInput}
+            onChange={(e) => setNameInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                e.preventDefault();
+                setMode('browse');
+              }
+            }}
+            maxLength={MAX_PRESET_NAME_LENGTH}
+            aria-label={`Rename preset ${selectedPreset.name}`}
+            autoFocus
+            className="flex-1 min-w-0 text-xs px-2.5 py-1.5 border border-[#d0d7de] rounded-md bg-white text-[#1f2328] focus:border-[#0969da] focus:outline-none focus:ring-1 focus:ring-[#0969da]"
+          />
+          <Button
+            type="submit"
+            size="small"
+            variant="primary"
+            leadingVisual={() => <CheckIcon size={14} />}
+            disabled={!trimmedInput}
+            aria-label="Save preset name"
+            title="Save name"
+          >
+            Save
+          </Button>
+        </div>
       </form>
     );
   }
 
   if (mode === 'delete' && selectedPreset) {
     return (
-      <div className="flex items-center justify-between gap-2 p-2 bg-[#ffebe9] rounded-md border border-[#ff8182]/50">
-        <span className="text-xs font-medium text-[#cf222e] truncate pl-1">
-          Delete &ldquo;{selectedPreset.name}&rdquo;?
+      <div className="p-2.5 sm:p-3 bg-[#ffebe9] rounded-md border border-[#ff8182]/50 flex items-center justify-between gap-2">
+        <span className="text-xs font-medium text-[#cf222e] truncate">
+          Delete preset &ldquo;{selectedPreset.name}&rdquo;?
         </span>
         <div className="flex items-center gap-1.5 shrink-0">
           <Button size="small" variant="default" onClick={() => setMode('browse')}>
             Cancel
           </Button>
-          <Button
-            size="small"
-            variant="danger"
-            onClick={handleDeletePreset}
-          >
+          <Button size="small" variant="danger" onClick={handleDeletePreset}>
             Delete
           </Button>
         </div>
@@ -304,18 +318,34 @@ export const PresetsSection = React.memo(function PresetsSection({
   }
 
   return (
-    <div className="flex items-center gap-1.5 p-2 bg-white rounded-md border border-[#d0d7de]">
-      <BookmarkIcon size={16} className="text-[#0969da] shrink-0 ml-1" aria-hidden="true" />
+    <div className="p-2.5 sm:p-3 bg-white rounded-md border border-[#d0d7de] space-y-2.5">
+      <div className="flex items-center justify-between gap-2">
+        <label
+          htmlFor={`preset-select-${idSuffix}`}
+          className="text-xs font-semibold text-[#1f2328] flex items-center gap-2 min-w-0"
+        >
+          <BookmarkIcon size={16} className="text-[#0969da] shrink-0" aria-hidden="true" />
+          <span>Presets</span>
+        </label>
+        <span className="text-[11px] text-[#656d76] tabular-nums shrink-0">
+          {activePreset
+            ? `Active · ${presets.length} saved`
+            : presets.length > 0
+              ? `${presets.length} saved`
+              : 'None saved'}
+        </span>
+      </div>
+
       <select
         id={`preset-select-${idSuffix}`}
         aria-label="Custom Presets"
         disabled={presets.length === 0}
         value={selectedPreset?.id ?? ''}
         onChange={(e) => handleSelectChange(e.target.value)}
-        className="flex-1 min-w-0 text-xs px-2 py-1 border border-[#d0d7de] rounded-md bg-white text-[#1f2328] focus:border-[#0969da] focus:outline-none focus:ring-1 focus:ring-[#0969da] disabled:opacity-60 disabled:cursor-not-allowed"
+        className="w-full text-xs px-2.5 py-1.5 border border-[#d0d7de] rounded-md bg-white text-[#1f2328] focus:border-[#0969da] focus:outline-none focus:ring-1 focus:ring-[#0969da] disabled:opacity-60 disabled:cursor-not-allowed"
       >
         <option value="">
-          {presets.length === 0 ? 'No presets saved' : `Presets (${presets.length})...`}
+          {presets.length === 0 ? 'No presets saved yet' : `Choose a preset (${presets.length})...`}
         </option>
         {presets.map((preset) => (
           <option key={preset.id} value={preset.id}>
@@ -325,51 +355,65 @@ export const PresetsSection = React.memo(function PresetsSection({
       </select>
 
       {selectedPreset && (
-        <div className="flex items-center gap-0.5 shrink-0">
-          {!activePreset && (
+        <p className="text-[11px] text-[#656d76] leading-tight truncate tabular-nums">
+          {activePreset
+            ? formatPresetSummary(selectedPreset.settings)
+            : `Modified · ${formatPresetSummary(selectedPreset.settings)}`}
+        </p>
+      )}
+
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+        {selectedPreset ? (
+          <div className="flex items-center gap-1">
+            {!activePreset && (
+              <Button
+                type="button"
+                size="small"
+                variant="default"
+                leadingVisual={() => <SyncIcon size={14} />}
+                onClick={handleOverwritePreset}
+                title={`Update "${selectedPreset.name}" with current settings`}
+                aria-label={`Update preset ${selectedPreset.name}`}
+              >
+                Update
+              </Button>
+            )}
             <Button
               type="button"
               size="small"
               variant="invisible"
-              leadingVisual={() => <SyncIcon size={14} />}
-              onClick={handleOverwritePreset}
-              title={`Update "${selectedPreset.name}" with current settings`}
-              aria-label={`Update preset ${selectedPreset.name}`}
+              leadingVisual={() => <PencilIcon size={14} />}
+              onClick={handleStartRename}
+              title={`Rename "${selectedPreset.name}"`}
+              aria-label={`Rename preset ${selectedPreset.name}`}
             />
-          )}
-          <Button
-            type="button"
-            size="small"
-            variant="invisible"
-            leadingVisual={() => <PencilIcon size={14} />}
-            onClick={handleStartRename}
-            title={`Rename "${selectedPreset.name}"`}
-            aria-label={`Rename preset ${selectedPreset.name}`}
-          />
-          <Button
-            type="button"
-            size="small"
-            variant="invisible"
-            leadingVisual={() => <TrashIcon size={14} />}
-            onClick={() => setMode('delete')}
-            title={`Delete "${selectedPreset.name}"`}
-            aria-label={`Delete preset ${selectedPreset.name}`}
-          />
-        </div>
-      )}
+            <Button
+              type="button"
+              size="small"
+              variant="invisible"
+              leadingVisual={() => <TrashIcon size={14} />}
+              onClick={() => setMode('delete')}
+              title={`Delete "${selectedPreset.name}"`}
+              aria-label={`Delete preset ${selectedPreset.name}`}
+            />
+          </div>
+        ) : (
+          <span className="text-[11px] text-[#656d76]">Reuse layouts across songbooks</span>
+        )}
 
-      <Button
-        type="button"
-        id={`open-save-preset-btn-${idSuffix}`}
-        size="small"
-        variant="primary"
-        leadingVisual={() => <PlusIcon size={14} />}
-        onClick={handleStartCreate}
-        title="Save current settings as a custom preset"
-        className="shrink-0 whitespace-nowrap"
-      >
-        Save
-      </Button>
+        <Button
+          type="button"
+          id={`open-save-preset-btn-${idSuffix}`}
+          size="small"
+          variant="primary"
+          leadingVisual={() => <PlusIcon size={14} />}
+          onClick={handleStartCreate}
+          title="Save current settings as a custom preset"
+          className="shrink-0 whitespace-nowrap ml-auto"
+        >
+          Save presets
+        </Button>
+      </div>
     </div>
   );
 });

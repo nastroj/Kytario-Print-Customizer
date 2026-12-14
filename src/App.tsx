@@ -26,6 +26,9 @@ import {
   ZoomInIcon,
   SyncIcon,
   ScreenFullIcon,
+  ScreenNormalIcon,
+  ArrowBothIcon,
+  UnfoldIcon,
   ChevronUpIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
@@ -40,6 +43,7 @@ import {
   XIcon,
   CheckCircleFillIcon,
   AlertFillIcon,
+  KebabHorizontalIcon,
 } from '@primer/octicons-react';
 import { normalizeSongbookData, formatCoverDisplayUrl } from './utils';
 import {
@@ -172,6 +176,7 @@ export default function App() {
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
   const [isSongNavOpen, setIsSongNavOpen] = useState(false);
   const [isSongSelectionOpen, setIsSongSelectionOpen] = useState(false);
+  const [isReadMode, setIsReadMode] = useState(false);
   const [scrollToTopAction, setScrollToTopAction] = useState<(() => void) | null>(null);
   const [songNavigation, setSongNavigation] = useState<SongNavigationState | null>(null);
   const [selectedSongIds, setSelectedSongIds] = useState<Set<string | number>>(new Set());
@@ -339,6 +344,52 @@ export default function App() {
       }
     };
   }, []);
+
+  const [isFullscreen, setIsFullscreen] = useState<boolean>(() => {
+    if (typeof document === 'undefined') return false;
+    return Boolean(document.fullscreenElement);
+  });
+
+  useEffect(() => {
+    const syncFullscreen = () => {
+      const doc = document as Document & { webkitFullscreenElement?: Element | null };
+      setIsFullscreen(Boolean(doc.fullscreenElement || doc.webkitFullscreenElement));
+    };
+    document.addEventListener('fullscreenchange', syncFullscreen);
+    document.addEventListener('webkitfullscreenchange', syncFullscreen);
+    return () => {
+      document.removeEventListener('fullscreenchange', syncFullscreen);
+      document.removeEventListener('webkitfullscreenchange', syncFullscreen);
+    };
+  }, []);
+
+  const handleToggleFullscreen = useCallback(async () => {
+    const doc = document as Document & {
+      webkitFullscreenElement?: Element | null;
+      webkitExitFullscreen?: () => Promise<void> | void;
+    };
+    const root = document.documentElement as HTMLElement & {
+      webkitRequestFullscreen?: () => Promise<void> | void;
+    };
+
+    try {
+      if (doc.fullscreenElement || doc.webkitFullscreenElement) {
+        if (doc.exitFullscreen) {
+          await doc.exitFullscreen();
+        } else if (doc.webkitExitFullscreen) {
+          await doc.webkitExitFullscreen();
+        }
+      } else if (root.requestFullscreen) {
+        await root.requestFullscreen();
+      } else if (root.webkitRequestFullscreen) {
+        await root.webkitRequestFullscreen();
+      } else {
+        showToast('Fullscreen is not supported in this browser', 'info');
+      }
+    } catch {
+      showToast('Fullscreen is blocked or unavailable here', 'info');
+    }
+  }, [showToast]);
 
   useEffect(() => {
     if (!songbookData && lastSongbookMeta && !loadPromptDecisionRef.current) {
@@ -558,27 +609,6 @@ export default function App() {
   const [isUpdatingLayout, setIsUpdatingLayout] = useState(false);
   const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
   const [isConfirmResetOpen, setIsConfirmResetOpen] = useState(false);
-
-  const handleSaveSettings = useCallback(() => {
-    const key = STORAGE_KEYS.SETTINGS;
-    const settingsToSave: PrintSettings = {
-      ...defaultSettings,
-      ...draftSettings,
-      columns: 2,
-    };
-
-    try {
-      localStorage.setItem(key, JSON.stringify(settingsToSave));
-      clearDraftSettingsFromStorage();
-      lastPersistedDraftJsonRef.current = null;
-      setSettings(settingsToSave);
-      setDraftSettings(settingsToSave);
-      setRecoveryNotice(null);
-      showToast('Settings saved locally!', 'success');
-    } catch {
-      showToast('Failed to save settings to local storage', 'error');
-    }
-  }, [draftSettings, showToast]);
 
   const handleResetToDefaults = useCallback(() => {
     const key = STORAGE_KEYS.SETTINGS;
@@ -1888,7 +1918,6 @@ export default function App() {
         hasUnappliedChanges={hasUnappliedSettings}
         changes={unappliedChanges}
         onApplySettings={handleApplySettings}
-        onSaveSettings={handleSaveSettings}
         onResetToDefaults={handleResetToDefaults}
         onNotify={showToast}
         isMobileOpen={isMobileSidebarOpen}
@@ -2006,228 +2035,338 @@ export default function App() {
           <div className="pointer-events-auto w-max max-w-full overflow-x-auto overscroll-x-contain touch-pan-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             <div
               role="toolbar"
-              aria-label="Songbook controls"
+              aria-label={isReadMode ? 'Songbook read mode controls' : 'Songbook controls'}
               className="flex w-max flex-col items-center gap-2 md:flex-row md:items-center"
             >
-              {/* Navigation & Zoom Bar */}
-              <div className="flex w-max flex-nowrap items-center gap-1 rounded-xl border border-[#d0d7de] bg-white/95 shadow-lg p-1 backdrop-blur-md">
-                <button
-                  type="button"
-                  onClick={handleZoomOut}
-                  disabled={customZoom <= 0.25}
-                  className="flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-md text-[#656d76] transition-colors hover:bg-[#f6f8fa] hover:text-[#1f2328] active:bg-[#eaeef2] disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent"
-                  title="Zoom Out"
-                  aria-label="Zoom Out"
-                >
-                  <ZoomOutIcon size={16} aria-hidden="true" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleResetZoom}
-                  className="flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-md text-[#656d76] transition-colors hover:bg-[#f6f8fa] hover:text-[#1f2328] active:bg-[#eaeef2]"
-                  title="Reset Zoom to 100%"
-                  aria-label={`Reset zoom from ${Math.round(activeScale * 100)}% to 100%`}
-                >
-                  <SyncIcon size={16} aria-hidden="true" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() =>
-                    setZoomMode((prev) => (prev === 'fit-width' ? 'fit-page' : 'fit-width'))
-                  }
-                  className={`flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-md transition-colors ${
-                    zoomMode === 'fit-width' || zoomMode === 'fit-page'
-                      ? 'text-[#0969da] font-semibold bg-[#ddf4ff]'
-                      : 'text-[#656d76] hover:text-[#1f2328] hover:bg-[#f6f8fa] active:bg-[#eaeef2]'
-                  }`}
-                  title={zoomMode === 'fit-width' ? 'Switch to Fit Page' : 'Switch to Fit Width'}
-                  aria-label={
-                    zoomMode === 'fit-width' ? 'Switch to Fit Page' : 'Switch to Fit Width'
-                  }
-                >
-                  <ScreenFullIcon size={16} aria-hidden="true" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleZoomIn}
-                  disabled={customZoom >= 3.0}
-                  className="flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-md text-[#656d76] transition-colors hover:bg-[#f6f8fa] hover:text-[#1f2328] active:bg-[#eaeef2] disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent"
-                  title="Zoom In"
-                  aria-label="Zoom In"
-                >
-                  <ZoomInIcon size={16} aria-hidden="true" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (scrollToTopAction) {
-                      scrollToTopAction();
-                    } else {
-                      window.scrollTo({ top: 0, behavior: 'smooth' });
+              {isReadMode ? (
+                /* Minimal Read Mode Bar: Prev, Next, ToC, Toggle (...) */
+                <div className="flex w-max flex-nowrap items-center gap-1 rounded-xl border border-[#d0d7de] bg-white/95 shadow-lg p-1 backdrop-blur-md">
+                  <button
+                    type="button"
+                    onClick={songNavigation?.onPrevSong}
+                    disabled={!songNavigation?.canPrevSong}
+                    className="flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-md text-[#656d76] transition-colors hover:bg-[#f6f8fa] hover:text-[#1f2328] active:bg-[#eaeef2] disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent"
+                    title={
+                      songNavigation
+                        ? `Previous Song (${Math.max(1, songNavigation.currentSongNumber - 1)} of ${songNavigation.totalSongs})`
+                        : 'Previous Song'
                     }
-                  }}
-                  className="flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-md text-[#656d76] transition-colors hover:bg-[#f6f8fa] hover:text-[#1f2328] active:bg-[#eaeef2]"
-                  title="Scroll to top"
-                  aria-label="Scroll to top"
-                >
-                  <ChevronUpIcon size={16} aria-hidden="true" />
-                </button>
+                    aria-label="Previous Song"
+                  >
+                    <ChevronLeftIcon size={16} aria-hidden="true" />
+                  </button>
 
-                <button
-                  type="button"
-                  onClick={songNavigation?.onPrevSong}
-                  disabled={!songNavigation?.canPrevSong}
-                  className="flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-md text-[#656d76] transition-colors hover:bg-[#f6f8fa] hover:text-[#1f2328] active:bg-[#eaeef2] disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent"
-                  title={
-                    songNavigation
-                      ? `Previous Song (${Math.max(1, songNavigation.currentSongNumber - 1)} of ${songNavigation.totalSongs})`
-                      : 'Previous Song'
-                  }
-                  aria-label="Previous Song"
-                >
-                  <ChevronLeftIcon size={16} aria-hidden="true" />
-                </button>
+                  <button
+                    type="button"
+                    onClick={songNavigation?.onNextSong}
+                    disabled={!songNavigation?.canNextSong}
+                    className="flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-md text-[#656d76] transition-colors hover:bg-[#f6f8fa] hover:text-[#1f2328] active:bg-[#eaeef2] disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent"
+                    title={
+                      songNavigation
+                        ? `Next Song (${Math.min(songNavigation.totalSongs, songNavigation.currentSongNumber + 1)} of ${songNavigation.totalSongs})`
+                        : 'Next Song'
+                    }
+                    aria-label="Next Song"
+                  >
+                    <ChevronRightIcon size={16} aria-hidden="true" />
+                  </button>
 
-                <button
-                  type="button"
-                  onClick={songNavigation?.onNextSong}
-                  disabled={!songNavigation?.canNextSong}
-                  className="flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-md text-[#656d76] transition-colors hover:bg-[#f6f8fa] hover:text-[#1f2328] active:bg-[#eaeef2] disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent"
-                  title={
-                    songNavigation
-                      ? `Next Song (${Math.min(songNavigation.totalSongs, songNavigation.currentSongNumber + 1)} of ${songNavigation.totalSongs})`
-                      : 'Next Song'
-                  }
-                  aria-label="Next Song"
-                >
-                  <ChevronRightIcon size={16} aria-hidden="true" />
-                </button>
-              </div>
-
-              {/* Actions Bar (Centered) */}
-              <div className="flex w-max flex-nowrap items-center justify-center gap-1 rounded-xl border border-[#d0d7de] bg-white/95 shadow-lg p-1 backdrop-blur-md mx-auto md:mx-0">
-                <button
-                  type="button"
-                  onClick={() => setIsConfirmResetOpen(true)}
-                  className="flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-md text-[#656d76] transition-colors hover:bg-[#f6f8fa] hover:text-[#1f2328] active:bg-[#eaeef2]"
-                  title="Import Songbook (load different JSON)"
-                >
-                  <FileDirectoryIcon size={16} aria-hidden="true" />
-                  <span className="h-3 text-[9px] font-semibold leading-3 sm:text-[10px]">
-                    Import
-                  </span>
-                </button>
-
-                <button
-                  id="floating-settings-btn"
-                  type="button"
-                  onClick={handleOpenMobileSidebar}
-                  className={`relative flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-md transition-colors ${
-                    isMobileSidebarOpen
-                      ? 'text-[#0969da] font-semibold bg-[#ddf4ff]'
-                      : 'text-[#656d76] hover:bg-[#f6f8fa] hover:text-[#1f2328] active:bg-[#eaeef2]'
-                  }`}
-                  title={
-                    hasUnappliedSettings
-                      ? `Settings (${unappliedChanges.length} unapplied changes pending)`
-                      : 'Open Settings'
-                  }
-                >
-                  <GearIcon size={16} aria-hidden="true" />
-                  <span className="h-3 text-[9px] font-semibold leading-3 sm:text-[10px]">
-                    Settings
-                  </span>
-                  {hasUnappliedSettings && (
-                    <span
-                      className="absolute top-1 right-1.5 inline-flex rounded-full h-2 w-2 bg-[#0969da] ring-2 ring-white"
-                      aria-hidden="true"
-                    />
-                  )}
-                </button>
-
-                <button
-                  id="floating-nav-btn"
-                  type="button"
-                  onClick={() => setIsSongNavOpen((prev) => !prev)}
-                  className={`flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-md transition-colors ${
-                    isSongNavOpen
-                      ? 'text-[#0969da] font-semibold bg-[#ddf4ff]'
-                      : 'text-[#656d76] hover:text-[#1f2328] hover:bg-[#f6f8fa] active:bg-[#eaeef2]'
-                  }`}
-                  title="Table of Contents & Jump to Song"
-                  aria-label="Table of contents and jump to song"
-                >
-                  <BookIcon size={16} aria-hidden="true" />
-                  <span className="h-3 text-[9px] font-semibold leading-3 sm:text-[10px]">ToC</span>
-                </button>
-
-                <button
-                  id="floating-manage-songs-btn"
-                  type="button"
-                  onClick={() => setIsSongSelectionOpen(true)}
-                  className={`relative flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-md transition-colors ${
-                    isSongSelectionOpen
-                      ? 'text-[#0969da] font-semibold bg-[#ddf4ff]'
-                      : 'text-[#656d76] hover:bg-[#f6f8fa] hover:text-[#1f2328] active:bg-[#eaeef2]'
-                  }`}
-                  title={`Manage songs (${selectedSongIds.size} of ${songCount} visible)`}
-                >
-                  <div className="relative flex items-center justify-center">
-                    <FilterIcon size={16} aria-hidden="true" />
-                    {selectedSongIds.size < songCount && (
-                      <span className="absolute -top-1 -right-2 text-[8px] font-semibold tabular-nums bg-[#0969da] text-white px-1 rounded leading-none py-0.5">
-                        {selectedSongIds.size}
-                      </span>
-                    )}
-                  </div>
-                  <span className="h-3 text-[9px] font-semibold leading-3 sm:text-[10px]">
-                    Songs
-                  </span>
-                </button>
-
-                <button
-                  id="floating-export-pdf-btn"
-                  type="button"
-                  onClick={() => setIsExportModalOpen(true)}
-                  disabled={isDownloadingPdf || isGeneratingWorkerPdf}
-                  className={`relative flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-md transition-all ${
-                    isExportModalOpen
-                      ? 'text-[#0969da] font-semibold bg-[#ddf4ff]'
-                      : isPdfReady
-                        ? 'text-[#1f883d] font-semibold bg-[#dafbe1] hover:bg-[#c2f4cc]'
+                  <button
+                    id="floating-nav-btn"
+                    type="button"
+                    onClick={() => setIsSongNavOpen((prev) => !prev)}
+                    className={`flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-md transition-colors ${
+                      isSongNavOpen
+                        ? 'text-[#0969da] font-semibold bg-[#ddf4ff]'
                         : 'text-[#656d76] hover:text-[#1f2328] hover:bg-[#f6f8fa] active:bg-[#eaeef2]'
-                  }`}
-                  title={
-                    isPdfReady
-                      ? 'Configure press options or download ready PDF'
-                      : 'Configure press options and export PDF'
-                  }
-                >
-                  {isDownloadingPdf || isGeneratingWorkerPdf ? (
-                    <Spinner size="small" />
-                  ) : (
-                    <div className="relative flex items-center justify-center">
-                      {isPdfReady ? (
-                        <DownloadIcon size={16} aria-hidden="true" />
+                    }`}
+                    title="Table of Contents & Jump to Song"
+                    aria-label="Table of contents and jump to song"
+                  >
+                    <BookIcon size={16} aria-hidden="true" />
+                    <span className="h-3 text-[9px] font-semibold leading-3 sm:text-[10px]">
+                      ToC
+                    </span>
+                  </button>
+
+                  <button
+                    id="floating-read-mode-btn"
+                    type="button"
+                    onClick={() => setIsReadMode(false)}
+                    className="flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 cursor-pointer flex-col items-center justify-center rounded-md text-[#0969da] bg-[#ddf4ff] transition-colors hover:bg-[#cae8ff] active:bg-[#b6e3ff]"
+                    title="Show all toolbar controls"
+                    aria-label="Show all toolbar controls"
+                    aria-pressed={true}
+                  >
+                    <KebabHorizontalIcon size={16} aria-hidden="true" />
+                  </button>
+                </div>
+              ) : (
+                <>
+                  {/* Navigation & Zoom Bar */}
+                  <div className="flex w-max flex-nowrap items-center gap-1 rounded-xl border border-[#d0d7de] bg-white/95 shadow-lg p-1 backdrop-blur-md">
+                    <button
+                      type="button"
+                      onClick={handleZoomOut}
+                      disabled={customZoom <= 0.25}
+                      className="flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-md text-[#656d76] transition-colors hover:bg-[#f6f8fa] hover:text-[#1f2328] active:bg-[#eaeef2] disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent"
+                      title="Zoom Out"
+                      aria-label="Zoom Out"
+                    >
+                      <ZoomOutIcon size={16} aria-hidden="true" />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleResetZoom}
+                      className="flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-md text-[#656d76] transition-colors hover:bg-[#f6f8fa] hover:text-[#1f2328] active:bg-[#eaeef2]"
+                      title="Reset Zoom to 100%"
+                      aria-label={`Reset zoom from ${Math.round(activeScale * 100)}% to 100%`}
+                    >
+                      <SyncIcon size={16} aria-hidden="true" />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setZoomMode((prev) => (prev === 'fit-width' ? 'fit-page' : 'fit-width'))
+                      }
+                      className={`flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-md transition-colors ${
+                        zoomMode === 'fit-width' || zoomMode === 'fit-page'
+                          ? 'text-[#0969da] font-semibold bg-[#ddf4ff]'
+                          : 'text-[#656d76] hover:text-[#1f2328] hover:bg-[#f6f8fa] active:bg-[#eaeef2]'
+                      }`}
+                      title={
+                        zoomMode === 'fit-width' ? 'Switch to Fit Page' : 'Switch to Fit Width'
+                      }
+                      aria-label={
+                        zoomMode === 'fit-width' ? 'Switch to Fit Page' : 'Switch to Fit Width'
+                      }
+                    >
+                      {zoomMode === 'fit-width' ? (
+                        <ArrowBothIcon size={16} aria-hidden="true" />
                       ) : (
-                        <FileCodeIcon size={16} aria-hidden="true" />
+                        <UnfoldIcon size={16} aria-hidden="true" />
                       )}
-                      {isPdfReady && (
-                        <span className="absolute -top-0.5 -right-0.5 flex h-1.5 w-1.5">
-                          <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-[#1f883d]" />
-                        </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleZoomIn}
+                      disabled={customZoom >= 3.0}
+                      className="flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-md text-[#656d76] transition-colors hover:bg-[#f6f8fa] hover:text-[#1f2328] active:bg-[#eaeef2] disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent"
+                      title="Zoom In"
+                      aria-label="Zoom In"
+                    >
+                      <ZoomInIcon size={16} aria-hidden="true" />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (scrollToTopAction) {
+                          scrollToTopAction();
+                        } else {
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }
+                      }}
+                      className="flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-md text-[#656d76] transition-colors hover:bg-[#f6f8fa] hover:text-[#1f2328] active:bg-[#eaeef2]"
+                      title="Scroll to top"
+                      aria-label="Scroll to top"
+                    >
+                      <ChevronUpIcon size={16} aria-hidden="true" />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={songNavigation?.onPrevSong}
+                      disabled={!songNavigation?.canPrevSong}
+                      className="flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-md text-[#656d76] transition-colors hover:bg-[#f6f8fa] hover:text-[#1f2328] active:bg-[#eaeef2] disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent"
+                      title={
+                        songNavigation
+                          ? `Previous Song (${Math.max(1, songNavigation.currentSongNumber - 1)} of ${songNavigation.totalSongs})`
+                          : 'Previous Song'
+                      }
+                      aria-label="Previous Song"
+                    >
+                      <ChevronLeftIcon size={16} aria-hidden="true" />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={songNavigation?.onNextSong}
+                      disabled={!songNavigation?.canNextSong}
+                      className="flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-md text-[#656d76] transition-colors hover:bg-[#f6f8fa] hover:text-[#1f2328] active:bg-[#eaeef2] disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent"
+                      title={
+                        songNavigation
+                          ? `Next Song (${Math.min(songNavigation.totalSongs, songNavigation.currentSongNumber + 1)} of ${songNavigation.totalSongs})`
+                          : 'Next Song'
+                      }
+                      aria-label="Next Song"
+                    >
+                      <ChevronRightIcon size={16} aria-hidden="true" />
+                    </button>
+                  </div>
+
+                  {/* Actions Bar (Centered) */}
+                  <div className="flex w-max flex-nowrap items-center justify-center gap-1 rounded-xl border border-[#d0d7de] bg-white/95 shadow-lg p-1 backdrop-blur-md mx-auto md:mx-0">
+                    <button
+                      type="button"
+                      onClick={() => setIsConfirmResetOpen(true)}
+                      className="flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-md text-[#656d76] transition-colors hover:bg-[#f6f8fa] hover:text-[#1f2328] active:bg-[#eaeef2]"
+                      title="Import Songbook (load different JSON)"
+                    >
+                      <FileDirectoryIcon size={16} aria-hidden="true" />
+                      <span className="h-3 text-[9px] font-semibold leading-3 sm:text-[10px]">
+                        Import
+                      </span>
+                    </button>
+
+                    <button
+                      id="floating-settings-btn"
+                      type="button"
+                      onClick={handleOpenMobileSidebar}
+                      className={`relative flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-md transition-colors ${
+                        isMobileSidebarOpen
+                          ? 'text-[#0969da] font-semibold bg-[#ddf4ff]'
+                          : 'text-[#656d76] hover:bg-[#f6f8fa] hover:text-[#1f2328] active:bg-[#eaeef2]'
+                      }`}
+                      title={
+                        hasUnappliedSettings
+                          ? `Settings (${unappliedChanges.length} unapplied changes pending)`
+                          : 'Open Settings'
+                      }
+                    >
+                      <GearIcon size={16} aria-hidden="true" />
+                      <span className="h-3 text-[9px] font-semibold leading-3 sm:text-[10px]">
+                        Settings
+                      </span>
+                      {hasUnappliedSettings && (
+                        <span
+                          className="absolute top-1 right-1.5 inline-flex rounded-full h-2 w-2 bg-[#0969da] ring-2 ring-white"
+                          aria-hidden="true"
+                        />
                       )}
-                    </div>
-                  )}
-                  <span className="h-3 whitespace-nowrap text-[9px] font-semibold leading-3 sm:text-[10px]">
-                    {isPdfReady ? 'Save' : 'PDF'}
-                  </span>
-                </button>
-              </div>
+                    </button>
+
+                    <button
+                      id="floating-nav-btn"
+                      type="button"
+                      onClick={() => setIsSongNavOpen((prev) => !prev)}
+                      className={`flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-md transition-colors ${
+                        isSongNavOpen
+                          ? 'text-[#0969da] font-semibold bg-[#ddf4ff]'
+                          : 'text-[#656d76] hover:text-[#1f2328] hover:bg-[#f6f8fa] active:bg-[#eaeef2]'
+                      }`}
+                      title="Table of Contents & Jump to Song"
+                      aria-label="Table of contents and jump to song"
+                    >
+                      <BookIcon size={16} aria-hidden="true" />
+                      <span className="h-3 text-[9px] font-semibold leading-3 sm:text-[10px]">
+                        ToC
+                      </span>
+                    </button>
+
+                    <button
+                      id="floating-manage-songs-btn"
+                      type="button"
+                      onClick={() => setIsSongSelectionOpen(true)}
+                      className={`relative flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-md transition-colors ${
+                        isSongSelectionOpen
+                          ? 'text-[#0969da] font-semibold bg-[#ddf4ff]'
+                          : 'text-[#656d76] hover:bg-[#f6f8fa] hover:text-[#1f2328] active:bg-[#eaeef2]'
+                      }`}
+                      title={`Manage songs (${selectedSongIds.size} of ${songCount} visible)`}
+                    >
+                      <div className="relative flex items-center justify-center">
+                        <FilterIcon size={16} aria-hidden="true" />
+                        {selectedSongIds.size < songCount && (
+                          <span className="absolute -top-1 -right-2 text-[8px] font-semibold tabular-nums bg-[#0969da] text-white px-1 rounded leading-none py-0.5">
+                            {selectedSongIds.size}
+                          </span>
+                        )}
+                      </div>
+                      <span className="h-3 text-[9px] font-semibold leading-3 sm:text-[10px]">
+                        Songs
+                      </span>
+                    </button>
+
+                    <button
+                      id="floating-export-pdf-btn"
+                      type="button"
+                      onClick={() => setIsExportModalOpen(true)}
+                      disabled={isDownloadingPdf || isGeneratingWorkerPdf}
+                      className={`relative flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-md transition-all ${
+                        isExportModalOpen
+                          ? 'text-[#0969da] font-semibold bg-[#ddf4ff]'
+                          : isPdfReady
+                            ? 'text-[#1f883d] font-semibold bg-[#dafbe1] hover:bg-[#c2f4cc]'
+                            : 'text-[#656d76] hover:text-[#1f2328] hover:bg-[#f6f8fa] active:bg-[#eaeef2]'
+                      }`}
+                      title={
+                        isPdfReady
+                          ? 'Configure press options or download ready PDF'
+                          : 'Configure press options and export PDF'
+                      }
+                    >
+                      {isDownloadingPdf || isGeneratingWorkerPdf ? (
+                        <Spinner size="small" />
+                      ) : (
+                        <div className="relative flex items-center justify-center">
+                          {isPdfReady ? (
+                            <DownloadIcon size={16} aria-hidden="true" />
+                          ) : (
+                            <FileCodeIcon size={16} aria-hidden="true" />
+                          )}
+                          {isPdfReady && (
+                            <span className="absolute -top-0.5 -right-0.5 flex h-1.5 w-1.5">
+                              <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-[#1f883d]" />
+                            </span>
+                          )}
+                        </div>
+                      )}
+                      <span className="h-3 whitespace-nowrap text-[9px] font-semibold leading-3 sm:text-[10px]">
+                        {isPdfReady ? 'Save' : 'PDF'}
+                      </span>
+                    </button>
+
+                    <button
+                      id="floating-fullscreen-btn"
+                      type="button"
+                      onClick={handleToggleFullscreen}
+                      className={`flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-md transition-colors ${
+                        isFullscreen
+                          ? 'text-[#0969da] font-semibold bg-[#ddf4ff]'
+                          : 'text-[#656d76] hover:text-[#1f2328] hover:bg-[#f6f8fa] active:bg-[#eaeef2]'
+                      }`}
+                      title={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+                      aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+                      aria-pressed={isFullscreen}
+                    >
+                      {isFullscreen ? (
+                        <ScreenNormalIcon size={16} aria-hidden="true" />
+                      ) : (
+                        <ScreenFullIcon size={16} aria-hidden="true" />
+                      )}
+                      <span className="h-3 text-[9px] font-semibold leading-3 sm:text-[10px]">
+                        {isFullscreen ? 'Exit' : 'Full'}
+                      </span>
+                    </button>
+
+                    <button
+                      id="floating-read-mode-btn"
+                      type="button"
+                      onClick={() => setIsReadMode(true)}
+                      className="flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 cursor-pointer flex-col items-center justify-center rounded-md text-[#656d76] transition-colors hover:bg-[#f6f8fa] hover:text-[#1f2328] active:bg-[#eaeef2]"
+                      title="Read mode (hide extra controls, keep Prev/Next & ToC)"
+                      aria-label="Enter read mode"
+                      aria-pressed={false}
+                    >
+                      <KebabHorizontalIcon size={16} aria-hidden="true" />
+                    </button>
+                  </div>
+                </>
+              )}
             </div>
           </div>
         </div>

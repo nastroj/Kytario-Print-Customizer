@@ -5,7 +5,6 @@ import {
   SyncIcon,
   ReplyIcon,
   AlertIcon,
-  BookmarkIcon,
   HistoryIcon,
 } from '@primer/octicons-react';
 import { PrintSettings } from '../types';
@@ -28,7 +27,6 @@ interface SidebarProps {
   hasUnappliedChanges?: boolean;
   changes?: ChangedSettingItem[];
   onApplySettings: (settings: PrintSettings) => void;
-  onSaveSettings?: () => void;
   onResetToDefaults?: () => void;
   onNotify?: (message: string, type: 'success' | 'info' | 'error') => void;
   isMobileOpen?: boolean;
@@ -44,7 +42,6 @@ export const Sidebar = memo(function Sidebar({
   hasUnappliedChanges: externalHasUnappliedChanges,
   changes: externalChanges,
   onApplySettings,
-  onSaveSettings,
   onResetToDefaults,
   onNotify,
   isMobileOpen = false,
@@ -222,32 +219,18 @@ export const Sidebar = memo(function Sidebar({
 
         <PWAInstallButton />
 
-        <div className="grid grid-cols-2 gap-2">
-          <Button
-            type="button"
-            id="reset-settings-btn-bottom-sheet"
-            variant="default"
-            size="medium"
-            leadingVisual={HistoryIcon}
-            onClick={onResetToDefaults}
-            title="Reset all settings to default"
-            className="w-full"
-          >
-            Reset defaults
-          </Button>
-          <Button
-            type="button"
-            id="save-settings-btn-bottom-sheet"
-            variant="default"
-            size="medium"
-            leadingVisual={BookmarkIcon}
-            onClick={onSaveSettings}
-            title="Save settings locally in browser"
-            className="w-full"
-          >
-            Save settings
-          </Button>
-        </div>
+        <Button
+          type="button"
+          id="reset-settings-btn-bottom-sheet"
+          variant="default"
+          size="medium"
+          leadingVisual={HistoryIcon}
+          onClick={onResetToDefaults}
+          title="Reset all settings to default"
+          className="w-full"
+        >
+          Reset defaults
+        </Button>
       </div>
     </UnifiedBottomSheet>
   );

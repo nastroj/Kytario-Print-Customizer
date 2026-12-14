@@ -7,6 +7,14 @@ import {
   TrashIcon,
   SparkleIcon,
   FileIcon,
+  FileBadgeIcon,
+  TypographyIcon,
+  LinkIcon,
+  CommentIcon,
+  DeviceMobileIcon,
+  HorizontalRuleIcon,
+  ImageIcon,
+  PinIcon,
 } from '@primer/octicons-react';
 import { PrintSettings } from '../../types';
 import { resizeAndCompressImage } from '../../utils/imageResize';
@@ -148,7 +156,8 @@ export const CoverPageSection = React.memo(function CoverPageSection({
           onClick={handleToggleFrontCover}
           className="flex items-center justify-between select-none cursor-pointer group"
         >
-          <div className="min-w-0 pr-2 flex items-center gap-1.5 flex-wrap">
+          <div className="min-w-0 pr-2 flex items-center gap-2 flex-wrap">
+            <FileBadgeIcon size={16} className="text-[#0969da] shrink-0" />
             <span
               id={`showFrontCover-label-${idSuffix}`}
               className="text-xs font-semibold text-[#1f2328]"
@@ -218,7 +227,10 @@ export const CoverPageSection = React.memo(function CoverPageSection({
               <div className="space-y-2.5 p-3 bg-[#f6f8fa] rounded-md border border-[#d0d7de]">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <div>
-                    <label className="block text-xs font-semibold text-[#1f2328] mb-1">Cover Title</label>
+                    <label className="flex items-center gap-1.5 text-xs font-semibold text-[#1f2328] mb-1">
+                      <TypographyIcon size={13} className="text-[#656d76] shrink-0" />
+                      <span>Cover Title</span>
+                    </label>
                     <LocalizedInput
                       id={`frontCoverTitle-${idSuffix}`}
                       value={draftSettings.frontCoverTitle ?? ''}
@@ -238,7 +250,10 @@ export const CoverPageSection = React.memo(function CoverPageSection({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-[#1f2328] mb-1">Display Link / Web Address</label>
+                  <label className="flex items-center gap-1.5 text-xs font-semibold text-[#1f2328] mb-1">
+                    <LinkIcon size={13} className="text-[#656d76] shrink-0" />
+                    <span>Display Link / Web Address</span>
+                  </label>
                   <LocalizedInput
                     id={`frontCoverUrl-${idSuffix}`}
                     value={draftSettings.frontCoverUrl ?? ''}
@@ -257,7 +272,10 @@ export const CoverPageSection = React.memo(function CoverPageSection({
                     }
                     className="flex items-center justify-between cursor-pointer select-none"
                   >
-                    <span className="text-xs font-medium text-[#1f2328]">Dedication / Note Text</span>
+                    <span className="flex items-center gap-1.5 text-xs font-medium text-[#1f2328]">
+                      <CommentIcon size={13} className="text-[#656d76] shrink-0" />
+                      <span>Dedication / Note Text</span>
+                    </span>
                     <MaterialToggle
                       checked={draftSettings.frontCoverShowDedication !== false}
                       onChange={(checked) => onSettingChange('frontCoverShowDedication', checked)}
@@ -285,7 +303,10 @@ export const CoverPageSection = React.memo(function CoverPageSection({
                     }
                     className="flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-md border border-[#d0d7de] bg-white cursor-pointer select-none hover:bg-[#f6f8fa] transition-colors"
                   >
-                    <span className="text-[11px] text-[#1f2328] font-medium truncate">QR Code</span>
+                    <span className="flex items-center gap-1.5 text-[11px] text-[#1f2328] font-medium truncate">
+                      <DeviceMobileIcon size={13} className="text-[#656d76] shrink-0" />
+                      <span className="truncate">QR Code</span>
+                    </span>
                     <MaterialToggle
                       id={`frontCoverShowQr-${idSuffix}`}
                       checked={draftSettings.frontCoverShowQr !== false}
@@ -300,7 +321,10 @@ export const CoverPageSection = React.memo(function CoverPageSection({
                     }
                     className="flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-md border border-[#d0d7de] bg-white cursor-pointer select-none hover:bg-[#f6f8fa] transition-colors"
                   >
-                    <span className="text-[11px] text-[#1f2328] font-medium truncate">Footer</span>
+                    <span className="flex items-center gap-1.5 text-[11px] text-[#1f2328] font-medium truncate">
+                      <HorizontalRuleIcon size={13} className="text-[#656d76] shrink-0" />
+                      <span className="truncate">Footer</span>
+                    </span>
                     <MaterialToggle
                       id={`frontCoverShowFooter-${idSuffix}`}
                       checked={Boolean(draftSettings.frontCoverShowFooter)}
@@ -322,8 +346,9 @@ export const CoverPageSection = React.memo(function CoverPageSection({
                 )}
 
                 <div className="pt-2 border-t border-[#d0d7de] space-y-2">
-                  <span className="text-xs font-semibold text-[#1f2328] block">
-                    Cover Image / Artwork
+                  <span className="flex items-center gap-1.5 text-xs font-semibold text-[#1f2328]">
+                    <ImageIcon size={13} className="text-[#656d76] shrink-0" />
+                    <span>Cover Image / Artwork</span>
                   </span>
                   {draftSettings.frontCoverCustomImage ? (
                     <div className="flex items-center gap-2 p-2 bg-white rounded-md border border-[#d0d7de]">
@@ -371,7 +396,10 @@ export const CoverPageSection = React.memo(function CoverPageSection({
 
                   {draftSettings.frontCoverCustomImage && (
                     <div>
-                      <label className="block text-xs font-semibold text-[#1f2328] mb-1">Placement</label>
+                      <label className="flex items-center gap-1.5 text-xs font-semibold text-[#1f2328] mb-1">
+                        <PinIcon size={13} className="text-[#656d76] shrink-0" />
+                        <span>Placement</span>
+                      </label>
                       <select
                         className="w-full text-xs border border-[#d0d7de] rounded-md px-2.5 py-1.5 bg-white text-[#1f2328] focus:border-[#0969da] focus:outline-none focus:ring-1 focus:ring-[#0969da]"
                         value={draftSettings.frontCoverImagePosition || 'replace-qr'}
@@ -401,7 +429,8 @@ export const CoverPageSection = React.memo(function CoverPageSection({
           onClick={handleToggleBackCover}
           className="flex items-center justify-between select-none cursor-pointer group"
         >
-          <div className="min-w-0 pr-2 flex items-center gap-1.5 flex-wrap">
+          <div className="min-w-0 pr-2 flex items-center gap-2 flex-wrap">
+            <FileIcon size={16} className="text-[#0969da] shrink-0" />
             <span
               id={`showBackCover-label-${idSuffix}`}
               className="text-xs font-semibold text-[#1f2328]"
@@ -471,7 +500,10 @@ export const CoverPageSection = React.memo(function CoverPageSection({
               <div className="space-y-2.5 p-3 bg-[#f6f8fa] rounded-md border border-[#d0d7de]">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <div>
-                    <label className="block text-xs font-semibold text-[#1f2328] mb-1">Back Cover Title</label>
+                    <label className="flex items-center gap-1.5 text-xs font-semibold text-[#1f2328] mb-1">
+                      <TypographyIcon size={13} className="text-[#656d76] shrink-0" />
+                      <span>Back Cover Title</span>
+                    </label>
                     <LocalizedInput
                       id={`backCoverTitle-${idSuffix}`}
                       value={draftSettings.backCoverTitle ?? ''}
@@ -491,7 +523,10 @@ export const CoverPageSection = React.memo(function CoverPageSection({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-[#1f2328] mb-1">Display Link / Web Address</label>
+                  <label className="flex items-center gap-1.5 text-xs font-semibold text-[#1f2328] mb-1">
+                    <LinkIcon size={13} className="text-[#656d76] shrink-0" />
+                    <span>Display Link / Web Address</span>
+                  </label>
                   <LocalizedInput
                     id={`backCoverUrl-${idSuffix}`}
                     value={draftSettings.backCoverUrl ?? ''}
@@ -510,7 +545,10 @@ export const CoverPageSection = React.memo(function CoverPageSection({
                     }
                     className="flex items-center justify-between cursor-pointer select-none"
                   >
-                    <span className="text-xs font-medium text-[#1f2328]">Dedication / Note Text</span>
+                    <span className="flex items-center gap-1.5 text-xs font-medium text-[#1f2328]">
+                      <CommentIcon size={13} className="text-[#656d76] shrink-0" />
+                      <span>Dedication / Note Text</span>
+                    </span>
                     <MaterialToggle
                       checked={draftSettings.backCoverShowDedication !== false}
                       onChange={(checked) => onSettingChange('backCoverShowDedication', checked)}
@@ -538,7 +576,10 @@ export const CoverPageSection = React.memo(function CoverPageSection({
                     }
                     className="flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-md border border-[#d0d7de] bg-white cursor-pointer select-none hover:bg-[#f6f8fa] transition-colors"
                   >
-                    <span className="text-[11px] text-[#1f2328] font-medium truncate">QR Code</span>
+                    <span className="flex items-center gap-1.5 text-[11px] text-[#1f2328] font-medium truncate">
+                      <DeviceMobileIcon size={13} className="text-[#656d76] shrink-0" />
+                      <span className="truncate">QR Code</span>
+                    </span>
                     <MaterialToggle
                       id={`backCoverShowQr-${idSuffix}`}
                       checked={draftSettings.backCoverShowQr !== false}
@@ -553,7 +594,10 @@ export const CoverPageSection = React.memo(function CoverPageSection({
                     }
                     className="flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-md border border-[#d0d7de] bg-white cursor-pointer select-none hover:bg-[#f6f8fa] transition-colors"
                   >
-                    <span className="text-[11px] text-[#1f2328] font-medium truncate">Footer</span>
+                    <span className="flex items-center gap-1.5 text-[11px] text-[#1f2328] font-medium truncate">
+                      <HorizontalRuleIcon size={13} className="text-[#656d76] shrink-0" />
+                      <span className="truncate">Footer</span>
+                    </span>
                     <MaterialToggle
                       id={`backCoverShowFooter-${idSuffix}`}
                       checked={Boolean(draftSettings.backCoverShowFooter)}
@@ -574,8 +618,9 @@ export const CoverPageSection = React.memo(function CoverPageSection({
                 )}
 
                 <div className="pt-2 border-t border-[#d0d7de] space-y-2">
-                  <span className="text-xs font-semibold text-[#1f2328] block">
-                    Back Cover Artwork
+                  <span className="flex items-center gap-1.5 text-xs font-semibold text-[#1f2328]">
+                    <ImageIcon size={13} className="text-[#656d76] shrink-0" />
+                    <span>Back Cover Artwork</span>
                   </span>
                   {draftSettings.backCoverCustomImage ? (
                     <div className="flex items-center gap-2 p-2 bg-white rounded-md border border-[#d0d7de]">
@@ -623,7 +668,10 @@ export const CoverPageSection = React.memo(function CoverPageSection({
 
                   {draftSettings.backCoverCustomImage && (
                     <div>
-                      <label className="block text-xs font-semibold text-[#1f2328] mb-1">Placement</label>
+                      <label className="flex items-center gap-1.5 text-xs font-semibold text-[#1f2328] mb-1">
+                        <PinIcon size={13} className="text-[#656d76] shrink-0" />
+                        <span>Placement</span>
+                      </label>
                       <select
                         className="w-full text-xs border border-[#d0d7de] rounded-md px-2.5 py-1.5 bg-white text-[#1f2328] focus:border-[#0969da] focus:outline-none focus:ring-1 focus:ring-[#0969da]"
                         value={draftSettings.backCoverImagePosition || 'replace-qr'}

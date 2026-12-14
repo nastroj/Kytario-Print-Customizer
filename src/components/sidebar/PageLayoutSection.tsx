@@ -7,6 +7,22 @@ import {
   RowsIcon,
   BookIcon,
   HashIcon,
+  FileIcon,
+  ScreenNormalIcon,
+  SpacingMediumIcon,
+  SpacingLargeIcon,
+  MoveToTopIcon,
+  MoveToBottomIcon,
+  MoveToStartIcon,
+  MoveToEndIcon,
+  ListOrderedIcon,
+  SortAscIcon,
+  HorizontalRuleIcon,
+  NoteIcon,
+  QuoteIcon,
+  SparkleIcon,
+  TypographyIcon,
+  UnfoldIcon,
 } from '@primer/octicons-react';
 import { PageFormat, PrintSettings } from '../../types';
 import { Stepper } from './Stepper';
@@ -132,8 +148,12 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
       {/* Row 1: Paper Size & Orientation */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-2.5 sm:p-3 bg-white rounded-md border border-[#d0d7de]">
         <div className="min-w-0 space-y-1">
-          <label htmlFor={`pageFormat-${idSuffix}`} className="block text-xs font-semibold text-[#1f2328]">
-            Paper Size
+          <label
+            htmlFor={`pageFormat-${idSuffix}`}
+            className="flex items-center gap-1.5 text-xs font-semibold text-[#1f2328]"
+          >
+            <FileIcon size={15} className="text-[#0969da] shrink-0" />
+            <span>Paper Size</span>
           </label>
           <select
             id={`pageFormat-${idSuffix}`}
@@ -154,7 +174,10 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
         </div>
 
         <div className="min-w-0 space-y-1">
-          <label className="block text-xs font-semibold text-[#1f2328]">Orientation</label>
+          <label className="flex items-center gap-1.5 text-xs font-semibold text-[#1f2328]">
+            <ScreenNormalIcon size={15} className="text-[#0969da] shrink-0" />
+            <span>Orientation</span>
+          </label>
           <div className="grid grid-cols-2 gap-1.5">
             <Button
               type="button"
@@ -203,7 +226,7 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
           title="Alternate inner/outer page margins & page numbers for book binding"
         >
           <div className="flex items-center gap-2 min-w-0">
-            <BookIcon className="text-[#0969da] shrink-0" />
+            <BookIcon size={16} className="text-[#0969da] shrink-0" />
             <div className="min-w-0">
               <div className="text-xs font-semibold text-[#1f2328] truncate">Book Mode</div>
               <div className="text-[11px] text-[#656d76] truncate">Facing-page layout</div>
@@ -227,15 +250,18 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
             onClick={handleToggleMargins}
             className="flex items-center justify-between cursor-pointer select-none group"
           >
-            <div className="min-w-0 pr-2">
-              <span className="block text-xs font-semibold text-[#1f2328]">
-                Page Margins {draftSettings.bookMode ? '(Book)' : '(Standard)'}
-              </span>
-              <p className="text-[11px] text-[#656d76] leading-tight truncate tabular-nums mt-0.5">
-                {draftSettings.bookMode
-                  ? `Top ${draftSettings.pageMarginTop ?? 6} · Bottom ${draftSettings.pageMarginBottom ?? 6} · Inner ${draftSettings.pageMarginInner ?? 15} · Outer ${draftSettings.pageMarginOuter ?? 5} mm`
-                  : `Top ${draftSettings.pageMarginTop ?? 6} · Bottom ${draftSettings.pageMarginBottom ?? 6} · Left ${draftSettings.pageMarginLeft ?? 5} · Right ${draftSettings.pageMarginRight ?? 5} mm`}
-              </p>
+            <div className="flex items-center gap-2 min-w-0 pr-2">
+              <SpacingMediumIcon size={16} className="text-[#0969da] shrink-0" />
+              <div className="min-w-0">
+                <span className="block text-xs font-semibold text-[#1f2328]">
+                  Page Margins {draftSettings.bookMode ? '(Book)' : '(Standard)'}
+                </span>
+                <p className="text-[11px] text-[#656d76] leading-tight truncate tabular-nums mt-0.5">
+                  {draftSettings.bookMode
+                    ? `Top ${draftSettings.pageMarginTop ?? 6} · Bottom ${draftSettings.pageMarginBottom ?? 6} · Inner ${draftSettings.pageMarginInner ?? 15} · Outer ${draftSettings.pageMarginOuter ?? 5} mm`
+                    : `Top ${draftSettings.pageMarginTop ?? 6} · Bottom ${draftSettings.pageMarginBottom ?? 6} · Left ${draftSettings.pageMarginLeft ?? 5} · Right ${draftSettings.pageMarginRight ?? 5} mm`}
+                </p>
+              </div>
             </div>
             <div className="text-[#656d76] group-hover:text-[#1f2328] transition-colors shrink-0">
               {isMarginsOpen ? <ChevronDownIcon size={16} /> : <ChevronRightIcon size={16} />}
@@ -245,8 +271,12 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
           {isMarginsOpen && (
             <div className="grid grid-cols-2 gap-2.5 pt-2.5 border-t border-[#d0d7de] animate-in fade-in duration-100">
               <div className="min-w-0 space-y-1">
-                <label htmlFor={`pageMarginTop-${idSuffix}`} className="block text-xs font-semibold text-[#1f2328]">
-                  Top
+                <label
+                  htmlFor={`pageMarginTop-${idSuffix}`}
+                  className="flex items-center gap-1 text-xs font-semibold text-[#1f2328]"
+                >
+                  <MoveToTopIcon size={13} className="text-[#656d76] shrink-0" />
+                  <span>Top</span>
                 </label>
                 <select
                   id={`pageMarginTop-${idSuffix}`}
@@ -267,8 +297,12 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
               </div>
 
               <div className="min-w-0 space-y-1">
-                <label htmlFor={`pageMarginBottom-${idSuffix}`} className="block text-xs font-semibold text-[#1f2328]">
-                  Bottom
+                <label
+                  htmlFor={`pageMarginBottom-${idSuffix}`}
+                  className="flex items-center gap-1 text-xs font-semibold text-[#1f2328]"
+                >
+                  <MoveToBottomIcon size={13} className="text-[#656d76] shrink-0" />
+                  <span>Bottom</span>
                 </label>
                 <select
                   id={`pageMarginBottom-${idSuffix}`}
@@ -293,8 +327,12 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
               {draftSettings.bookMode ? (
                 <>
                   <div className="min-w-0 space-y-1">
-                    <label htmlFor={`pageMarginInner-${idSuffix}`} className="block text-xs font-semibold text-[#1f2328]">
-                      Inner (Binding)
+                    <label
+                      htmlFor={`pageMarginInner-${idSuffix}`}
+                      className="flex items-center gap-1 text-xs font-semibold text-[#1f2328]"
+                    >
+                      <MoveToStartIcon size={13} className="text-[#656d76] shrink-0" />
+                      <span>Inner (Binding)</span>
                     </label>
                     <select
                       id={`pageMarginInner-${idSuffix}`}
@@ -318,8 +356,12 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
                   </div>
 
                   <div className="min-w-0 space-y-1">
-                    <label htmlFor={`pageMarginOuter-${idSuffix}`} className="block text-xs font-semibold text-[#1f2328]">
-                      Outer Edge
+                    <label
+                      htmlFor={`pageMarginOuter-${idSuffix}`}
+                      className="flex items-center gap-1 text-xs font-semibold text-[#1f2328]"
+                    >
+                      <MoveToEndIcon size={13} className="text-[#656d76] shrink-0" />
+                      <span>Outer Edge</span>
                     </label>
                     <select
                       id={`pageMarginOuter-${idSuffix}`}
@@ -345,8 +387,12 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
               ) : (
                 <>
                   <div className="min-w-0 space-y-1">
-                    <label htmlFor={`pageMarginLeft-${idSuffix}`} className="block text-xs font-semibold text-[#1f2328]">
-                      Left
+                    <label
+                      htmlFor={`pageMarginLeft-${idSuffix}`}
+                      className="flex items-center gap-1 text-xs font-semibold text-[#1f2328]"
+                    >
+                      <MoveToStartIcon size={13} className="text-[#656d76] shrink-0" />
+                      <span>Left</span>
                     </label>
                     <select
                       id={`pageMarginLeft-${idSuffix}`}
@@ -370,8 +416,12 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
                   </div>
 
                   <div className="min-w-0 space-y-1">
-                    <label htmlFor={`pageMarginRight-${idSuffix}`} className="block text-xs font-semibold text-[#1f2328]">
-                      Right
+                    <label
+                      htmlFor={`pageMarginRight-${idSuffix}`}
+                      className="flex items-center gap-1 text-xs font-semibold text-[#1f2328]"
+                    >
+                      <MoveToEndIcon size={13} className="text-[#656d76] shrink-0" />
+                      <span>Right</span>
                     </label>
                     <select
                       id={`pageMarginRight-${idSuffix}`}
@@ -400,13 +450,77 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
         </div>
       </div>
 
-      {/* Row 3: Page Numbers */}
-      <div className="min-h-[40px] px-2.5 sm:px-3 py-2 bg-white rounded-md border border-[#d0d7de] flex items-center justify-between gap-3 min-w-0">
+      {/* Row 3: Table of Contents Sort Order & Grouping */}
+      <div className="p-2.5 sm:p-3 bg-white rounded-md border border-[#d0d7de] space-y-2.5">
+        <div className="flex items-center justify-between gap-3">
+          <label
+            htmlFor={`indexSortOrder-${idSuffix}`}
+            className="text-xs font-semibold text-[#1f2328] flex items-center gap-2 shrink-0"
+          >
+            <ListOrderedIcon size={16} className="text-[#0969da] shrink-0" />
+            <span>ToC Sort Order</span>
+          </label>
+          <select
+            id={`indexSortOrder-${idSuffix}`}
+            value={draftSettings.indexSortOrder}
+            onChange={(e) => onSettingChange('indexSortOrder', e.target.value)}
+            className="w-40 max-w-full px-2 py-1 text-xs border border-[#d0d7de] rounded-md bg-white text-[#1f2328] focus:border-[#0969da] focus:outline-none"
+          >
+            <option value="alphabetical">Alphabetical</option>
+            <option value="original">As in File</option>
+          </select>
+        </div>
+
+        {draftSettings.indexSortOrder === 'alphabetical' && (
+          <div className="pt-2 border-t border-[#d0d7de] flex items-center justify-between gap-2 flex-nowrap">
+            <div
+              onClick={() =>
+                onSettingChange('tocAlphabeticalGrouping', !draftSettings.tocAlphabeticalGrouping)
+              }
+              className="flex items-center gap-1.5 min-w-0 cursor-pointer select-none"
+            >
+              <SortAscIcon size={15} className="text-[#0969da] shrink-0" />
+              <span className="text-xs font-medium text-[#1f2328] whitespace-nowrap">
+                A–Z Groups
+              </span>
+              <MaterialToggle
+                id={`tocAlphabeticalGrouping-${idSuffix}`}
+                checked={draftSettings.tocAlphabeticalGrouping || false}
+                onChange={(checked) => onSettingChange('tocAlphabeticalGrouping', checked)}
+                ariaLabel="Group Table of Contents by Starting Letter"
+              />
+            </div>
+
+            {draftSettings.tocAlphabeticalGrouping && (
+              <div
+                onClick={() =>
+                  onSettingChange('tocGroupDividers', !(draftSettings.tocGroupDividers ?? true))
+                }
+                className="flex items-center gap-1.5 min-w-0 shrink-0 cursor-pointer select-none"
+              >
+                <HorizontalRuleIcon size={15} className="text-[#0969da] shrink-0" />
+                <span className="text-xs font-medium text-[#1f2328] whitespace-nowrap">
+                  Dividers
+                </span>
+                <MaterialToggle
+                  id={`tocGroupDividers-${idSuffix}`}
+                  checked={draftSettings.tocGroupDividers ?? true}
+                  onChange={(checked) => onSettingChange('tocGroupDividers', checked)}
+                  ariaLabel="Show Letter Group Dividers"
+                />
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Row 4: Page Numbers */}
+      <div className="min-h-[44px] px-2.5 sm:px-3 py-2 bg-white rounded-md border border-[#d0d7de] flex items-center justify-between gap-3 min-w-0">
         <label
           htmlFor={`pageNumberPosition-${idSuffix}`}
-          className="text-xs font-semibold text-[#1f2328] flex items-center gap-1.5 shrink-0"
+          className="text-xs font-semibold text-[#1f2328] flex items-center gap-2 shrink-0"
         >
-          <HashIcon className="text-[#656d76] shrink-0" />
+          <HashIcon size={16} className="text-[#0969da] shrink-0" />
           <span>Page numbers</span>
         </label>
         <select
@@ -428,98 +542,52 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
         </select>
       </div>
 
-      {/* Row 4: Chords & Guide Lines (2-column pair) */}
-      <div className="grid grid-cols-2 gap-2">
-        <div
-          onClick={() => onSettingChange('showChords', !draftSettings.showChords)}
-          className="min-h-[40px] px-2.5 sm:px-3 py-2 bg-[#f6f8fa] rounded-md border border-[#d0d7de] hover:border-[#afb8c1] flex items-center justify-between gap-2 cursor-pointer transition-colors select-none"
-          title="Show chord diagrams & notation above lyrics"
-        >
-          <span className="text-xs font-semibold text-[#1f2328] truncate">Chords</span>
-          <MaterialToggle
-            id={`showChords-${idSuffix}`}
-            checked={draftSettings.showChords}
-            onChange={(checked) => onSettingChange('showChords', checked)}
-            ariaLabel="Display chords"
-          />
+      {/* Row 5: Chords (own full-width white row) */}
+      <div
+        onClick={() => onSettingChange('showChords', !draftSettings.showChords)}
+        className="min-h-[44px] px-2.5 sm:px-3 py-2 bg-white rounded-md border border-[#d0d7de] hover:bg-[#f6f8fa] flex items-center justify-between gap-2 cursor-pointer transition-colors select-none"
+        title="Show chord diagrams & notation above lyrics"
+      >
+        <div className="flex items-center gap-2 min-w-0">
+          <NoteIcon size={16} className="text-[#0969da] shrink-0" />
+          <div className="min-w-0">
+            <div className="text-xs font-semibold text-[#1f2328] truncate">Chords</div>
+            <div className="text-[11px] text-[#656d76] truncate">
+              Notation & diagrams above lyrics
+            </div>
+          </div>
         </div>
-
-        <div
-          onClick={() =>
-            onSettingChange('showSectionLines', !(draftSettings.showSectionLines ?? true))
-          }
-          className="min-h-[40px] px-2.5 sm:px-3 py-2 bg-[#f6f8fa] rounded-md border border-[#d0d7de] hover:border-[#afb8c1] flex items-center justify-between gap-2 cursor-pointer transition-colors select-none"
-          title="Vertical guide lines beside verses & chorus"
-        >
-          <span className="text-xs font-semibold text-[#1f2328] truncate">Guide lines</span>
-          <MaterialToggle
-            id={`showSectionLines-${idSuffix}`}
-            checked={draftSettings.showSectionLines ?? true}
-            onChange={(checked) => onSettingChange('showSectionLines', checked)}
-            ariaLabel="Section guide lines"
-          />
-        </div>
+        <MaterialToggle
+          id={`showChords-${idSuffix}`}
+          checked={draftSettings.showChords}
+          onChange={(checked) => onSettingChange('showChords', checked)}
+          ariaLabel="Display chords"
+        />
       </div>
 
-      {/* Row 5: Table of Contents Sort Order & Grouping */}
-      <div className="p-2.5 sm:p-3 bg-white rounded-md border border-[#d0d7de] space-y-2.5">
-        <div className="flex items-center justify-between gap-3">
-          <label
-            htmlFor={`indexSortOrder-${idSuffix}`}
-            className="text-xs font-semibold text-[#1f2328] shrink-0"
-          >
-            ToC Sort Order
-          </label>
-          <select
-            id={`indexSortOrder-${idSuffix}`}
-            value={draftSettings.indexSortOrder}
-            onChange={(e) => onSettingChange('indexSortOrder', e.target.value)}
-            className="w-40 max-w-full px-2 py-1 text-xs border border-[#d0d7de] rounded-md bg-white text-[#1f2328] focus:border-[#0969da] focus:outline-none"
-          >
-            <option value="alphabetical">Alphabetical</option>
-            <option value="original">As in File</option>
-          </select>
-        </div>
-
-        {draftSettings.indexSortOrder === 'alphabetical' && (
-          <div className="pt-2 border-t border-[#d0d7de] flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-            <div
-              onClick={() =>
-                onSettingChange('tocAlphabeticalGrouping', !draftSettings.tocAlphabeticalGrouping)
-              }
-              className="flex items-center gap-2 cursor-pointer select-none"
-            >
-              <span className="text-xs font-medium text-[#1f2328] whitespace-nowrap">
-                A–Z Groups
-              </span>
-              <MaterialToggle
-                id={`tocAlphabeticalGrouping-${idSuffix}`}
-                checked={draftSettings.tocAlphabeticalGrouping || false}
-                onChange={(checked) => onSettingChange('tocAlphabeticalGrouping', checked)}
-                ariaLabel="Group Table of Contents by Starting Letter"
-              />
+      {/* Row 6: Guide lines (own full-width white row) */}
+      <div
+        onClick={() =>
+          onSettingChange('showSectionLines', !(draftSettings.showSectionLines ?? true))
+        }
+        className="min-h-[44px] px-2.5 sm:px-3 py-2 bg-white rounded-md border border-[#d0d7de] hover:bg-[#f6f8fa] flex items-center justify-between gap-2 cursor-pointer transition-colors select-none"
+        title="Vertical guide lines beside verses & chorus"
+      >
+        <div className="flex items-center gap-2 min-w-0">
+          <QuoteIcon size={16} className="text-[#0969da] shrink-0" />
+          <div className="min-w-0">
+            <div className="text-xs font-semibold text-[#1f2328] truncate">Guide lines</div>
+            <div className="text-[11px] text-[#656d76] truncate">
+              Vertical verse & chorus bars
             </div>
-
-            {draftSettings.tocAlphabeticalGrouping && (
-              <div
-                onClick={() =>
-                  onSettingChange('tocGroupDividers', !(draftSettings.tocGroupDividers ?? true))
-                }
-                className="flex items-center gap-2 cursor-pointer select-none"
-              >
-                <span className="text-xs font-medium text-[#1f2328] whitespace-nowrap">
-                  Dividers
-                </span>
-                <MaterialToggle
-                  id={`tocGroupDividers-${idSuffix}`}
-                  checked={draftSettings.tocGroupDividers ?? true}
-                  onChange={(checked) => onSettingChange('tocGroupDividers', checked)}
-                  ariaLabel="Show Letter Group Dividers"
-                />
-              </div>
-            )}
           </div>
-        )}
+        </div>
+        <MaterialToggle
+          id={`showSectionLines-${idSuffix}`}
+          checked={draftSettings.showSectionLines ?? true}
+          onChange={(checked) => onSettingChange('showSectionLines', checked)}
+          ariaLabel="Section guide lines"
+        />
       </div>
 
       {/* Collapsible Card: Smart Auto-scale & Layout Caps */}
@@ -531,13 +599,16 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
           onClick={handleToggleSmartFit}
           className="flex items-center justify-between cursor-pointer select-none group"
         >
-          <div className="min-w-0 pr-2">
-            <span className="text-xs font-semibold text-[#1f2328] block">Smart Auto-scale</span>
-            <p className="text-[11px] text-[#656d76] leading-tight truncate tabular-nums mt-0.5">
-              {draftSettings.smartFit
-                ? `On · Max ${maxFontCap}px · ${maxLineHeightCap}× · ${sectionMarginCap}px`
-                : 'Off · Fixed typography sizes'}
-            </p>
+          <div className="flex items-center gap-2 min-w-0 pr-2">
+            <SparkleIcon size={16} className="text-[#0969da] shrink-0" />
+            <div className="min-w-0">
+              <span className="text-xs font-semibold text-[#1f2328] block">Smart Auto-scale</span>
+              <p className="text-[11px] text-[#656d76] leading-tight truncate tabular-nums mt-0.5">
+                {draftSettings.smartFit
+                  ? `On · Max ${maxFontCap}px · ${maxLineHeightCap}× · ${sectionMarginCap}px`
+                  : 'Off · Fixed typography sizes'}
+              </p>
+            </div>
           </div>
           <div className="flex items-center gap-2 shrink-0">
             <MaterialToggle
@@ -557,9 +628,10 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
             <div className="flex items-center justify-between gap-2">
               <label
                 htmlFor={`max-font-${idSuffix}`}
-                className="text-xs font-medium text-[#1f2328] truncate"
+                className="flex items-center gap-1.5 text-xs font-medium text-[#1f2328] truncate"
               >
-                Max Font Cap
+                <TypographyIcon size={14} className="text-[#656d76] shrink-0" />
+                <span>Max Font Cap</span>
               </label>
               <Stepper
                 id={`max-font-${idSuffix}`}
@@ -577,9 +649,10 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
             <div className="pt-2 border-t border-[#d0d7de] flex items-center justify-between gap-2">
               <label
                 htmlFor={`max-line-height-${idSuffix}`}
-                className="text-xs font-medium text-[#1f2328] truncate"
+                className="flex items-center gap-1.5 text-xs font-medium text-[#1f2328] truncate"
               >
-                Max Line Height
+                <UnfoldIcon size={14} className="text-[#656d76] shrink-0" />
+                <span>Max Line Height</span>
               </label>
               <Stepper
                 id={`max-line-height-${idSuffix}`}
@@ -597,9 +670,10 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
             <div className="pt-2 border-t border-[#d0d7de] flex items-center justify-between gap-2">
               <label
                 htmlFor={`section-margin-cap-${idSuffix}`}
-                className="text-xs font-medium text-[#1f2328] truncate"
+                className="flex items-center gap-1.5 text-xs font-medium text-[#1f2328] truncate"
               >
-                Section Margin Cap
+                <SpacingLargeIcon size={14} className="text-[#656d76] shrink-0" />
+                <span>Section Margin Cap</span>
               </label>
               <Stepper
                 id={`section-margin-cap-${idSuffix}`}

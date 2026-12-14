@@ -4,6 +4,7 @@ import {
   ChevronDownIcon,
   ChevronRightIcon,
   ItalicIcon,
+  PaintbrushIcon,
 } from '@primer/octicons-react';
 import { PrintSettings } from '../../types';
 import { DEFAULT_PRINT_SETTINGS } from '../../config/constants';
@@ -204,13 +205,16 @@ export const TypographySection = React.memo(function TypographySection({
         onClick={handleToggle}
         className="flex items-center justify-between cursor-pointer select-none group"
       >
-        <div className="min-w-0 pr-2">
-          <span className="text-xs font-semibold text-[#1f2328] block">Typography & Colors</span>
-          <p className="text-[11px] text-[#656d76] leading-tight truncate tabular-nums mt-0.5">
-            Title {draftSettings.titleFontSize ?? 18}px · Lyrics{' '}
-            {draftSettings.lyricsFontSize ?? 12}px · Chords{' '}
-            {draftSettings.chordsFontSize ?? 11}px
-          </p>
+        <div className="flex items-center gap-2 min-w-0 pr-2">
+          <PaintbrushIcon size={16} className="text-[#0969da] shrink-0" />
+          <div className="min-w-0">
+            <span className="text-xs font-semibold text-[#1f2328] block">Typography & Colors</span>
+            <p className="text-[11px] text-[#656d76] leading-tight truncate tabular-nums mt-0.5">
+              Title {draftSettings.titleFontSize ?? 18}px · Lyrics{' '}
+              {draftSettings.lyricsFontSize ?? 12}px · Chords{' '}
+              {draftSettings.chordsFontSize ?? 11}px
+            </p>
+          </div>
         </div>
         <div className="text-[#656d76] group-hover:text-[#1f2328] transition-colors shrink-0">
           {isOpen ? <ChevronDownIcon size={16} /> : <ChevronRightIcon size={16} />}

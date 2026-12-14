@@ -8,6 +8,7 @@ import {
   ColumnsIcon,
   ChevronDownIcon,
   ChevronRightIcon,
+  CheckCircleIcon,
 } from '@primer/octicons-react';
 import { ImpositionMode, PageFormat, PagesPerSheet, PrintSettings } from '../types';
 import {
@@ -403,31 +404,30 @@ export const ExportPdfModal = React.memo(function ExportPdfModal({
 
   const isSheetExpanded = activePagesPerSheet > 1 || sheetCustomized;
 
-  const topBanner = (
-    <>
-      {hasUnappliedSettings && (
-        <Flash
-          variant="warning"
-          className="!border-x-0 !border-t-0 !rounded-none px-4 sm:px-6 py-2.5 shrink-0 text-xs flex flex-wrap items-center justify-between gap-2"
-        >
-          <span>Settings has unapplied changes that are not in the preview yet.</span>
-          {onApplyPendingSettings && (
-            <Button size="small" variant="default" onClick={onApplyPendingSettings}>
-              Apply Settings First
-            </Button>
-          )}
-        </Flash>
+  const topBanner = hasUnappliedSettings ? (
+    <Flash
+      variant="warning"
+      className="!border-x-0 !border-t-0 !rounded-none px-4 sm:px-6 py-2.5 shrink-0 text-xs flex flex-wrap items-center justify-between gap-2"
+    >
+      <span>Settings has unapplied changes that are not in the preview yet.</span>
+      {onApplyPendingSettings && (
+        <Button size="small" variant="default" onClick={onApplyPendingSettings}>
+          Apply Settings First
+        </Button>
       )}
-      {isCachedMatch && !isGenerating && (
-        <Flash
-          variant="success"
-          className="!border-x-0 !border-t-0 !rounded-none px-4 sm:px-6 py-2.5 shrink-0 text-xs"
-        >
-          Matching high-quality PDF is cached and ready for instant download.
-        </Flash>
-      )}
-    </>
-  );
+    </Flash>
+  ) : undefined;
+
+  const cachedHeaderInfo =
+    isCachedMatch && !isGenerating ? (
+      <span
+        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-[#dafbe1] border border-[#aceebb] text-[11px] font-medium text-[#1a7f37] shrink-0 whitespace-nowrap"
+        title="Matching high-quality PDF is cached and ready for instant download"
+      >
+        <CheckCircleIcon size={12} className="text-[#1a7f37] shrink-0" aria-hidden="true" />
+        <span>PDF file cached</span>
+      </span>
+    ) : undefined;
 
   // Compact sticky preview (collapsible) to preserve space for controls on mobile
   const stickyPreviewToolbar = (
@@ -736,6 +736,7 @@ export const ExportPdfModal = React.memo(function ExportPdfModal({
         </span>
       }
       icon={<FileCodeIcon size={24} />}
+      headerExtra={cachedHeaderInfo}
       banner={topBanner}
       toolbar={stickyPreviewToolbar}
       footer={footerActions}
