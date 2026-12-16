@@ -1,5 +1,16 @@
 # Release Notes
 
+## v1.9.9 - 2026-12-16
+
+### Responsive Reading Mode, Mobile Fullscreen & Print Fixes, and Deploy-Only PWA Auto-Updates
+
+- **Responsive Reading Mode Layout**: Updated Reading Mode song rendering to adapt cleanly to display size and orientation across desktop and mobile viewports.
+- **Fullscreen State Synchronization**: Fixed mobile and desktop fullscreen exit handling so the fullscreen toolbar toggle reliably returns to its inactive state when leaving fullscreen.
+- **Print Mode & CSS Isolation Fixes**: Fixed Reading-to-Print mode transitions, N-up sheet scroll resolution, windowed mounting on large songbooks, and isolated `@media screen` fullscreen rules from `@media print`.
+- **Deploy-Only PWA Auto-Reload & Strict `sw.js` No-Cache Headers**: Added `no-cache, no-store, must-revalidate`, `Pragma: no-cache`, and `Expires: 0` headers for `/sw.js` and HTML entrypoints in both `vercel.json` and `server.ts`, alongside automatic Service Worker update checks that trigger a single reload only when a new build replaces an active Service Worker.
+
+---
+
 ## v1.9.8 - 2026-12-15
 
 ### Read Mode Icon & Active State, Danger Button Clarity & Progress Bar Polish

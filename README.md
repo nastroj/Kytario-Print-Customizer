@@ -1,6 +1,6 @@
 # Kytario Print Customizer 🎸
 
-**Version:** 1.9.8  
+**Version:** 1.9.9  
 **License:** MIT  
 **Deployment:** [kytario-print-customizer.vercel.app](https://kytario-print-customizer.vercel.app)
 
@@ -10,7 +10,14 @@ A modern, high-performance web application designed to transform Kytario songboo
 
 ---
 
-## 🌟 What's New in v1.9.8
+## 🌟 What's New in v1.9.9
+
+- **Responsive Reading Mode Layout**: Improved Reading Mode rendering to adapt automatically to viewport size and orientation across mobile and desktop screens.
+- **Fullscreen Mobile Sync Fix**: Fixed fullscreen button state synchronization so exiting fullscreen natively on mobile or desktop accurately deactivates the toolbar button.
+- **Print Mode & N-up Fixes**: Resolved scroll-position and windowing mismatches when switching from Reading Mode to Print Mode (including N-up sheets) and isolated screen fullscreen CSS from `@media print`.
+- **Deploy-Only PWA Auto-Updates & `sw.js` No-Cache Headers**: Added strict `Cache-Control: no-cache, no-store, must-revalidate` headers for `/sw.js` and HTML entrypoints in `vercel.json` and `server.ts`, plus smart Service Worker update checks that reload once only when a new code deployment activates.
+
+### Carried over from v1.9.8
 
 - **Redesigned Read Mode Button & Active State**: Replaced the view toggle icon with an intuitive eye icon (`EyeIcon`) and maintained the active blue state when in Reading mode.
 - **Enhanced Danger Button Contrast**: Standardized confirmation dialog danger buttons to display in clear red text and background styling by default with a subtle hover transition.

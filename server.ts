@@ -78,10 +78,23 @@ async function createServer() {
     }
   } else {
     console.log(`Starting in production mode, serving from: ${distPath}`);
+    const setStaticHeaders = (res: express.Response, filePath: string) => {
+      const fileName = path.basename(filePath);
+      if (fileName === 'sw.js' || fileName === 'index.html' || fileName === '404.html') {
+        res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+        res.setHeader('Pragma', 'no-cache');
+        res.setHeader('Expires', '0');
+      } else if (fileName === 'manifest.webmanifest') {
+        res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+      } else if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+        res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      }
+    };
+
     if (expressBase !== '/') {
-      app.use(expressBase, express.static(distPath));
+      app.use(expressBase, express.static(distPath, { setHeaders: setStaticHeaders }));
     }
-    app.use(express.static(distPath));
+    app.use(express.static(distPath, { setHeaders: setStaticHeaders }));
     app.get('*', (req, res) => {
       // Avoid returning index.html for missing static files (like .js, .css, images)
       const ext = path.extname(req.path);
@@ -91,6 +104,9 @@ async function createServer() {
 
       const indexPath = path.join(distPath, 'index.html');
       if (fs.existsSync(indexPath)) {
+        res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+        res.setHeader('Pragma', 'no-cache');
+        res.setHeader('Expires', '0');
         res.sendFile(indexPath);
       } else {
         res.status(404).send('Not Found - dist/index.html missing. Run npm run build first.');
