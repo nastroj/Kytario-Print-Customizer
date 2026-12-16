@@ -280,36 +280,77 @@ export function isValidSongbookUrlOrSlug(val?: string | null): boolean {
     'sk',
     'de',
     'pl',
+    'fr',
+    'sv',
+    'bg',
     'report-content',
     'sign-in',
     'sign-up',
-    'signin',
-    'signup',
     'terms',
     'privacy',
-    'gdpr',
-    'cookies',
     'about-kytario',
-    'about-us',
-    'news',
-    'docs',
+    'o-kytariu',
+    'ueber-kytario',
+    'a-propos-de-kytario',
+    'om-kytario',
+    'za-kytario',
     'site.webmanifest',
     'sitemap.xml',
     'login',
-    'logout',
-    'register',
-    'admin',
-    'auth',
     '404',
     'error',
+    'podminky',
     'projects',
     'projekty',
+    'projekte',
+    'projets',
+    'proekti',
+    'projekt',
     'playlists',
     'playlisty',
     'songbooks',
     'zpevniky',
+    'liederbuecher',
+    'spiewniki',
+    'spevniky',
+    'recueils',
+    'sangbocker',
+    'pesnarki',
+    'songs',
+    'skladby',
+    'lieder',
+    'piosenki',
+    'chansons',
+    'sanger',
+    'pesni',
+    'authors',
+    'autori',
+    'autoren',
+    'autorzy',
+    'auteurs',
+    'forfattare',
+    'avtori',
   ]);
-  if (reserved.has(slug.toLowerCase())) return false;
+  const segments = slug.split('/').filter(Boolean);
+  const singleSegment = segments.length === 1;
+  const lowerSlug = slug.toLowerCase();
+  if (singleSegment && reserved.has(lowerSlug)) return false;
+
+  const directoryPrefixSegments = new Set([
+    'projects',
+    'projekty',
+    'songbooks',
+    'zpevniky',
+    'kategorie',
+    'categories',
+  ]);
+  if (
+    segments.length > 1 &&
+    reserved.has(segments[0].toLowerCase()) &&
+    !directoryPrefixSegments.has(segments[0].toLowerCase())
+  ) {
+    return false;
+  }
 
   return true;
 }

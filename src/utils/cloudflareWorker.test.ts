@@ -393,6 +393,7 @@ describe('Kytario Cloudflare Worker', () => {
     expect(extractKytarioSlug('https://kytario.com/songbook')).toBe('songbook');
     expect(extractKytarioSlug('https://kytario.com/cs/songbook/index-1')).toBe('songbook');
     expect(extractKytarioSlug('https://kytario.com/zpevnik')).toBe('zpevnik');
+    expect(extractKytarioSlug('pisnicka')).toBe('pisnicka');
     expect(extractKytarioSlug('https://kytario.com/songbook/edit')).toBe('songbook');
     expect(extractKytarioSlug('https://kytario.com/cs/zpevniky/songbook')).toBe('songbook');
     expect(extractKytarioSlug('https://kytario.com/api/songbooks/songbook/sections')).toBe(
@@ -412,8 +413,16 @@ describe('Kytario Cloudflare Worker', () => {
     expect(extractKytarioSlug('https://kytario.com/cs')).toBe('');
     expect(extractKytarioSlug('https://kytario.com/projects')).toBe('');
     expect(extractKytarioSlug('https://kytario.com/playlists/vecerni')).toBe('');
+    expect(extractKytarioSlug('https://kytario.com/login/custom-slug')).toBe('');
+    expect(extractKytarioSlug('https://kytario.com/pricing')).toBe('pricing');
+    expect(extractKytarioSlug('https://kytario.com/cenik')).toBe('cenik');
+    expect(extractKytarioSlug('https://kytario.com/faq')).toBe('faq');
+    expect(extractKytarioSlug('https://kytario.com/napoveda')).toBe('napoveda');
+    expect(isValidSongbookUrlOrSlug('https://kytario.com/pricing')).toBe(true);
+    expect(isValidSongbookUrlOrSlug('pricing')).toBe(true);
     expect(isValidSongbookUrlOrSlug('https://kytario.com/login')).toBe(false);
     expect(isValidSongbookUrlOrSlug('https://kytario.com/cs')).toBe(false);
+    expect(isValidSongbookUrlOrSlug('https://kytario.com/login/custom-slug')).toBe(false);
 
     vi.stubGlobal(
       'fetch',

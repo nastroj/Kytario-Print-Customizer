@@ -158,6 +158,9 @@ const NON_SONGBOOK_ROUTE_SEGMENTS = new Set([
   'en',
   'de',
   'pl',
+  'fr',
+  'sv',
+  'bg',
   'api',
   '_next',
   'static',
@@ -180,49 +183,58 @@ const NON_SONGBOOK_ROUTE_SEGMENTS = new Set([
   'projekty',
   'playlists',
   'playlisty',
-  'login',
-  'logout',
-  'register',
-  'signup',
-  'signin',
+  'authors',
+  'autori',
+  'liederbuecher',
+  'lieder',
+  'projekte',
+  'autoren',
+  'spiewniki',
+  'piosenki',
+  'autorzy',
+  'spevniky',
+  'recueils',
+  'chansons',
+  'projets',
+  'auteurs',
+  'sangbocker',
+  'sanger',
+  'projekt',
+  'forfattare',
+  'spellistor',
+  'pesnarki',
+  'pesni',
+  'proekti',
+  'avtori',
+  'pleylisti',
   'sign-in',
   'sign-up',
-  'auth',
-  'account',
-  'profile',
-  'user',
-  'users',
-  'settings',
-  'about',
   'about-kytario',
-  'about-us',
-  'o-nas',
-  'contact',
-  'kontakt',
-  'faq',
-  'help',
-  'napoveda',
-  'pricing',
-  'cenik',
   'terms',
   'privacy',
-  'gdpr',
   'podminky',
-  'cookies',
   'report-content',
-  'blog',
   'news',
   'docs',
-  'search',
-  'hledat',
-  'download',
-  'export',
-  'print',
-  'create',
-  'new',
-  'edit',
-  'admin',
-  'dashboard',
+  'novinky',
+  'dokumentace',
+  'o-kytariu',
+  'dokumentacia',
+  'neuigkeiten',
+  'anleitung',
+  'ueber-kytario',
+  'aktualnosci',
+  'dokumentacja',
+  'o-kytario',
+  'actualites',
+  'documentation',
+  'a-propos-de-kytario',
+  'nyheter',
+  'dokumentation',
+  'om-kytario',
+  'novini',
+  'dokumentatsiya',
+  'za-kytario',
   'feedback',
   'support',
   'podpora',
@@ -248,9 +260,7 @@ const NON_SONGBOOK_ROUTE_SEGMENTS = new Set([
 ]);
 
 const EXPLICIT_SONGBOOK_PATH_PREFIXES = new Set([
-  'songbook',
   'songbooks',
-  'zpevnik',
   'zpevniky',
 ]);
 
@@ -478,23 +488,7 @@ function extractTitleFromHtml(html, token) {
   return extractTitleWithSourceFromHtml(html, token).title;
 }
 
-const KYTARIO_LOCALE_SEGMENTS = new Set(['cs', 'sk', 'en', 'de', 'pl']);
-const KYTARIO_PREFIX_SEGMENTS = new Set([
-  'songbook',
-  'songbooks',
-  'zpevnik',
-  'zpevniky',
-  'pisnicka',
-  'project',
-  'projects',
-  'projekty',
-  'projekt',
-  'song',
-  'songs',
-  'skladba',
-  'share',
-  'shared',
-]);
+const KYTARIO_LOCALE_SEGMENTS = new Set(['cs', 'sk', 'en', 'de', 'pl', 'fr', 'sv', 'bg']);
 const KYTARIO_ACTION_SUFFIXES = new Set([
   'sections',
   'export',
@@ -515,7 +509,6 @@ const STRICT_NON_SONGBOOK_SLUGS = new Set([
   'api',
   'v1',
   'v2',
-  'public',
   '_next',
   'static',
   'assets',
@@ -538,43 +531,60 @@ const STRICT_NON_SONGBOOK_SLUGS = new Set([
   'en',
   'de',
   'pl',
+  'fr',
+  'sv',
+  'bg',
   'login',
-  'logout',
-  'register',
-  'signup',
-  'signin',
   'sign-in',
   'sign-up',
-  'auth',
-  'account',
-  'profile',
-  'user',
-  'users',
   'terms',
   'privacy',
-  'gdpr',
-  'cookies',
   'podminky',
   'report-content',
-  'admin',
-  'dashboard',
   'about-kytario',
-  'about-us',
-  'o-nas',
-  'pricing',
-  'cenik',
-  'faq',
-  'napoveda',
+  'o-kytariu',
+  'ueber-kytario',
+  'a-propos-de-kytario',
+  'om-kytario',
+  'za-kytario',
+]);
+const DIRECTORY_ROOT_SEGMENTS = new Set([
   'projects',
   'projekty',
+  'projekte',
+  'projets',
+  'proekti',
+  'projekt',
   'playlists',
   'playlisty',
+  'spellistor',
+  'pleylisti',
   'songbooks',
   'zpevniky',
+  'liederbuecher',
+  'spiewniki',
+  'spevniky',
+  'recueils',
+  'sangbocker',
+  'pesnarki',
   'my-songbooks',
   'moje-zpevniky',
   'kategorie',
   'categories',
+  'songs',
+  'skladby',
+  'lieder',
+  'piosenki',
+  'chansons',
+  'sanger',
+  'pesni',
+  'authors',
+  'autori',
+  'autoren',
+  'autorzy',
+  'auteurs',
+  'forfattare',
+  'avtori',
 ]);
 
 function isPageForKytarioToken(pageUrl, token) {
@@ -595,16 +605,14 @@ function isPageForKytarioToken(pageUrl, token) {
       return true;
     }
     if (
-      segments.length >= 2 &&
+      segments.length === 2 &&
       !/^index(?:-\d+)?$/i.test(segments[1]) &&
-      KYTARIO_PREFIX_SEGMENTS.has(segments[0]?.toLowerCase())
+      segments[1].toLowerCase() === tokenLower
     ) {
-      segments.shift();
+      return true;
     }
-    return (
-      segments[0]?.toLowerCase() === tokenLower &&
-      (segments.length === 1 || /^index(?:-\d+)?$/i.test(segments[1]))
-    );
+    return segments[0]?.toLowerCase() === tokenLower &&
+      (segments.length === 1 || /^index(?:-\d+)?$/i.test(segments[1]));
   } catch {
     return false;
   }
@@ -1033,6 +1041,16 @@ export default {
             ['playlists', 'playlisty'].includes(segments[0].toLowerCase())
           ) {
             token = '';
+          } else if (
+            segments.length > 1 &&
+            STRICT_NON_SONGBOOK_SLUGS.has(segments[0].toLowerCase())
+          ) {
+            token = '';
+          } else if (
+            segments.length === 1 &&
+            DIRECTORY_ROOT_SEGMENTS.has(segments[0].toLowerCase())
+          ) {
+            token = '';
           } else if (segments.length > 0) {
             while (
               segments.length > 1 &&
@@ -1041,13 +1059,7 @@ export default {
             ) {
               segments.pop();
             }
-            if (
-              segments.length >= 2 &&
-              KYTARIO_PREFIX_SEGMENTS.has(segments[0].toLowerCase())
-            ) {
-              segments.shift();
-            }
-            const candidate = segments[0] || '';
+            const candidate = segments[segments.length - 1] || '';
             if (candidate && !STRICT_NON_SONGBOOK_SLUGS.has(candidate.toLowerCase())) {
               token = candidate;
             }
@@ -1055,7 +1067,11 @@ export default {
         }
       } catch {
         const trimmed = rawUrl.trim();
-        if (trimmed && !STRICT_NON_SONGBOOK_SLUGS.has(trimmed.toLowerCase())) {
+        if (
+          trimmed &&
+          !STRICT_NON_SONGBOOK_SLUGS.has(trimmed.toLowerCase()) &&
+          !DIRECTORY_ROOT_SEGMENTS.has(trimmed.toLowerCase())
+        ) {
           token = trimmed;
         }
       }
