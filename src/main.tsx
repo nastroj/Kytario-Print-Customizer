@@ -21,7 +21,7 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary>
       <ThemeProvider colorMode="light">
-        <BaseStyles className="min-h-screen bg-[#ffffff] text-[#1f2328] font-sans print:bg-white print:text-black">
+        <BaseStyles className="min-h-dvh bg-[#ffffff] text-[#1f2328] font-sans print:bg-white print:text-black">
           <App />
         </BaseStyles>
       </ThemeProvider>

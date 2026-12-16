@@ -27,6 +27,7 @@ import {
   getSongHeadingParts,
   groupWordChordChunks,
 } from '../utils';
+import { partitionReadingSectionsIntoColumns } from '../utils/readingLayout';
 import { getFontFamilyStack } from '../fonts';
 
 interface UseSmartFitParams {
@@ -361,6 +362,7 @@ interface SongDisplayProps {
   isDebugMode?: boolean;
   readingMode?: boolean;
   readingFontSize?: number;
+  readingColumns?: 1 | 2;
 }
 
 const DEFAULT_LINE_COLOR = '#a1a1aa';
@@ -408,6 +410,7 @@ export const SongDisplay = memo(function SongDisplay({
   isDebugMode = false,
   readingMode = false,
   readingFontSize,
+  readingColumns = 1,
 }: SongDisplayProps) {
   const {
     title,
@@ -489,17 +492,18 @@ export const SongDisplay = memo(function SongDisplay({
     };
   }, [isDebugMode, text, chosenLyricsFontSize, computedScale]);
 
-  const colCount = useMemo(() => {
-    if (readingMode) return 1;
-    return getOptimalColumnCount(sections, settings);
-  }, [readingMode, sections, settings]);
-
   const columns = useMemo(() => {
     if (readingMode) {
-      return [{ startIndex: 0, columnSections: sections }];
+      return partitionReadingSectionsIntoColumns(
+        sections,
+        readingColumns,
+        settings.showChords ?? true,
+      );
     }
-    return partitionSectionsIntoColumns(sections, columnPlan, colCount);
-  }, [readingMode, sections, columnPlan, colCount]);
+    return partitionSectionsIntoColumns(sections, columnPlan, getOptimalColumnCount(sections, settings));
+  }, [readingMode, readingColumns, sections, settings, columnPlan]);
+
+  const colCount = readingMode ? columns.length : getOptimalColumnCount(sections, settings);
 
   const sectionFillingPlan = useMemo(() => {
     if (readingMode) return null;
@@ -970,7 +974,9 @@ export const SongDisplay = memo(function SongDisplay({
       )}
 
       {readingMode ? (
-        <header className="mb-2.5 shrink-0 song-title-block flex items-start justify-between gap-2.5">
+        <header
+          className={`${colCount > 1 ? 'mb-3.5' : 'mb-2.5'} shrink-0 song-title-block flex items-start justify-between gap-2.5`}
+        >
           <h2
             className="font-bold leading-tight song-title-text flex-1 min-w-0"
             style={{
@@ -1031,10 +1037,11 @@ export const SongDisplay = memo(function SongDisplay({
       )}
 
       <div
-        className={`whitespace-pre-wrap flex song-columns-container ${readingMode ? 'w-full min-w-0' : 'flex-1 min-h-0'}`}
+        data-reading-columns={readingMode ? colCount : undefined}
+        className={`whitespace-pre-wrap flex song-columns-container ${readingMode ? 'w-full min-w-0 items-start' : 'flex-1 min-h-0'}`}
         style={{
           fontFamily: 'var(--songbook-font-family)',
-          gap: colCount > 1 ? '1.5rem' : '0',
+          gap: colCount > 1 ? (readingMode ? 'clamp(1rem, 2.5vw, 2.25rem)' : '1.5rem') : '0',
         }}
       >
         {columns.map((col, colIdx) => {

@@ -28,6 +28,7 @@ vi.mock('@primer/octicons-react', () => {
 
 import { DEFAULT_PRINT_SETTINGS } from '../config/constants';
 import type { PrintSettings, SongbookData } from '../types';
+import { computeReadingLayoutMetrics } from '../utils/readingLayout';
 import { SongDisplay } from './SongDisplay';
 import { SongbookPreview } from './SongbookPreview';
 
@@ -155,7 +156,25 @@ describe('Reading Mode rendering', () => {
     expect(html).toContain('>řádek </div>');
   });
 
-  it('renders SongbookPreview in Reading Mode with sharp corners, CSS vars, and songs only', () => {
+  it('renders SongDisplay in two balanced columns when readingColumns={2} is provided', () => {
+    const html = renderToStaticMarkup(
+      <SongDisplay
+        song={sampleSongs[0]}
+        index={0}
+        settings={DEFAULT_PRINT_SETTINGS}
+        readingMode
+        readingFontSize={18}
+        readingColumns={2}
+      />,
+    );
+
+    const colMatches = html.match(/song-column"/g) ?? [];
+    expect(colMatches).toHaveLength(2);
+    expect(html).toContain('data-reading-columns="2"');
+  });
+
+  it('renders SongbookPreview in Reading Mode with responsive layout vars, sharp corners, and songs only', () => {
+    const expectedMetrics = computeReadingLayoutMetrics(1000, 900, 20);
     const html = renderToStaticMarkup(
       <SongbookPreview
         data={sampleData}
@@ -166,9 +185,12 @@ describe('Reading Mode rendering', () => {
     );
 
     expect(html).toContain('id="reading-mode-feed"');
+    expect(html).toContain(`data-reading-mode="${expectedMetrics.mode}"`);
+    expect(html).toContain(`data-reading-orientation="${expectedMetrics.orientation}"`);
+    expect(html).toContain(`data-reading-columns="${expectedMetrics.columns}"`);
     expect(html).toContain('id="song-0"');
     expect(html).toContain('id="song-1"');
-    expect(html).toContain('--reading-lyrics-size:20px');
+    expect(html).toContain(`--reading-lyrics-size:${expectedMetrics.lyricsFontSize}px`);
     expect(html).toContain('--lyrics-size:var(--reading-lyrics-size, 18px)');
     expect(html).toContain('rounded-none');
     expect(html).not.toContain('rounded-xl');

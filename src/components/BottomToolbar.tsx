@@ -461,7 +461,10 @@ export function BottomToolbar({
               <button
                 id="floating-fullscreen-btn"
                 type="button"
-                onClick={onToggleFullscreen}
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  onToggleFullscreen();
+                }}
                 className={`flex h-10 w-[40px] sm:h-11 sm:w-11 shrink-0 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-md transition-colors duration-150 whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#0969da] ${
                   isFullscreen
                     ? 'text-[#0969da] font-semibold bg-[#ddf4ff]'

@@ -46,6 +46,13 @@ import {
 import type { ZipParseResult } from './utils/zipParser';
 import { isZipFile, readFileAsText } from './utils/fileIO';
 import {
+  enterFullscreen,
+  exitFullscreen,
+  getActiveFullscreenElement,
+  isFullscreenActive,
+  isFullscreenSupported,
+} from './utils/fullscreen';
+import {
   fetchSongbookFromKytario,
   cleanKytarioUrl,
   extractKytarioSlug,
@@ -395,49 +402,113 @@ export default function App() {
 
   const [isFullscreen, setIsFullscreen] = useState<boolean>(() => {
     if (typeof document === 'undefined') return false;
-    return Boolean(document.fullscreenElement);
+    return isFullscreenActive(document);
   });
 
+  const syncFullscreen = useCallback(() => {
+    if (typeof document === 'undefined') return;
+    const active = isFullscreenActive(document);
+    setIsFullscreen((prev) => (prev === active ? prev : active));
+  }, []);
+
+  const fullscreenTimersRef = useRef<{
+    rafId: number | null;
+    timerId: ReturnType<typeof setTimeout> | null;
+  }>({ rafId: null, timerId: null });
+
+  const scheduleFullscreenSync = useCallback(() => {
+    syncFullscreen();
+    if (fullscreenTimersRef.current.rafId !== null) {
+      cancelAnimationFrame(fullscreenTimersRef.current.rafId);
+    }
+    fullscreenTimersRef.current.rafId = requestAnimationFrame(() => {
+      fullscreenTimersRef.current.rafId = null;
+      syncFullscreen();
+    });
+    if (fullscreenTimersRef.current.timerId !== null) {
+      clearTimeout(fullscreenTimersRef.current.timerId);
+    }
+    fullscreenTimersRef.current.timerId = setTimeout(() => {
+      fullscreenTimersRef.current.timerId = null;
+      syncFullscreen();
+    }, 180);
+  }, [syncFullscreen]);
+
   useEffect(() => {
-    const syncFullscreen = () => {
-      const doc = document as Document & { webkitFullscreenElement?: Element | null };
-      setIsFullscreen(Boolean(doc.fullscreenElement || doc.webkitFullscreenElement));
-    };
-    document.addEventListener('fullscreenchange', syncFullscreen);
-    document.addEventListener('webkitfullscreenchange', syncFullscreen);
     return () => {
-      document.removeEventListener('fullscreenchange', syncFullscreen);
-      document.removeEventListener('webkitfullscreenchange', syncFullscreen);
+      if (fullscreenTimersRef.current.rafId !== null) {
+        cancelAnimationFrame(fullscreenTimersRef.current.rafId);
+      }
+      if (fullscreenTimersRef.current.timerId !== null) {
+        clearTimeout(fullscreenTimersRef.current.timerId);
+      }
     };
   }, []);
 
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const docEl = document.documentElement;
+    const fsEvents = [
+      'fullscreenchange',
+      'webkitfullscreenchange',
+      'mozfullscreenchange',
+      'MSFullscreenChange',
+      'fullscreenerror',
+      'webkitfullscreenerror',
+      'mozfullscreenerror',
+    ] as const;
+
+    syncFullscreen();
+
+    for (const evt of fsEvents) {
+      document.addEventListener(evt, scheduleFullscreenSync);
+      docEl?.addEventListener(evt, scheduleFullscreenSync);
+    }
+    document.addEventListener('visibilitychange', scheduleFullscreenSync);
+    window.addEventListener('resize', scheduleFullscreenSync);
+    window.addEventListener('orientationchange', scheduleFullscreenSync);
+    window.addEventListener('focus', scheduleFullscreenSync);
+    window.addEventListener('pageshow', scheduleFullscreenSync);
+    const vv = window.visualViewport;
+    vv?.addEventListener('resize', scheduleFullscreenSync);
+
+    return () => {
+      for (const evt of fsEvents) {
+        document.removeEventListener(evt, scheduleFullscreenSync);
+        docEl?.removeEventListener(evt, scheduleFullscreenSync);
+      }
+      document.removeEventListener('visibilitychange', scheduleFullscreenSync);
+      window.removeEventListener('resize', scheduleFullscreenSync);
+      window.removeEventListener('orientationchange', scheduleFullscreenSync);
+      window.removeEventListener('focus', scheduleFullscreenSync);
+      window.removeEventListener('pageshow', scheduleFullscreenSync);
+      vv?.removeEventListener('resize', scheduleFullscreenSync);
+    };
+  }, [syncFullscreen, scheduleFullscreenSync]);
+
   const handleToggleFullscreen = useCallback(async () => {
-    const doc = document as Document & {
-      webkitFullscreenElement?: Element | null;
-      webkitExitFullscreen?: () => Promise<void> | void;
-    };
-    const root = document.documentElement as HTMLElement & {
-      webkitRequestFullscreen?: () => Promise<void> | void;
-    };
+    if (typeof document === 'undefined') return;
+    const root = document.documentElement;
+    const activeEl = getActiveFullscreenElement(document);
 
     try {
-      if (doc.fullscreenElement || doc.webkitFullscreenElement) {
-        if (doc.exitFullscreen) {
-          await doc.exitFullscreen();
-        } else if (doc.webkitExitFullscreen) {
-          await doc.webkitExitFullscreen();
-        }
-      } else if (root.requestFullscreen) {
-        await root.requestFullscreen();
-      } else if (root.webkitRequestFullscreen) {
-        await root.webkitRequestFullscreen();
+      if (activeEl) {
+        await exitFullscreen(document);
+      } else if (isFullscreen) {
+        // State lagged behind mobile browser exit (e.g. system gesture/back button); recover cleanly.
+        setIsFullscreen(false);
+        return;
+      } else if (isFullscreenSupported(document, root)) {
+        await enterFullscreen(root);
       } else {
         showToast('Fullscreen is not supported in this browser', 'info');
       }
     } catch {
       showToast('Fullscreen is blocked or unavailable here', 'info');
+    } finally {
+      scheduleFullscreenSync();
     }
-  }, [showToast]);
+  }, [isFullscreen, showToast, scheduleFullscreenSync]);
 
   useEffect(() => {
     if (!songbookData && lastSongbookMeta && !loadPromptDecisionRef.current) {
@@ -1946,7 +2017,7 @@ export default function App() {
   const songCount = (songbookData.songs || songbookData.items || []).length;
 
   return (
-    <div className="flex h-screen h-[100dvh] min-h-[100dvh] bg-[#F5F5F5] text-[#242424] overflow-hidden font-sans relative print:h-auto print:min-h-0 print:overflow-visible print:block print:bg-white print:text-black print:p-0 print:m-0">
+    <div className="flex h-dvh min-h-dvh bg-[#F5F5F5] text-[#242424] overflow-hidden font-sans relative print:h-auto print:min-h-0 print:overflow-visible print:block print:bg-white print:text-black print:p-0 print:m-0">
       {/* Keyboard users can jump straight to the songbook preview, skipping the sidebar controls */}
       <a
         href="#main-preview"

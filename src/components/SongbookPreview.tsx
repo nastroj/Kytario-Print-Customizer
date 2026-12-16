@@ -26,6 +26,11 @@ import {
   type LogicalPageMetrics,
   type SheetMarksGeometry,
 } from '../utils';
+import {
+  computeReadingLayoutMetrics,
+  type ReadingLayoutMetrics,
+  type ReadingViewportMode,
+} from '../utils/readingLayout';
 import { isDebugHudConfigured } from '../config';
 import { FileIcon, BookIcon, BugIcon } from '@primer/octicons-react';
 import { Spinner } from '@primer/react';
@@ -313,6 +318,7 @@ const SongPage = memo(function SongPage({
 interface ReadingHeightEntry {
   height: number;
   fontSize: number;
+  columns: 1 | 2;
 }
 
 interface ReadingSongCardProps {
@@ -322,7 +328,23 @@ interface ReadingSongCardProps {
   isDebugMode: boolean;
   isMounted: boolean;
   placeholderHeight: number;
+  readingColumns: 1 | 2;
+  viewportMode: ReadingViewportMode;
+  targetSpreadHeightPx?: number;
   onRegisterCard: (index: number, el: HTMLElement | null) => void;
+}
+
+function getReadingCardPaddingClass(mode: ReadingViewportMode): string {
+  switch (mode) {
+    case 'mobile-portrait':
+      return 'p-3';
+    case 'mobile-landscape':
+      return 'px-4 py-3';
+    case 'tablet-portrait':
+      return 'p-5 sm:p-6';
+    case 'desktop-landscape':
+      return 'px-6 py-5 lg:px-8 lg:py-6';
+  }
 }
 
 const ReadingSongCard = memo(function ReadingSongCard({
@@ -332,6 +354,9 @@ const ReadingSongCard = memo(function ReadingSongCard({
   isDebugMode,
   isMounted,
   placeholderHeight,
+  readingColumns,
+  viewportMode,
+  targetSpreadHeightPx,
   onRegisterCard,
 }: ReadingSongCardProps) {
   const refCallback = useCallback(
@@ -340,13 +365,14 @@ const ReadingSongCard = memo(function ReadingSongCard({
     },
     [index, onRegisterCard],
   );
+  const paddingClass = getReadingCardPaddingClass(viewportMode);
 
   if (!isMounted) {
     return (
       <article
         id={`song-${index}`}
         data-reading-song-index={index}
-        className="bg-white text-zinc-900 rounded-none border border-[#d0d7de] shadow-xs p-3.5 sm:p-6 w-full min-w-0 reading-song-card select-none"
+        className={`bg-white text-zinc-900 rounded-none border border-[#d0d7de] shadow-xs ${paddingClass} w-full min-w-0 reading-song-card select-none`}
         style={{
           height: `${placeholderHeight}px`,
           scrollMarginTop: '12px',
@@ -365,8 +391,9 @@ const ReadingSongCard = memo(function ReadingSongCard({
       ref={refCallback}
       id={`song-${index}`}
       data-reading-song-index={index}
-      className="bg-white text-zinc-900 rounded-none border border-[#d0d7de] shadow-xs p-3.5 sm:p-6 w-full min-w-0 reading-song-card"
+      className={`bg-white text-zinc-900 rounded-none border border-[#d0d7de] shadow-xs ${paddingClass} w-full min-w-0 reading-song-card`}
       style={{
+        minHeight: targetSpreadHeightPx ? `${targetSpreadHeightPx}px` : undefined,
         scrollMarginTop: '12px',
         overflowAnchor: 'none',
       }}
@@ -376,6 +403,7 @@ const ReadingSongCard = memo(function ReadingSongCard({
         index={index}
         settings={settings}
         readingMode
+        readingColumns={readingColumns}
         isDebugMode={isDebugMode}
       />
     </article>
@@ -385,27 +413,36 @@ const ReadingSongCard = memo(function ReadingSongCard({
 interface ReadingSongFeedProps {
   songs: Song[];
   settings: PrintSettings;
-  readingFontSize: number;
+  layout: ReadingLayoutMetrics;
   isDebugMode: boolean;
   visibleStart: number;
   visibleEnd: number;
-  getEstimatedHeight: (index: number, fontSize: number) => number;
-  onSongHeightMeasured: (index: number, height: number, fontSize: number) => void;
+  getEstimatedHeight: (
+    index: number,
+    fontSize: number,
+    columns: 1 | 2,
+    minCardHeight?: number,
+  ) => number;
+  onSongHeightMeasured: (
+    index: number,
+    height: number,
+    fontSize: number,
+    columns: 1 | 2,
+  ) => void;
 }
 
 const ReadingSongFeed = memo(function ReadingSongFeed({
   songs,
   settings,
-  readingFontSize,
+  layout,
   isDebugMode,
   visibleStart,
   visibleEnd,
   getEstimatedHeight,
   onSongHeightMeasured,
 }: ReadingSongFeedProps) {
-  const safeReadingSize = Math.max(12, Math.min(32, Number(readingFontSize) || 18));
-  const safeReadingSizeRef = useRef(safeReadingSize);
-  safeReadingSizeRef.current = safeReadingSize;
+  const layoutMetricsRef = useRef(layout);
+  layoutMetricsRef.current = layout;
 
   const onSongHeightMeasuredRef = useRef(onSongHeightMeasured);
   onSongHeightMeasuredRef.current = onSongHeightMeasured;
@@ -417,7 +454,7 @@ const ReadingSongFeed = memo(function ReadingSongFeed({
   useEffect(() => {
     if (typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver((entries) => {
-      const currentFont = safeReadingSizeRef.current;
+      const { lyricsFontSize, columns } = layoutMetricsRef.current;
       for (const entry of entries) {
         const idx = elementToIndexRef.current.get(entry.target);
         if (idx === undefined) continue;
@@ -427,7 +464,7 @@ const ReadingSongFeed = memo(function ReadingSongFeed({
             ? Math.round(boxSize)
             : (entry.target as HTMLElement).offsetHeight;
         if (height > 0) {
-          onSongHeightMeasuredRef.current(idx, height, currentFont);
+          onSongHeightMeasuredRef.current(idx, height, lyricsFontSize, columns);
         }
       }
     });
@@ -453,7 +490,12 @@ const ReadingSongFeed = memo(function ReadingSongFeed({
       elementToIndexRef.current.set(el, index);
       ro?.observe(el);
       if (el.offsetHeight > 0) {
-        onSongHeightMeasuredRef.current(index, el.offsetHeight, safeReadingSizeRef.current);
+        onSongHeightMeasuredRef.current(
+          index,
+          el.offsetHeight,
+          layoutMetricsRef.current.lyricsFontSize,
+          layoutMetricsRef.current.columns,
+        );
       }
     }
   }, []);
@@ -461,14 +503,16 @@ const ReadingSongFeed = memo(function ReadingSongFeed({
   const feedStyle = useMemo(
     () =>
       ({
-        '--reading-lyrics-size': `${safeReadingSize}px`,
-        '--reading-chords-size': `${Math.max(11, Math.round(safeReadingSize * 0.9 * 10) / 10)}px`,
-        '--reading-title-size': `${Math.round(safeReadingSize * 1.35)}px`,
-        '--reading-artist-size': `${Math.round(safeReadingSize * 0.95)}px`,
-        '--reading-line-margin': `${Math.max(6, Math.round(safeReadingSize * 0.35))}px`,
-        '--reading-section-gap-var': `${Math.max(14, Math.round(safeReadingSize * 0.95))}px`,
+        maxWidth: layout.cardMaxWidth,
+        gap: `${layout.feedGap}px`,
+        '--reading-lyrics-size': `${layout.lyricsFontSize}px`,
+        '--reading-chords-size': `${layout.chordsFontSize}px`,
+        '--reading-title-size': `${layout.titleFontSize}px`,
+        '--reading-artist-size': `${layout.artistFontSize}px`,
+        '--reading-line-margin': `${layout.lineMargin}px`,
+        '--reading-section-gap-var': `${layout.sectionGap}px`,
       }) as React.CSSProperties,
-    [safeReadingSize],
+    [layout],
   );
 
   if (songs.length === 0) {
@@ -477,7 +521,7 @@ const ReadingSongFeed = memo(function ReadingSongFeed({
         <BookIcon className="w-8 h-8 text-[#656d76] mx-auto mb-3" />
         <h3 className="text-lg font-bold text-[#1f2328] mb-1">No Songs Loaded</h3>
         <p className="text-sm text-[#656d76]">
-          Import a songbook or select songs to read and play in one column.
+          Import a songbook or select songs to read and play comfortably on your screen.
         </p>
       </div>
     );
@@ -486,12 +530,22 @@ const ReadingSongFeed = memo(function ReadingSongFeed({
   return (
     <div
       id="reading-mode-feed"
+      data-reading-mode={layout.mode}
+      data-reading-orientation={layout.orientation}
+      data-reading-columns={layout.columns}
       style={feedStyle}
-      className="w-full max-w-3xl mx-auto flex flex-col gap-3 sm:gap-4 px-0.5 sm:px-2"
+      className="w-full mx-auto flex flex-col"
     >
       {songs.map((song, i) => {
         const isMounted = i >= visibleStart && i <= visibleEnd;
-        const placeholderHeight = isMounted ? 0 : getEstimatedHeight(i, safeReadingSize);
+        const placeholderHeight = isMounted
+          ? 0
+          : getEstimatedHeight(
+              i,
+              layout.lyricsFontSize,
+              layout.columns,
+              layout.targetSpreadHeightPx,
+            );
         return (
           <ReadingSongCard
             key={`reading-song-${song.id ?? 'item'}-${i}`}
@@ -501,6 +555,9 @@ const ReadingSongFeed = memo(function ReadingSongFeed({
             isDebugMode={isDebugMode}
             isMounted={isMounted}
             placeholderHeight={placeholderHeight}
+            readingColumns={layout.columns}
+            viewportMode={layout.mode}
+            targetSpreadHeightPx={layout.targetSpreadHeightPx}
             onRegisterCard={handleRegisterCard}
           />
         );
@@ -1420,8 +1477,13 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
   });
   const readingVisibleRangeRef = useRef(readingVisibleRange);
   readingVisibleRangeRef.current = readingVisibleRange;
-  const readingFontSizeRef = useRef(readingFontSize);
-  readingFontSizeRef.current = readingFontSize;
+  const readingLayout = useMemo(
+    () =>
+      computeReadingLayoutMetrics(containerSize.width, containerSize.height, readingFontSize),
+    [containerSize.width, containerSize.height, readingFontSize],
+  );
+  const readingLayoutRef = useRef(readingLayout);
+  readingLayoutRef.current = readingLayout;
 
   const songLineCounts = useMemo(
     () =>
@@ -1445,21 +1507,34 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
   }, [songs]);
 
   const handleReadingSongHeightMeasured = useCallback(
-    (index: number, height: number, fontSize: number) => {
-      measuredReadingHeightsRef.current.set(index, { height, fontSize });
+    (index: number, height: number, fontSize: number, columns: 1 | 2) => {
+      measuredReadingHeightsRef.current.set(index, { height, fontSize, columns });
     },
     [],
   );
 
-  const getEstimatedReadingHeight = useCallback((index: number, fontSize: number) => {
-    const measured = measuredReadingHeightsRef.current.get(index);
-    if (measured && measured.height > 0 && measured.fontSize > 0) {
-      if (measured.fontSize === fontSize) return measured.height;
-      return Math.max(160, Math.round(measured.height * (fontSize / measured.fontSize)));
-    }
-    const lines = songLineCountsRef.current[index] ?? 16;
-    return Math.max(200, Math.round(52 + lines * fontSize * 1.75));
-  }, []);
+  const getEstimatedReadingHeight = useCallback(
+    (index: number, fontSize: number, columns: 1 | 2, minCardHeight?: number) => {
+      const measured = measuredReadingHeightsRef.current.get(index);
+      if (
+        measured &&
+        measured.height > 0 &&
+        measured.fontSize > 0 &&
+        measured.columns === columns
+      ) {
+        const scaled =
+          measured.fontSize === fontSize
+            ? measured.height
+            : Math.max(160, Math.round(measured.height * (fontSize / measured.fontSize)));
+        return minCardHeight ? Math.max(minCardHeight, scaled) : scaled;
+      }
+      const lines = songLineCountsRef.current[index] ?? 16;
+      const effectiveLines = columns === 2 ? Math.ceil(lines / 2) + 1 : lines;
+      const estimated = Math.max(180, Math.round(52 + effectiveLines * fontSize * 1.75));
+      return minCardHeight ? Math.max(minCardHeight, estimated) : estimated;
+    },
+    [],
+  );
 
   const idToSlotIndexRef = useRef<Map<string, number>>(new Map());
   const totalSlotsRef = useRef<number>(0);
@@ -1504,11 +1579,20 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
 
     resizeObserver.observe(containerRef.current);
     window.addEventListener('resize', scheduleMeasure);
+    window.addEventListener('orientationchange', scheduleMeasure);
+    document.addEventListener('fullscreenchange', scheduleMeasure);
+    document.addEventListener('webkitfullscreenchange', scheduleMeasure);
+    const vv = window.visualViewport;
+    vv?.addEventListener('resize', scheduleMeasure);
 
     return () => {
       if (rafId !== null) cancelAnimationFrame(rafId);
       resizeObserver.disconnect();
       window.removeEventListener('resize', scheduleMeasure);
+      window.removeEventListener('orientationchange', scheduleMeasure);
+      document.removeEventListener('fullscreenchange', scheduleMeasure);
+      document.removeEventListener('webkitfullscreenchange', scheduleMeasure);
+      vv?.removeEventListener('resize', scheduleMeasure);
     };
   }, []);
 
@@ -1700,10 +1784,15 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
   );
 
   const computeReadingWindowForScroll = useCallback(
-    (scrollTop: number, viewportHeight: number, fontSize: number, totalCount: number) => {
+    (
+      scrollTop: number,
+      viewportHeight: number,
+      layout: ReadingLayoutMetrics,
+      totalCount: number,
+    ) => {
       if (totalCount <= 0) return { start: 0, end: -1, firstVisible: 0 };
-      const gapPx = containerSize.width < 640 ? 12 : 16;
-      const topPad = containerSize.width < 640 ? 10 : 20;
+      const gapPx = layout.feedGap;
+      const topPad = layout.mode === 'mobile-portrait' ? 8 : 18;
       const viewTop = Math.max(0, scrollTop - topPad);
       const viewBottom = viewTop + Math.max(240, viewportHeight);
 
@@ -1713,7 +1802,12 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
       let lastVisible = totalCount - 1;
 
       for (let i = 0; i < totalCount; i++) {
-        const h = getEstimatedReadingHeight(i, fontSize);
+        const h = getEstimatedReadingHeight(
+          i,
+          layout.lyricsFontSize,
+          layout.columns,
+          layout.targetSpreadHeightPx,
+        );
         const cardBottom = y + h;
         if (!foundFirst && cardBottom >= viewTop - 40) {
           firstVisible = i;
@@ -1733,7 +1827,7 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
       );
       return { start, end, firstVisible };
     },
-    [containerSize.width, getEstimatedReadingHeight],
+    [getEstimatedReadingHeight],
   );
 
   const handleScrollTo = useCallback(
@@ -2191,7 +2285,7 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
       const next = computeReadingWindowForScroll(
         scrollTop,
         containerSize.height,
-        readingFontSizeRef.current,
+        readingLayoutRef.current,
         songs.length,
       );
       setReadingVisibleRange((prev) =>
@@ -2215,6 +2309,7 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
     computeWindowForScroll,
     computeReadingWindowForScroll,
     containerSize.height,
+    readingLayout,
     pageStep,
     allPageIds.length,
     songs.length,
@@ -2238,7 +2333,7 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
                 const nextWindow = computeReadingWindowForScroll(
                   el.scrollTop,
                   containerSize.height,
-                  readingFontSizeRef.current,
+                  readingLayoutRef.current,
                   songs.length,
                 );
                 setReadingVisibleRange((prev) =>
@@ -2601,7 +2696,13 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
         ref={containerRef}
         style={{ overflowAnchor: 'none' }}
         className={`relative flex-1 overflow-y-auto bg-[#F5F5F5] pb-28 sm:pb-36 print:p-0 print:m-0 print:bg-white print:h-auto print:min-h-0 print:overflow-visible print:block print:static print-scroll-container ${
-          isReadingMode ? 'overflow-x-hidden px-2 py-2.5 sm:px-6 sm:py-5' : 'overflow-x-auto p-3 sm:p-8'
+          isReadingMode
+            ? readingLayout.mode === 'mobile-portrait'
+              ? 'overflow-x-hidden px-1.5 py-2'
+              : readingLayout.mode === 'mobile-landscape'
+                ? 'overflow-x-hidden px-2 py-2'
+                : 'overflow-x-hidden px-4 py-4 sm:px-6 sm:py-5'
+            : 'overflow-x-auto p-3 sm:p-8'
         }`}
       >
         {(isPreparingPdf || isPrinting) && (
@@ -2640,7 +2741,7 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
             <ReadingSongFeed
               songs={songs}
               settings={settings}
-              readingFontSize={readingFontSize}
+              layout={readingLayout}
               isDebugMode={isDebugFeatureEnabled && isDebugOpen}
               visibleStart={readingVisibleRange.start}
               visibleEnd={readingVisibleRange.end}

@@ -173,4 +173,20 @@ describe('BottomToolbar', () => {
     expect(html).toContain('>Read<');
     expect(html).toContain('aria-label="Show all toolbar controls"');
   });
+
+  it('renders Fullscreen button inactive when not in fullscreen and active Exit when fullscreen', () => {
+    const inactiveHtml = renderToStaticMarkup(
+      <BottomToolbar {...createBaseProps({ isFullscreen: false })} />,
+    );
+    expect(inactiveHtml).toContain('aria-label="Enter fullscreen"');
+    expect(inactiveHtml).toContain('aria-pressed="false"');
+    expect(inactiveHtml).toContain('>Full<');
+
+    const activeHtml = renderToStaticMarkup(
+      <BottomToolbar {...createBaseProps({ isFullscreen: true })} />,
+    );
+    expect(activeHtml).toContain('aria-label="Exit fullscreen"');
+    expect(activeHtml).toContain('aria-pressed="true"');
+    expect(activeHtml).toContain('>Exit<');
+  });
 });
