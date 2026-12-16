@@ -1460,6 +1460,10 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
     }
     return false;
   });
+  const isPrintingRef = useRef(false);
+  isPrintingRef.current = isPrinting;
+  const prePrintScrollTopRef = useRef<number>(0);
+  const isTransitioningViewModeRef = useRef(false);
   const isReadingMode = viewMode === 'reading' && !isPrinting;
   const [activeSongIndex, setActiveSongIndex] = useState<number>(0);
   const activeSongIndexRef = useRef<number>(0);
@@ -1554,8 +1558,11 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
 
     const measure = () => {
       if (!containerRef.current) return;
+      if (isPrintingRef.current) return;
+      if (typeof window !== 'undefined' && window.matchMedia?.('print').matches) return;
       const w = containerRef.current.clientWidth;
       const h = containerRef.current.clientHeight;
+      if (w <= 0 || h <= 0) return;
       setContainerSize((prev) =>
         Math.abs(prev.width - w) < 2 && Math.abs(prev.height - h) < 2
           ? prev
@@ -1571,6 +1578,7 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
       });
     };
 
+    measure();
     scheduleMeasure();
 
     const resizeObserver = new ResizeObserver(() => {
@@ -1768,7 +1776,10 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
     (scrollTop: number, viewportHeight: number, step: number, totalCount: number) => {
       if (totalCount <= 0) return { start: 0, end: -1 };
       const safeStep = Math.max(1, step);
-      const firstVisible = Math.max(0, Math.floor(scrollTop / safeStep));
+      const firstVisible = Math.min(
+        totalCount - 1,
+        Math.max(0, Math.floor(scrollTop / safeStep)),
+      );
       const lastVisible = Math.min(
         totalCount - 1,
         Math.ceil((scrollTop + Math.max(200, viewportHeight)) / safeStep),
@@ -1894,187 +1905,6 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
     },
     [setIsSongNavOpen, isReadingMode, songs.length],
   );
-
-  // Synchronously align the mounted window BEFORE committing when toggling Print <-> Reading
-  const [lastSyncedViewMode, setLastSyncedViewMode] = useState<PreviewViewMode>(viewMode);
-  if (lastSyncedViewMode !== viewMode) {
-    setLastSyncedViewMode(viewMode);
-    if (songs.length > 0) {
-      const targetIdx = Math.max(0, Math.min(songs.length - 1, activeSongIndex));
-      if (viewMode === 'reading') {
-        const start = Math.max(0, targetIdx - OVERSCAN_BEFORE);
-        const end = Math.min(
-          songs.length - 1,
-          Math.max(start + INITIAL_READING_PAGES - 1, targetIdx + OVERSCAN_AFTER),
-        );
-        setReadingVisibleRange({ start, end });
-      } else {
-        const targetId = `song-${targetIdx}`;
-        let slotIdx = idToSlotIndexRef.current.get(targetId);
-        let totalSlots = totalSlotsRef.current;
-        if (slotIdx === undefined) {
-          const hasFront = settings.showFrontCover !== false ? 1 : 0;
-          const hasBack = settings.showBackCover !== false ? 1 : 0;
-          const estTocCount =
-            settings.showTableOfContents === false ||
-            settings.showToc === false ||
-            settings.showIndex === false
-              ? 0
-              : 1;
-          const logicalIdx = hasFront + estTocCount + targetIdx;
-          slotIdx = logicalIdx;
-          totalSlots = hasFront + estTocCount + songs.length + hasBack;
-        }
-        const start = Math.max(0, slotIdx - OVERSCAN_BEFORE);
-        const end = Math.min(Math.max(0, totalSlots - 1), slotIdx + OVERSCAN_AFTER);
-        setVisibleRange({ start, end });
-      }
-    }
-  }
-
-  // Preserve the currently active song in scroll position when toggling between Print and Reading modes
-  const prevViewModeRef = useRef<PreviewViewMode>(viewMode);
-  useEffect(() => {
-    if (prevViewModeRef.current === viewMode) return;
-    prevViewModeRef.current = viewMode;
-    if (songs.length === 0) return;
-
-    const targetIdx = Math.max(0, Math.min(songs.length - 1, activeSongIndexRef.current));
-    if (targetIdx === 0) {
-      if (containerRef.current) {
-        containerRef.current.scrollTop = 0;
-      }
-      return;
-    }
-
-    const targetId = `song-${targetIdx}`;
-    if (!isReadingMode) {
-      const slotIdx = idToSlotIndexRef.current.get(targetId);
-      if (slotIdx !== undefined) {
-        const totalSlots = Math.max(totalSlotsRef.current, slotIdx + 1);
-        const start = Math.max(0, slotIdx - OVERSCAN_BEFORE);
-        const end = Math.min(totalSlots - 1, slotIdx + OVERSCAN_AFTER);
-        setVisibleRange((prev) =>
-          prev.start === start && prev.end === end ? prev : { start, end },
-        );
-      }
-    }
-    const rafId = requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        const el = document.getElementById(targetId);
-        el?.scrollIntoView({ behavior: 'auto', block: 'start' });
-      });
-    });
-    return () => cancelAnimationFrame(rafId);
-  }, [viewMode, isReadingMode, songs.length]);
-
-  // Keyboard shortcuts: Ctrl/Cmd + Plus, Ctrl/Cmd + Minus, Ctrl/Cmd + 0
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      const activeTag = document.activeElement?.tagName.toLowerCase();
-      if (activeTag === 'input' || activeTag === 'textarea' || activeTag === 'select') {
-        return;
-      }
-
-      if (!isReadingMode && (e.ctrlKey || e.metaKey) && (e.key === '=' || e.key === '+')) {
-        e.preventDefault();
-        handleZoomIn();
-      } else if (!isReadingMode && (e.ctrlKey || e.metaKey) && (e.key === '-' || e.key === '_')) {
-        e.preventDefault();
-        handleZoomOut();
-      } else if (!isReadingMode && (e.ctrlKey || e.metaKey) && e.key === '0') {
-        e.preventDefault();
-        setPresetZoom('custom', 1.0);
-      } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'D' || e.key === 'd')) {
-        if (!isDebugFeatureEnabled) return;
-        e.preventDefault();
-        setIsDebugOpen((prev) => {
-          const next = !prev;
-          try {
-            localStorage.setItem('kytario-debug-view', String(next));
-          } catch {}
-          return next;
-        });
-      } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
-        e.preventDefault();
-        if (isReadingMode) {
-          if (activeSongIndexRef.current > 0) {
-            handleScrollTo(`song-${activeSongIndexRef.current - 1}`);
-          }
-        } else if (activePageIndexRef.current > 0) {
-          const prevId = allPageIdsRef.current[activePageIndexRef.current - 1];
-          handleScrollTo(prevId);
-        }
-      } else if (e.key === 'ArrowRight' || e.key === 'PageDown') {
-        e.preventDefault();
-        if (isReadingMode) {
-          if (activeSongIndexRef.current < songs.length - 1) {
-            handleScrollTo(`song-${activeSongIndexRef.current + 1}`);
-          }
-        } else if (activePageIndexRef.current < allPageIdsRef.current.length - 1) {
-          const nextId = allPageIdsRef.current[activePageIndexRef.current + 1];
-          handleScrollTo(nextId);
-        }
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [
-    handleZoomIn,
-    handleZoomOut,
-    setPresetZoom,
-    isDebugFeatureEnabled,
-    handleScrollTo,
-    isReadingMode,
-    songs.length,
-  ]);
-
-  const scrollToTop = useCallback(() => {
-    const el = containerRef.current;
-    if (!el) return;
-    try {
-      el.scrollTo({ top: 0, left: 0, behavior: 'smooth' });
-    } catch {
-      el.scrollTop = 0;
-    }
-  }, []);
-
-  useEffect(() => {
-    onScrollToTopActionChange?.(scrollToTop);
-    return () => onScrollToTopActionChange?.(null);
-  }, [onScrollToTopActionChange, scrollToTop]);
-
-  const handlePrevSong = useCallback(() => {
-    if (songs.length === 0) return;
-    const targetIdx = Math.max(0, activeSongIndex - 1);
-    setActiveSongIndex(targetIdx);
-    handleScrollTo(`song-${targetIdx}`);
-  }, [songs.length, activeSongIndex, handleScrollTo]);
-
-  const handleNextSong = useCallback(() => {
-    if (songs.length === 0) return;
-    const targetIdx = Math.min(songs.length - 1, activeSongIndex + 1);
-    setActiveSongIndex(targetIdx);
-    handleScrollTo(`song-${targetIdx}`);
-  }, [songs.length, activeSongIndex, handleScrollTo]);
-
-  useEffect(() => {
-    if (!onSongNavigationChange) return;
-    if (songs.length === 0) {
-      onSongNavigationChange(null);
-      return;
-    }
-    onSongNavigationChange({
-      onPrevSong: handlePrevSong,
-      onNextSong: handleNextSong,
-      canPrevSong: activeSongIndex > 0,
-      canNextSong: activeSongIndex < songs.length - 1,
-      currentSongNumber: activeSongIndex + 1,
-      totalSongs: songs.length,
-    });
-    return () => onSongNavigationChange(null);
-  }, [onSongNavigationChange, songs.length, activeSongIndex, handlePrevSong, handleNextSong]);
 
   // Calculate dynamic pagination for Table of Contents (Memoized for high performance)
   const tocPages = useMemo(() => {
@@ -2273,12 +2103,286 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
   }, [allPageIds]);
 
   const shouldCenter = scaledWidth <= containerSize.width;
-
   const pageMarginPx = containerSize.width < 640 ? 24 : 40;
   const pageStep = scaledHeight + pageMarginPx;
 
+  const resolvePrintSlotForSong = useCallback(
+    (songIdx: number): { slotIdx: number; totalSlots: number } => {
+      const targetId = `song-${songIdx}`;
+      const mapped = idToSlotIndexRef.current.get(targetId);
+      if (mapped !== undefined && totalSlotsRef.current > 0) {
+        return { slotIdx: mapped, totalSlots: totalSlotsRef.current };
+      }
+      const hasFront = settings.showFrontCover !== false && songs.length > 0 ? 1 : 0;
+      const hasBack = settings.showBackCover !== false && songs.length > 0 ? 1 : 0;
+      const logicalCount = hasFront + tocPages.length + songs.length + hasBack;
+      const logicalIdx = hasFront + tocPages.length + songIdx;
+      if (pageMetrics.isComposedSheet && songs.length > 0) {
+        const { sheets } = buildSheetAssignments(logicalCount, settings, hasBack > 0);
+        const found = sheets.findIndex((sheet) =>
+          sheet.cells.some((c) => c.logicalPageIndex === logicalIdx),
+        );
+        return {
+          slotIdx:
+            found >= 0
+              ? found
+              : Math.min(
+                  Math.max(0, sheets.length - 1),
+                  Math.floor(logicalIdx / Math.max(1, pageMetrics.pagesPerSheet)),
+                ),
+          totalSlots: sheets.length,
+        };
+      }
+      return {
+        slotIdx: logicalIdx,
+        totalSlots: logicalCount,
+      };
+    },
+    [
+      settings,
+      songs.length,
+      tocPages.length,
+      pageMetrics.isComposedSheet,
+      pageMetrics.pagesPerSheet,
+    ],
+  );
+
+  const getReadingOffsetForSong = useCallback(
+    (songIdx: number, layout: ReadingLayoutMetrics): number => {
+      if (songIdx <= 0) return 0;
+      const topPad = layout.mode === 'mobile-portrait' ? 8 : 18;
+      let y = topPad;
+      const limit = Math.min(songs.length, songIdx);
+      for (let i = 0; i < limit; i++) {
+        y +=
+          getEstimatedReadingHeight(
+            i,
+            layout.lyricsFontSize,
+            layout.columns,
+            layout.targetSpreadHeightPx,
+          ) + layout.feedGap;
+      }
+      return Math.max(0, y - 12);
+    },
+    [songs.length, getEstimatedReadingHeight],
+  );
+
+  // Synchronously align the mounted window BEFORE committing when toggling Print <-> Reading
+  const [lastSyncedViewMode, setLastSyncedViewMode] = useState<PreviewViewMode>(viewMode);
+  if (lastSyncedViewMode !== viewMode) {
+    setLastSyncedViewMode(viewMode);
+    if (songs.length > 0) {
+      const targetIdx = Math.max(0, Math.min(songs.length - 1, activeSongIndex));
+      if (viewMode === 'reading') {
+        const start = Math.max(0, targetIdx - OVERSCAN_BEFORE);
+        const end = Math.min(
+          songs.length - 1,
+          Math.max(start + INITIAL_READING_PAGES - 1, targetIdx + OVERSCAN_AFTER),
+        );
+        setReadingVisibleRange({ start, end });
+      } else {
+        const { slotIdx, totalSlots } = resolvePrintSlotForSong(targetIdx);
+        const start = targetIdx === 0 ? 0 : Math.max(0, slotIdx - OVERSCAN_BEFORE);
+        const end = Math.min(
+          Math.max(0, totalSlots - 1),
+          Math.max(start + INITIAL_EAGER_PAGES - 1, slotIdx + OVERSCAN_AFTER),
+        );
+        setVisibleRange({ start, end });
+      }
+    }
+  }
+
+  // Preserve the currently active song in scroll position BEFORE paint when toggling Print <-> Reading
+  // so the window-sync effect never reads the previous mode's stale scrollTop.
+  const prevViewModeRef = useRef<PreviewViewMode>(viewMode);
+  useLayoutEffect(() => {
+    if (prevViewModeRef.current === viewMode) return;
+    prevViewModeRef.current = viewMode;
+    if (songs.length === 0) return;
+
+    isTransitioningViewModeRef.current = true;
+    const targetIdx = Math.max(0, Math.min(songs.length - 1, activeSongIndexRef.current));
+    const targetId = `song-${targetIdx}`;
+    const resolvedSlot = !isReadingMode ? resolvePrintSlotForSong(targetIdx) : null;
+
+    if (isReadingMode) {
+      const start = Math.max(0, targetIdx - OVERSCAN_BEFORE);
+      const end = Math.min(
+        songs.length - 1,
+        Math.max(start + INITIAL_READING_PAGES - 1, targetIdx + OVERSCAN_AFTER),
+      );
+      setReadingVisibleRange((prev) =>
+        prev.start === start && prev.end === end ? prev : { start, end },
+      );
+      if (containerRef.current) {
+        containerRef.current.scrollTop = getReadingOffsetForSong(
+          targetIdx,
+          readingLayoutRef.current,
+        );
+      }
+    } else if (resolvedSlot) {
+      const start = targetIdx === 0 ? 0 : Math.max(0, resolvedSlot.slotIdx - OVERSCAN_BEFORE);
+      const end = Math.min(
+        Math.max(0, resolvedSlot.totalSlots - 1),
+        Math.max(start + INITIAL_EAGER_PAGES - 1, resolvedSlot.slotIdx + OVERSCAN_AFTER),
+      );
+      setVisibleRange((prev) =>
+        prev.start === start && prev.end === end ? prev : { start, end },
+      );
+      if (containerRef.current) {
+        containerRef.current.scrollTop =
+          targetIdx === 0 ? 0 : Math.max(0, resolvedSlot.slotIdx * pageStep);
+      }
+    }
+
+    if (targetIdx === 0) {
+      if (containerRef.current) {
+        containerRef.current.scrollTop = 0;
+      }
+      const rafZero = requestAnimationFrame(() => {
+        isTransitioningViewModeRef.current = false;
+      });
+      return () => cancelAnimationFrame(rafZero);
+    }
+
+    let raf2: number | null = null;
+    const raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(() => {
+        const el = document.getElementById(targetId);
+        if (el) {
+          el.scrollIntoView({ behavior: 'auto', block: 'start' });
+        } else if (resolvedSlot) {
+          const sheetEl = document.getElementById(`sheet-${resolvedSlot.slotIdx}`);
+          sheetEl?.scrollIntoView({ behavior: 'auto', block: 'start' });
+        }
+        isTransitioningViewModeRef.current = false;
+      });
+    });
+    return () => {
+      cancelAnimationFrame(raf1);
+      if (raf2 !== null) cancelAnimationFrame(raf2);
+      isTransitioningViewModeRef.current = false;
+    };
+  }, [
+    viewMode,
+    isReadingMode,
+    songs.length,
+    pageStep,
+    resolvePrintSlotForSong,
+    getReadingOffsetForSong,
+  ]);
+
+  // Keyboard shortcuts: Ctrl/Cmd + Plus, Ctrl/Cmd + Minus, Ctrl/Cmd + 0
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const activeTag = document.activeElement?.tagName.toLowerCase();
+      if (activeTag === 'input' || activeTag === 'textarea' || activeTag === 'select') {
+        return;
+      }
+
+      if (!isReadingMode && (e.ctrlKey || e.metaKey) && (e.key === '=' || e.key === '+')) {
+        e.preventDefault();
+        handleZoomIn();
+      } else if (!isReadingMode && (e.ctrlKey || e.metaKey) && (e.key === '-' || e.key === '_')) {
+        e.preventDefault();
+        handleZoomOut();
+      } else if (!isReadingMode && (e.ctrlKey || e.metaKey) && e.key === '0') {
+        e.preventDefault();
+        setPresetZoom('custom', 1.0);
+      } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'D' || e.key === 'd')) {
+        if (!isDebugFeatureEnabled) return;
+        e.preventDefault();
+        setIsDebugOpen((prev) => {
+          const next = !prev;
+          try {
+            localStorage.setItem('kytario-debug-view', String(next));
+          } catch {}
+          return next;
+        });
+      } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+        e.preventDefault();
+        if (isReadingMode) {
+          if (activeSongIndexRef.current > 0) {
+            handleScrollTo(`song-${activeSongIndexRef.current - 1}`);
+          }
+        } else if (activePageIndexRef.current > 0) {
+          const prevId = allPageIdsRef.current[activePageIndexRef.current - 1];
+          handleScrollTo(prevId);
+        }
+      } else if (e.key === 'ArrowRight' || e.key === 'PageDown') {
+        e.preventDefault();
+        if (isReadingMode) {
+          if (activeSongIndexRef.current < songs.length - 1) {
+            handleScrollTo(`song-${activeSongIndexRef.current + 1}`);
+          }
+        } else if (activePageIndexRef.current < allPageIdsRef.current.length - 1) {
+          const nextId = allPageIdsRef.current[activePageIndexRef.current + 1];
+          handleScrollTo(nextId);
+        }
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [
+    handleZoomIn,
+    handleZoomOut,
+    setPresetZoom,
+    isDebugFeatureEnabled,
+    handleScrollTo,
+    isReadingMode,
+    songs.length,
+  ]);
+
+  const scrollToTop = useCallback(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    try {
+      el.scrollTo({ top: 0, left: 0, behavior: 'smooth' });
+    } catch {
+      el.scrollTop = 0;
+    }
+  }, []);
+
+  useEffect(() => {
+    onScrollToTopActionChange?.(scrollToTop);
+    return () => onScrollToTopActionChange?.(null);
+  }, [onScrollToTopActionChange, scrollToTop]);
+
+  const handlePrevSong = useCallback(() => {
+    if (songs.length === 0) return;
+    const targetIdx = Math.max(0, activeSongIndex - 1);
+    setActiveSongIndex(targetIdx);
+    handleScrollTo(`song-${targetIdx}`);
+  }, [songs.length, activeSongIndex, handleScrollTo]);
+
+  const handleNextSong = useCallback(() => {
+    if (songs.length === 0) return;
+    const targetIdx = Math.min(songs.length - 1, activeSongIndex + 1);
+    setActiveSongIndex(targetIdx);
+    handleScrollTo(`song-${targetIdx}`);
+  }, [songs.length, activeSongIndex, handleScrollTo]);
+
+  useEffect(() => {
+    if (!onSongNavigationChange) return;
+    if (songs.length === 0) {
+      onSongNavigationChange(null);
+      return;
+    }
+    onSongNavigationChange({
+      onPrevSong: handlePrevSong,
+      onNextSong: handleNextSong,
+      canPrevSong: activeSongIndex > 0,
+      canNextSong: activeSongIndex < songs.length - 1,
+      currentSongNumber: activeSongIndex + 1,
+      totalSongs: songs.length,
+    });
+    return () => onSongNavigationChange(null);
+  }, [onSongNavigationChange, songs.length, activeSongIndex, handlePrevSong, handleNextSong]);
+
   // Keep visible window synchronized when page count, zoom, or viewport height changes
   useEffect(() => {
+    if (isPrintingRef.current || isTransitioningViewModeRef.current) return;
     const el = containerRef.current;
     const scrollTop = el ? el.scrollTop : 0;
     if (isReadingMode) {
@@ -2324,7 +2428,7 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
     const handleScroll = () => {
       if (!ticking) {
         requestAnimationFrame(() => {
-          if (el) {
+          if (el && !isPrintingRef.current && !isTransitioningViewModeRef.current) {
             const nextShowScrollTop = el.scrollTop > 400;
             setShowScrollTop((prev) => (prev === nextShowScrollTop ? prev : nextShowScrollTop));
 
@@ -2539,6 +2643,13 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
     syncHeadPrintPageSetup(pageMetrics, settings);
   }, [pageMetrics, settings, syncHeadPrintPageSetup]);
 
+  const pageMetricsRef = useRef(pageMetrics);
+  pageMetricsRef.current = pageMetrics;
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
+  const documentTitleRef = useRef(documentTitle);
+  documentTitleRef.current = documentTitle;
+
   const cleanupPrint = useCallback(() => {
     if (printTimeoutRef.current) {
       clearTimeout(printTimeoutRef.current);
@@ -2548,6 +2659,7 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
       clearTimeout(printSafetyTimerRef.current);
       printSafetyTimerRef.current = null;
     }
+    isPrintingRef.current = false;
     setIsPrinting(false);
     setIsPreparingPdf(false);
     if (onDownloadStatusChange) {
@@ -2558,32 +2670,57 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
         document.title = originalTitleRef.current;
       } catch {}
     }
+    const savedScrollTop = prePrintScrollTopRef.current;
+    if (savedScrollTop > 0 && typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => {
+        if (containerRef.current) {
+          containerRef.current.scrollTop = savedScrollTop;
+        }
+      });
+    }
   }, [onDownloadStatusChange]);
 
-  // Global browser print event listeners (handles Direct Print, Ctrl+P, and Download as PDF)
+  // Global browser print event listeners (handles Direct Print, Ctrl+P, matchMedia print, and mobile print)
   // flushSync guarantees every virtualized page mounts into the DOM before the browser snapshots for print.
   useEffect(() => {
     const handleBeforePrint = () => {
+      if (isPrintingRef.current) return;
+      prePrintScrollTopRef.current = containerRef.current?.scrollTop ?? 0;
+      isPrintingRef.current = true;
       flushSync(() => {
-        syncHeadPrintPageSetup(pageMetrics, settings);
+        syncHeadPrintPageSetup(pageMetricsRef.current, settingsRef.current);
         setIsPreparingPdf(true);
         setIsPrinting(true);
       });
       try {
         originalTitleRef.current = document.title;
-        document.title = documentTitle;
+        document.title = documentTitleRef.current;
       } catch {}
     };
     const handleAfterPrint = () => {
       cleanupPrint();
     };
+    const printMql =
+      typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+        ? window.matchMedia('print')
+        : null;
+    const handlePrintMediaChange = (e: MediaQueryListEvent) => {
+      if (e.matches) {
+        handleBeforePrint();
+      } else {
+        cleanupPrint();
+      }
+    };
+
     window.addEventListener('beforeprint', handleBeforePrint);
     window.addEventListener('afterprint', handleAfterPrint);
+    printMql?.addEventListener?.('change', handlePrintMediaChange);
     return () => {
       window.removeEventListener('beforeprint', handleBeforePrint);
       window.removeEventListener('afterprint', handleAfterPrint);
+      printMql?.removeEventListener?.('change', handlePrintMediaChange);
     };
-  }, [documentTitle, cleanupPrint, pageMetrics, settings, syncHeadPrintPageSetup]);
+  }, [cleanupPrint, syncHeadPrintPageSetup]);
 
   // Cleanup timers on component unmount
   useEffect(() => {
@@ -2654,7 +2791,7 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
   }, [activeDebugInfo, songs, settings, isDebugFeatureEnabled]);
 
   return (
-    <div className="flex-1 flex flex-col h-full overflow-hidden relative print:h-auto print:min-h-0 print:overflow-visible print:block print:static">
+    <div className="print-app-shell flex-1 flex flex-col h-full overflow-hidden relative print:h-auto print:min-h-0 print:overflow-visible print:block print:static">
       {/* Lightweight indicator while deferred song-selection changes settle.
           Avoids the expensive full-screen backdrop blur for a non-blocking update. */}
       {isDeferringSelection && !isUpdatingLayout && (

@@ -2017,7 +2017,7 @@ export default function App() {
   const songCount = (songbookData.songs || songbookData.items || []).length;
 
   return (
-    <div className="flex h-dvh min-h-dvh bg-[#F5F5F5] text-[#242424] overflow-hidden font-sans relative print:h-auto print:min-h-0 print:overflow-visible print:block print:bg-white print:text-black print:p-0 print:m-0">
+    <div className="print-app-shell flex h-dvh min-h-dvh bg-[#F5F5F5] text-[#242424] overflow-hidden font-sans relative print:h-auto print:min-h-0 print:overflow-visible print:block print:bg-white print:text-black print:p-0 print:m-0">
       {/* Keyboard users can jump straight to the songbook preview, skipping the sidebar controls */}
       <a
         href="#main-preview"
@@ -2051,7 +2051,7 @@ export default function App() {
         isUpdatingLayout={isUpdatingLayout}
       />
 
-      <div className="flex-1 flex flex-col h-full min-h-0 overflow-hidden print:h-auto print:min-h-0 print:overflow-visible print:block print:p-0 print:m-0">
+      <div className="print-app-shell flex-1 flex flex-col h-full min-h-0 overflow-hidden print:h-auto print:min-h-0 print:overflow-visible print:block print:p-0 print:m-0">
         {/* Confirmation Dialog for Changing Songbook */}
         <ResetSongbookDialog
           isOpen={isConfirmResetOpen}
@@ -2107,7 +2107,7 @@ export default function App() {
         <main
           id="main-preview"
           tabIndex={-1}
-          className="flex-1 flex flex-col min-h-0 print:block print:h-auto print:min-h-0 print:overflow-visible"
+          className="print-app-shell flex-1 flex flex-col min-h-0 print:block print:h-auto print:min-h-0 print:overflow-visible"
         >
           <SongbookPreview
             data={previewData}

@@ -238,4 +238,61 @@ describe('Reading Mode rendering', () => {
     expect(html).toContain('id="toc-page"');
     expect(html).toContain('id="back-cover-page"');
   });
+
+  it('renders composed N-up sheets cleanly in Print Mode when pagesPerSheet > 1', () => {
+    const html = renderToStaticMarkup(
+      <SongbookPreview
+        data={sampleData}
+        settings={{ ...DEFAULT_PRINT_SETTINGS, pagesPerSheet: 2 }}
+        viewMode="print"
+      />,
+    );
+
+    expect(html).not.toContain('id="reading-mode-feed"');
+    expect(html).toContain('print-composed-sheet');
+    expect(html).toContain('id="sheet-0"');
+    expect(html).toContain('id="front-cover-page"');
+  });
+
+  it('mounts initial Print Mode pages cleanly for large songbooks', () => {
+    const largeSongs = Array.from({ length: 30 }, (_, idx) => ({
+      id: idx + 1,
+      title: `Píseň ${idx + 1}`,
+      artist: 'Autor',
+      content: `[1] [C]Řádek písně ${idx + 1}`,
+    }));
+
+    const html = renderToStaticMarkup(
+      <SongbookPreview
+        data={{ title: 'Velký zpěvník', songs: largeSongs }}
+        settings={DEFAULT_PRINT_SETTINGS}
+        viewMode="print"
+      />,
+    );
+
+    const wrappers = html.match(/song-page-outer-wrapper/g) ?? [];
+    const mountedSongsOrPages = html.match(/print-cover-container|print-index-container|print-page-container/g) ?? [];
+    expect(wrappers.length).toBeGreaterThan(30);
+    expect(mountedSongsOrPages.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it('isolates fullscreen viewport rules from @media print and resets app-shell height for print', async () => {
+    const fs = await import('fs');
+    const path = await import('path');
+    const css = fs.readFileSync(path.resolve(process.cwd(), 'src/index.css'), 'utf8');
+    const screenStart = css.indexOf('@media screen');
+    const printStart = css.indexOf('@media print');
+    expect(screenStart).toBeGreaterThan(-1);
+    expect(printStart).toBeGreaterThan(screenStart);
+
+    const beforePrint = css.slice(0, printStart);
+    const inScreen = beforePrint.slice(screenStart);
+    expect(inScreen).toContain('html:fullscreen');
+
+    const printCss = css.slice(printStart);
+    expect(printCss).toContain('html:fullscreen');
+    expect(printCss).toContain('.print-app-shell');
+    expect(printCss).toContain("[data-component='BaseStyles']");
+  });
 });
+
