@@ -15,11 +15,20 @@ export const STORAGE_KEYS = {
   SETTINGS_PRESETS: 'kytario-settings-presets-v1',
   /** Cached songbook JSON (localStorage mirror of IndexedDB). */
   CACHED_SONGBBOOK: 'kytario-cached-songbook',
+  /** Persisted preview view mode ('print' | 'reading'). */
+  VIEW_MODE: 'kytario-view-mode-v1',
+  /** Persisted Reading Mode font size in px. */
+  READING_FONT_SIZE: 'kytario-reading-font-size-v1',
   /** Legacy keys — removed on startup during storage cleanup. */
   LEGACY_SONGBBOOK: 'kytario-saved-songbook',
   LEGACY_LAST_SAVED: 'kytario-last-saved-time',
   LEGACY_DRAFT_SETTINGS: 'kytario-draft-settings',
 } as const;
+
+export const READING_FONT_SIZE_MIN = 12;
+export const READING_FONT_SIZE_MAX = 32;
+export const READING_FONT_SIZE_STEP = 2;
+export const DEFAULT_READING_FONT_SIZE = 18;
 
 /**
  * Default print settings applied to a fresh session and used when resetting.

@@ -1,11 +1,6 @@
 import React, { useCallback, useRef, useState } from 'react';
 import { Button, Spinner } from '@primer/react';
-import {
-  UploadIcon,
-  BookIcon,
-  FileZipIcon,
-  FileIcon,
-} from '@primer/octicons-react';
+import { UploadIcon } from '@primer/octicons-react';
 
 /** Maximum accepted file size (25 MB) — larger files are rejected with a clear message. */
 export const MAX_UPLOAD_SIZE_BYTES = 25 * 1024 * 1024;
@@ -128,52 +123,32 @@ export function FileDropzonePanel({
       onDragOver={(e) => e.preventDefault()}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
-      className={`relative overflow-hidden border-2 border-dashed rounded-xl p-5 sm:p-8 text-center transition-all duration-200 ${
+      className={`rounded-lg border border-dashed px-4 py-6 sm:px-6 sm:py-8 text-center transition-colors ${
         isDragging
-          ? 'border-[#0969da] bg-[#ddf4ff]/60 shadow-sm'
-          : 'border-[#d0d7de] hover:border-[#0969da] bg-[#f6f8fa]'
+          ? 'border-[#0969da] bg-[#ddf4ff]/50'
+          : 'border-[#d0d7de] bg-[#f6f8fa]/70 hover:bg-[#f6f8fa] hover:border-[#8c959f]'
       }`}
     >
       <div aria-live="polite" className="sr-only">
         {isDragging ? 'Release files to upload them' : ''}
       </div>
 
-      {/* Subtle decorative icons */}
-      <div
-        aria-hidden="true"
-        className={`absolute top-5 left-6 text-[#656d76]/20 transition-transform duration-300 ${isDragging ? 'scale-110 -translate-y-1' : ''}`}
-      >
-        <BookIcon size={36} />
-      </div>
-      <div
-        aria-hidden="true"
-        className={`absolute bottom-6 right-6 text-[#656d76]/20 transition-transform duration-300 ${isDragging ? 'scale-110 translate-y-1' : ''}`}
-      >
-        <FileZipIcon size={42} />
-      </div>
-      <div
-        aria-hidden="true"
-        className="absolute top-1/2 right-10 text-[#656d76]/15"
-      >
-        <FileIcon size={30} />
-      </div>
-
-      <div className="relative z-10 flex flex-col items-center justify-center">
+      <div className="flex flex-col items-center justify-center">
         <div
-          className={`w-12 h-12 rounded-xl border flex items-center justify-center mb-3 transition-colors ${
+          className={`w-10 h-10 rounded-md border flex items-center justify-center mb-3 transition-colors ${
             isDragging
-              ? 'bg-[#ddf4ff] border-[#54aeff]/40 text-[#0969da]'
-              : 'bg-white border-[#d0d7de] text-[#0969da]'
+              ? 'bg-[#ddf4ff] border-[#54aeff]/50 text-[#0969da]'
+              : 'bg-white border-[#d0d7de] text-[#424a53]'
           }`}
         >
-          <UploadIcon size={22} />
+          <UploadIcon size={18} />
         </div>
-        <p className="text-sm sm:text-base font-semibold text-[#1f2328] mb-1">
-          Drag and drop your Kytario .json or export .zip here
+        <p className="text-sm font-semibold text-[#1f2328] mb-1">
+          Upload Kytario .json or export .zip
         </p>
-        <p id="dropzone-help" className="text-xs text-[#656d76] mb-4 max-w-sm">
-          Supports single JSON, multiple song files, or full Kytario export ZIP archives (max{' '}
-          {MAX_UPLOAD_SIZE_BYTES / 1024 / 1024} MB each)
+        <p id="dropzone-help" className="text-xs text-[#656d76] mb-4 max-w-sm leading-relaxed">
+          Drag and drop single JSON files, multiple song files, or a full ZIP export (max{' '}
+          {MAX_UPLOAD_SIZE_BYTES / 1024 / 1024} MB each).
         </p>
 
         <input

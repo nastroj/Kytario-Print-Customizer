@@ -18,7 +18,6 @@ import type {
 } from '../hooks/useBackgroundPdfGenerator';
 import type { PrintSettings } from '../types';
 import {
-  buildPageStripCells,
   CachedPdfSnapshot,
   getCachedSnapshotDifferences,
   getSectionPipelineSteps,
@@ -35,6 +34,7 @@ interface BackgroundPdfProgressModalProps {
   cachedPdf?: CachedPdfInfo | null;
   currentSettings?: PrintSettings;
   isPdfReady?: boolean;
+  initialMinimized?: boolean;
   onDownloadAgain?: () => void;
   onRegenerate?: () => void;
   onCancel: () => void;
@@ -61,6 +61,48 @@ const COMPACT_SECTION_LABELS: Record<SongbookRenderSection, string> = {
   imposition: 'Sheets',
   compressing: 'Optimize',
 };
+
+/**
+ * Formats minimized chip progress label with explicit distinctions between song counts and PDF page counts.
+ * Prevents user confusion during the songs phase (where previous "Songs 12/24" was mistaken for songs instead of pages).
+ */
+export function getMinimizedProgressLabel(
+  activeSection: SongbookRenderSection,
+  progress: GenerationProgress,
+  curPage: number | null,
+  totalPages: number | null,
+): string {
+  if (activeSection === 'songs') {
+    const hasSongCounts =
+      typeof progress.currentSongIndex === 'number' &&
+      typeof progress.totalSongs === 'number' &&
+      progress.totalSongs > 0;
+    const hasPageCounts = curPage !== null && totalPages !== null;
+
+    if (hasSongCounts && hasPageCounts) {
+      return `Song ${progress.currentSongIndex}/${progress.totalSongs} · Page ${curPage}/${totalPages}`;
+    }
+    if (hasSongCounts) {
+      return `Song ${progress.currentSongIndex}/${progress.totalSongs}`;
+    }
+    if (hasPageCounts) {
+      return `Songs · Page ${curPage}/${totalPages}`;
+    }
+    return 'Songs';
+  }
+
+  if (activeSection === 'imposition') {
+    return curPage !== null && totalPages !== null
+      ? `Sheet ${curPage}/${totalPages}`
+      : COMPACT_SECTION_LABELS[activeSection];
+  }
+
+  const baseLabel = COMPACT_SECTION_LABELS[activeSection];
+  if (curPage !== null && totalPages !== null) {
+    return `${baseLabel} · Page ${curPage}/${totalPages}`;
+  }
+  return baseLabel;
+}
 
 function formatCachedClockTime(timestamp?: number): string | null {
   if (!timestamp) return null;
@@ -100,19 +142,20 @@ export const BackgroundPdfProgressModal: React.FC<BackgroundPdfProgressModalProp
   cachedPdf,
   currentSettings,
   isPdfReady = false,
+  initialMinimized = false,
   onDownloadAgain,
   onRegenerate,
   onCancel,
   onClearError,
   onClearLastGenerated,
 }) => {
-  const [isMinimized, setIsMinimized] = useState(false);
+  const [isMinimized, setIsMinimized] = useState(initialMinimized);
 
   useEffect(() => {
-    if (isGenerating) {
+    if (isGenerating && !initialMinimized) {
       setIsMinimized(false);
     }
-  }, [isGenerating]);
+  }, [isGenerating, initialMinimized]);
 
   const activeSection = useMemo(
     () =>
@@ -141,19 +184,12 @@ export const BackgroundPdfProgressModal: React.FC<BackgroundPdfProgressModalProp
     });
   }, [progress]);
 
-  const pageStrip = useMemo(() => {
-    if (!progress) return null;
-    const estTotal =
-      progress.estimatedTotalPages ??
-      Math.max(1, (progress.totalSongs ?? 1) + (progress.includeFrontCover !== false ? 1 : 0));
-    const curPage = progress.currentPage ?? 0;
-    return buildPageStripCells(curPage, estTotal, activeSection, {
-      includeFrontCover: progress.includeFrontCover,
-      includeToc: progress.includeToc,
-      includeBackCover: progress.includeBackCover,
-      maxSlots: 12,
-    });
-  }, [progress, activeSection]);
+  const totalPages =
+    progress?.estimatedTotalPages ??
+    (progress?.totalSongs
+      ? progress.totalSongs + (progress.includeFrontCover !== false ? 1 : 0)
+      : null);
+  const curPage = progress?.currentPage ?? null;
 
   const displaySnapshot = lastGenerated?.snapshot ?? cachedPdf?.snapshot ?? null;
 
@@ -179,21 +215,20 @@ export const BackgroundPdfProgressModal: React.FC<BackgroundPdfProgressModalProp
       {isGenerating && progress && isMinimized && (
         <div
           id="bg-pdf-minimized-chip"
-          className="pointer-events-auto inline-flex items-center gap-2 pl-3 pr-1.5 py-1.5 rounded-md bg-white/95 backdrop-blur-md border border-[#d0d7de] shadow-lg text-xs text-[#1f2328] max-w-full animate-in fade-in slide-in-from-top-2 duration-200"
+          className="pointer-events-auto flex items-center justify-between gap-2 pl-3 pr-1.5 py-1.5 rounded-md bg-white/95 backdrop-blur-md border border-[#d0d7de] shadow-lg text-xs text-[#1f2328] w-[300px] max-w-full select-none"
         >
-          <Spinner size="small" />
-          <span className="font-semibold tabular-nums text-[#0969da] shrink-0">
-            {progress.percent}%
-          </span>
-          <span className="text-[#d0d7de]" aria-hidden="true">
-            ·
-          </span>
-          <span className="text-[#656d76] font-medium truncate">
-            {COMPACT_SECTION_LABELS[activeSection]}
-            {pageStrip && pageStrip.totalPages > 0 && progress.currentPage
-              ? ` ${Math.min(Math.max(1, progress.currentPage), pageStrip.totalPages)}/${pageStrip.totalPages}`
-              : ''}
-          </span>
+          <div className="flex items-center gap-2 min-w-0 flex-1">
+            <Spinner size="small" className="shrink-0" />
+            <span className="font-semibold tabular-nums text-[#0969da] shrink-0 w-8 text-right">
+              {progress.percent}%
+            </span>
+            <span className="text-[#d0d7de] shrink-0" aria-hidden="true">
+              ·
+            </span>
+            <span className="text-[#656d76] font-medium truncate tabular-nums">
+              {getMinimizedProgressLabel(activeSection, progress, curPage, totalPages)}
+            </span>
+          </div>
           <div className="flex items-center gap-0.5 shrink-0 ml-1">
             <Button
               id="bg-pdf-expand-btn"
@@ -223,25 +258,47 @@ export const BackgroundPdfProgressModal: React.FC<BackgroundPdfProgressModalProp
           id="background-pdf-generating-card"
           className="pointer-events-auto w-full bg-white/95 backdrop-blur-md border border-[#d0d7de] rounded-xl shadow-xl overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200"
         >
-          <div className="flex items-center justify-between px-4 py-2.5 bg-[#f6f8fa] border-b border-[#d0d7de]">
+          <div className="flex items-center justify-between px-3.5 py-2 bg-[#f6f8fa] border-b border-[#d0d7de]">
             <div className="flex items-center gap-2.5 min-w-0">
-              <Spinner size="small" />
+              <Spinner size="small" className="shrink-0" />
               <div className="min-w-0">
-                <h4 className="text-xs font-semibold text-[#1f2328] truncate">Generating PDF</h4>
-                <p className="text-[11px] text-[#656d76] flex items-center gap-1.5">
-                  <span>{SECTION_DESCRIPTIONS[activeSection]}</span>
-                  {pageStrip && pageStrip.totalPages > 0 && (
+                <h4 className="text-xs font-semibold text-[#1f2328] truncate leading-tight">Generating PDF</h4>
+                <p className="text-[11px] text-[#656d76] flex items-center gap-1.5 mt-0.5 leading-tight">
+                  {activeSection === 'songs' ? (
+                    typeof progress.currentSongIndex === 'number' &&
+                    typeof progress.totalSongs === 'number' &&
+                    progress.totalSongs > 0 ? (
+                      <span className="font-mono tabular-nums text-[#1f2328]">
+                        Song {progress.currentSongIndex}/{progress.totalSongs}
+                      </span>
+                    ) : !curPage ? (
+                      <span>Songs</span>
+                    ) : null
+                  ) : (
+                    <span>{SECTION_DESCRIPTIONS[activeSection]}</span>
+                  )}
+                  {curPage && totalPages ? (
                     <>
-                      <span aria-hidden="true">·</span>
+                      {(activeSection !== 'songs' ||
+                        (typeof progress.currentSongIndex === 'number' &&
+                          typeof progress.totalSongs === 'number' &&
+                          progress.totalSongs > 0)) && (
+                        <span aria-hidden="true">·</span>
+                      )}
                       <span className="font-mono tabular-nums text-[#1f2328]">
                         {activeSection === 'imposition'
-                          ? `Sheet ${Math.max(1, progress.currentPage ?? 1)}/${pageStrip.totalPages}`
-                          : activeSection === 'setup'
-                            ? `${pageStrip.totalPages} est. pages`
-                            : `Page ${Math.min(Math.max(1, progress.currentPage ?? 1), pageStrip.totalPages)}/${pageStrip.totalPages}`}
+                          ? `Sheet ${curPage}/${totalPages}`
+                          : `Page ${curPage}/${totalPages}`}
                       </span>
                     </>
-                  )}
+                  ) : totalPages ? (
+                    <>
+                      {activeSection !== 'songs' && <span aria-hidden="true">·</span>}
+                      <span className="font-mono tabular-nums text-[#1f2328]">
+                        {totalPages} est. pages
+                      </span>
+                    </>
+                  ) : null}
                 </p>
               </div>
             </div>
@@ -317,65 +374,8 @@ export const BackgroundPdfProgressModal: React.FC<BackgroundPdfProgressModalProp
               ))}
             </div>
 
-            {/* Visual Page-by-Page Strip */}
-            {pageStrip && (
-              <div
-                data-testid="pdf-page-render-strip"
-                className="pt-2.5 border-t border-[#d0d7de] space-y-1.5"
-              >
-                <div className="flex items-center justify-between text-[11px] text-[#656d76]">
-                  <span>
-                    {activeSection === 'imposition'
-                      ? 'Sheet layout pass'
-                      : 'Page-by-page rendering'}
-                  </span>
-                  <span className="font-mono tabular-nums text-[#1f2328]">
-                    {pageStrip.windowStart > 1 || pageStrip.windowEnd < pageStrip.totalPages
-                      ? `Showing ${pageStrip.windowStart}–${pageStrip.windowEnd} of ${pageStrip.totalPages}`
-                      : `${pageStrip.totalPages} ${activeSection === 'imposition' ? 'sheets' : 'pages'}`}
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-1">
-                  {pageStrip.cells.map((cell) => (
-                    <div
-                      key={cell.pageNumber}
-                      title={`${cell.kind === 'sheet' ? 'Sheet' : 'Page'} ${cell.pageNumber}`}
-                      className={`flex-1 h-7 rounded border flex flex-col items-center justify-between py-1 px-0.5 transition-colors ${
-                        cell.status === 'done'
-                          ? 'bg-[#dafbe1] border-[#4ac26b] text-[#1a7f37]'
-                          : cell.status === 'active'
-                            ? 'bg-[#ddf4ff] border-[#0969da] text-[#0969da]'
-                            : 'bg-[#f6f8fa] border-[#d0d7de] text-[#8c959f]'
-                      }`}
-                    >
-                      <span
-                        className={`w-2/3 h-[1.5px] rounded-full ${
-                          cell.status === 'done'
-                            ? 'bg-[#1f883d]'
-                            : cell.status === 'active'
-                              ? 'bg-[#0969da]'
-                              : 'bg-[#d0d7de]'
-                        }`}
-                        aria-hidden="true"
-                      />
-                      <span className="text-[8px] font-mono tabular-nums leading-none">
-                        {cell.kind === 'cover'
-                          ? 'C'
-                          : cell.kind === 'toc'
-                            ? 'I'
-                            : cell.kind === 'back-cover'
-                              ? 'B'
-                              : cell.pageNumber}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
             {/* Progress bar and current item message */}
-            <div className="space-y-1.5 pt-1">
+            <div className="space-y-1.5 pt-1 border-t border-[#d0d7de]">
               <div className="flex items-center justify-between text-xs gap-2">
                 <span className="font-medium text-[#1f2328] truncate">{progress.message}</span>
                 <span className="font-semibold text-[#0969da] tabular-nums shrink-0">
@@ -383,7 +383,10 @@ export const BackgroundPdfProgressModal: React.FC<BackgroundPdfProgressModalProp
                 </span>
               </div>
 
-              <ProgressBar progress={Math.max(3, progress.percent)} />
+              <ProgressBar
+                progress={Math.max(3, progress.percent)}
+                aria-label="PDF generation progress"
+              />
             </div>
 
             <div className="flex items-center justify-between gap-2 pt-1">

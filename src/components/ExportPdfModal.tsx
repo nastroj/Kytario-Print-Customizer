@@ -446,7 +446,7 @@ export const ExportPdfModal = React.memo(function ExportPdfModal({
           </span>
           <span className="min-w-0 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
             <span className="text-xs font-semibold text-[#1f2328]">Sheet preview</span>
-            <span className="text-[11px] text-[#656d76] tabular-nums truncate">
+            <span className="text-[11px] text-[#656d76] tabular-nums leading-tight">
               {metrics.pageFormat} → {metrics.sheetFormat} · {sheets.length}{' '}
               {sheets.length === 1 ? 'sheet' : 'sheets'} · {metrics.cols}×{metrics.rows} ·{' '}
               {displayScalePct}% fit
@@ -681,7 +681,7 @@ export const ExportPdfModal = React.memo(function ExportPdfModal({
   const footerActions = (
     <div
       className={`grid gap-2 w-full ${
-        isCachedMatch ? 'grid-cols-[1fr_1fr_1.35fr]' : 'grid-cols-2'
+        isCachedMatch ? 'grid-cols-2 xs:grid-cols-[1fr_1fr_1.35fr]' : 'grid-cols-2'
       }`}
     >
       <Button
@@ -715,7 +715,7 @@ export const ExportPdfModal = React.memo(function ExportPdfModal({
         leadingVisual={DownloadIcon}
         disabled={isGenerating || songCount === 0}
         onClick={() => onExport(pressDraft, false)}
-        className="w-full whitespace-nowrap"
+        className={`w-full whitespace-nowrap ${isCachedMatch ? 'col-span-2 xs:col-span-1' : ''}`}
       >
         {isGenerating ? 'Generating...' : isCachedMatch ? 'Download' : 'Export PDF'}
       </Button>
@@ -774,7 +774,7 @@ export const ExportPdfModal = React.memo(function ExportPdfModal({
             <label className="block text-xs font-semibold text-[#1f2328]">
               Page orientation
             </label>
-            <div className="grid grid-cols-2 gap-1.5">
+            <div className="grid grid-cols-1 xs:grid-cols-2 gap-1.5">
               <Button
                 type="button"
                 id="export-page-orientation-portrait"
@@ -807,7 +807,7 @@ export const ExportPdfModal = React.memo(function ExportPdfModal({
         <div className="pt-2 border-t border-[#d0d7de] space-y-2">
           <div className="space-y-1">
             <label className="block text-xs font-semibold text-[#1f2328]">Pages per sheet</label>
-            <div className="grid grid-cols-5 gap-1.5">
+            <div className="grid grid-cols-3 xs:grid-cols-5 gap-1.5">
               {([1, 2, 4, 6, 8] as PagesPerSheet[]).map((n) => (
                 <Button
                   key={n}
@@ -817,7 +817,7 @@ export const ExportPdfModal = React.memo(function ExportPdfModal({
                   variant={activePagesPerSheet === n ? 'primary' : 'default'}
                   aria-pressed={activePagesPerSheet === n}
                   onClick={() => handlePagesPerSheetChange(n)}
-                  className="w-full tabular-nums px-1 whitespace-nowrap"
+                  className="w-full tabular-nums !px-1.5 whitespace-nowrap"
                 >
                   {n}-up
                 </Button>
@@ -827,13 +827,13 @@ export const ExportPdfModal = React.memo(function ExportPdfModal({
 
           {activePagesPerSheet === 2 && (
             <div className="space-y-1">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <label className="text-xs font-semibold text-[#1f2328]">Sheet imposition</label>
                 {activeImposition === 'booklet' && (
-                  <span className="text-[11px] text-[#656d76] truncate">Saddle-stitch order</span>
+                  <span className="text-[11px] text-[#656d76]">Saddle-stitch order</span>
                 )}
               </div>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 xs:grid-cols-2 gap-2">
                 <Button
                   id="export-imposition-sequential"
                   type="button"
@@ -865,7 +865,7 @@ export const ExportPdfModal = React.memo(function ExportPdfModal({
           )}
 
           {activePagesPerSheet > 1 && activeImposition !== 'booklet' && (
-            <div className="flex items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
               <label
                 htmlFor="export-sheetGapMm"
                 className="text-xs font-semibold text-[#1f2328] shrink-0"
@@ -896,10 +896,10 @@ export const ExportPdfModal = React.memo(function ExportPdfModal({
 
         {/* Integrated Output Sheet Controls */}
         <div className="pt-2 border-t border-[#d0d7de] space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <div className="min-w-0">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="min-w-0 flex-1">
               <span className="text-xs font-semibold text-[#1f2328] block">Output sheet</span>
-              <span className="text-[11px] text-[#656d76] truncate block tabular-nums">
+              <span className="text-[11px] text-[#656d76] leading-snug block tabular-nums">
                 {!isSheetExpanded
                   ? `Same as page · ${metrics.sheetFormat} ${metrics.sheetOrientation === 'landscape' ? 'Landscape' : 'Portrait'}`
                   : `${sheetCustomized ? 'Custom' : 'Auto'} · ${metrics.sheetFormat} ${metrics.sheetOrientation === 'landscape' ? 'Landscape' : 'Portrait'} · ${displayScalePct}% fit`}
@@ -963,7 +963,7 @@ export const ExportPdfModal = React.memo(function ExportPdfModal({
                 <label className="block text-xs font-semibold text-[#1f2328]">
                   Sheet orientation
                 </label>
-                <div className="grid grid-cols-2 gap-1.5">
+                <div className="grid grid-cols-1 xs:grid-cols-2 gap-1.5">
                   <Button
                     type="button"
                     id="export-sheet-orientation-portrait"
@@ -997,16 +997,26 @@ export const ExportPdfModal = React.memo(function ExportPdfModal({
 
       {/* Print marks */}
       <div className="p-2.5 sm:p-3 bg-white rounded-md border border-[#d0d7de] space-y-2">
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
           <div
             id="export-crop-marks-card"
             onClick={() =>
               applyPressChange((prev) => ({ ...prev, showCropMarks: !prev.showCropMarks }))
             }
-            className="flex min-w-0 items-center justify-between gap-2 px-2.5 py-2 rounded-md border border-[#d0d7de] bg-[#f6f8fa] hover:border-[#afb8c1] cursor-pointer select-none min-h-[40px] transition-colors"
+            className="flex min-w-0 items-center justify-between gap-2.5 px-2.5 py-2 rounded-md border border-[#d0d7de] bg-[#f6f8fa] hover:border-[#afb8c1] cursor-pointer select-none min-h-[44px] transition-colors"
             title="Corner trim and cut guides"
           >
-            <span id="export-crop-marks-label" className="min-w-0 flex-1 truncate text-xs font-semibold text-[#1f2328]">Crop marks</span>
+            <div className="min-w-0 flex-1">
+              <span
+                id="export-crop-marks-label"
+                className="block text-xs font-semibold text-[#1f2328] leading-snug"
+              >
+                Crop marks
+              </span>
+              <span className="block text-[11px] text-[#656d76] leading-snug">
+                Corner trim and cut guides
+              </span>
+            </div>
             <ToggleSwitch
               className="shrink-0"
               aria-labelledby="export-crop-marks-label"
@@ -1026,10 +1036,20 @@ export const ExportPdfModal = React.memo(function ExportPdfModal({
                 showRegistrationMarks: !prev.showRegistrationMarks,
               }))
             }
-            className="flex min-w-0 items-center justify-between gap-2 px-2.5 py-2 rounded-md border border-[#d0d7de] bg-[#f6f8fa] hover:border-[#afb8c1] cursor-pointer select-none min-h-[40px] transition-colors"
+            className="flex min-w-0 items-center justify-between gap-2.5 px-2.5 py-2 rounded-md border border-[#d0d7de] bg-[#f6f8fa] hover:border-[#afb8c1] cursor-pointer select-none min-h-[44px] transition-colors"
             title="Crosshairs and fold ticks"
           >
-            <span id="export-reg-marks-label" className="min-w-0 flex-1 truncate text-xs font-semibold text-[#1f2328]">Registration marks</span>
+            <div className="min-w-0 flex-1">
+              <span
+                id="export-reg-marks-label"
+                className="block text-xs font-semibold text-[#1f2328] leading-snug"
+              >
+                Registration marks
+              </span>
+              <span className="block text-[11px] text-[#656d76] leading-snug">
+                Crosshairs and fold ticks
+              </span>
+            </div>
             <ToggleSwitch
               className="shrink-0"
               aria-labelledby="export-reg-marks-label"
@@ -1043,7 +1063,7 @@ export const ExportPdfModal = React.memo(function ExportPdfModal({
         </div>
 
         {hasAnyMarks && (
-          <div className="pt-2 border-t border-[#d0d7de] flex items-center justify-between gap-3">
+          <div className="pt-2 border-t border-[#d0d7de] flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
             <label
               htmlFor="export-cropMarkMarginMm"
               className="text-xs font-semibold text-[#1f2328] shrink-0"

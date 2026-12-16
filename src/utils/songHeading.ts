@@ -4,18 +4,18 @@ export interface SongHeadingParts {
   title: string;
   author: string;
   key: string;
-  /** Suffix rendered inline after the title, e.g. " - Jaroslav Ježek (C)", " - Jaroslav Ježek", or " (C)". */
+  /** Suffix rendered inline after the title, e.g. " - Jaroslav Ježek". */
   inlineSuffix: string;
-  /** Subtitle rendered on a wrapped second line without a leading dash, e.g. "Jaroslav Ježek (C)" or "(C)". */
+  /** Subtitle rendered on a wrapped second line without a leading dash, e.g. "Jaroslav Ježek". */
   wrappedSubtitle: string;
-  /** True when either an author or a musical key is present. */
+  /** True when an author is present. */
   hasSubtitle: boolean;
 }
 
 /**
  * Formats the song page heading in the standard format:
- *   Song name - Song author (key)
- * Gracefully omits missing author or key segments without stray punctuation.
+ *   Song name - Song author
+ * Gracefully omits missing author without stray punctuation.
  */
 export function getSongHeadingParts(
   song: Partial<Song> | null | undefined,
@@ -32,21 +32,8 @@ export function getSongHeadingParts(
   const rawKey = (song?.tonalKey || song?.key || song?.originalKey || '').trim();
   const key = rawKey.replace(/^\((.*)\)$/, '$1').trim();
 
-  const alreadyHasKeySuffix = Boolean(key && author && author.endsWith(`(${key})`));
-
-  let inlineSuffix = '';
-  let wrappedSubtitle = '';
-
-  if (author && key) {
-    inlineSuffix = alreadyHasKeySuffix ? ` - ${author}` : ` - ${author} (${key})`;
-    wrappedSubtitle = alreadyHasKeySuffix ? author : `${author} (${key})`;
-  } else if (author) {
-    inlineSuffix = ` - ${author}`;
-    wrappedSubtitle = author;
-  } else if (key) {
-    inlineSuffix = ` (${key})`;
-    wrappedSubtitle = `(${key})`;
-  }
+  const inlineSuffix = author ? ` - ${author}` : '';
+  const wrappedSubtitle = author;
 
   return {
     title,

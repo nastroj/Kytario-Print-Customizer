@@ -1,5 +1,15 @@
 # Release Notes
 
+## v1.9.8 - 2026-12-15
+
+### Read Mode Icon & Active State, Danger Button Clarity & Progress Bar Polish
+
+- **Redesigned Read Mode Button & Active State**: Replaced the view toggle icon with an intuitive eye icon (`EyeIcon`) and maintained the active blue state when in Reading mode.
+- **Enhanced Danger Button Contrast**: Standardized confirmation dialog danger buttons to display in clear red text and background styling by default with a subtle hover transition.
+- **Stabilized PDF Progress Bar & Modal Header**: Fixed progress bar visibility and width jumps during background PDF compilation, and streamlined the modal header for clean counter display.
+
+---
+
 ## v1.9.7 - 2026-12-07
 
 ### Song Navigation, Centered Mobile Toolbar & Vercel Deployment

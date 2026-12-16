@@ -1,0 +1,219 @@
+import React from 'react';
+import { describe, expect, it, vi } from 'vitest';
+import { renderToStaticMarkup } from 'react-dom/server';
+
+vi.mock('@primer/react', () => ({
+  Button: ({ children, ...props }: any) => React.createElement('button', props, children),
+  IconButton: ({ children, ...props }: any) => React.createElement('button', props, children),
+  TextInput: Object.assign(
+    (props: any) => React.createElement('input', props),
+    { Action: (props: any) => React.createElement('button', props) },
+  ),
+  Spinner: () => React.createElement('span', null, 'spinner'),
+}));
+
+vi.mock('@primer/octicons-react', () => {
+  const Icon = (props: any) => React.createElement('span', props);
+  return {
+    __esModule: true,
+    FileIcon: Icon,
+    BookIcon: Icon,
+    BugIcon: Icon,
+    ChevronRightIcon: Icon,
+    SearchIcon: Icon,
+    XCircleFillIcon: Icon,
+    XIcon: Icon,
+  };
+});
+
+import { DEFAULT_PRINT_SETTINGS } from '../config/constants';
+import type { PrintSettings, SongbookData } from '../types';
+import { SongDisplay } from './SongDisplay';
+import { SongbookPreview } from './SongbookPreview';
+
+const sampleSongs = [
+  {
+    id: 1,
+    title: 'Táborový oheň',
+    artist: 'Neznámý',
+    key: 'Am',
+    capo: 2,
+    content: '[1] [Am]Hoří oheň [G]plamenem\n[C]zpíváme pod [E]hvězdami\n\n[R] [Am]Zpívej [G]dál\n[C]noc je [E]mladá\n\n[2] [Am]Kytara zní [G]potichu\n[C]večer jde už [E]spát',
+  },
+  {
+    id: 2,
+    title: 'Druhá píseň',
+    artist: 'Kapela',
+    content: '[1] [C]Krátká sloka [G]pro radost\n[Am]jedna dvě tři [F]čtyři',
+  },
+];
+
+const sampleData: SongbookData = {
+  title: 'Můj zpěvník',
+  songs: sampleSongs,
+};
+
+describe('Reading Mode rendering', () => {
+  it('renders SongDisplay in single column with compact single-line header without key or divider', () => {
+    const printSettings: PrintSettings = {
+      ...DEFAULT_PRINT_SETTINGS,
+      columns: 2,
+      lyricsFontSize: 10,
+      smartFit: true,
+    };
+
+    const html = renderToStaticMarkup(
+      <SongDisplay
+        song={sampleSongs[0]}
+        index={0}
+        settings={printSettings}
+        readingMode
+        readingFontSize={22}
+      />,
+    );
+
+    const colMatches = html.match(/song-column"/g) ?? [];
+    expect(colMatches).toHaveLength(1);
+    expect(html).toContain('--lyrics-size:22px');
+    expect(html).toContain('--chords-size:20px');
+    expect(html).toContain('--title-size:30px');
+    expect(html).toContain('--song-scale:1');
+
+    const headerMatch = html.match(/<header[^>]*>[\s\S]*?<\/header>/);
+    expect(headerMatch).not.toBeNull();
+    const headerHtml = headerMatch![0];
+    expect(headerHtml).not.toContain('border-b');
+    expect(headerHtml).not.toContain('#1');
+    expect(headerHtml).toContain('Táborový oheň');
+    expect(headerHtml).toContain('Neznámý');
+    expect(headerHtml).not.toContain('(Am)');
+    expect(headerHtml).not.toContain('Key Am');
+    expect(headerHtml).toContain('Capo 2');
+    expect(headerHtml).toContain('song-page-number-badge');
+    expect(headerHtml).toContain('rounded-[5px]');
+    expect(headerHtml).toContain('bg-zinc-800');
+    expect(headerHtml).toContain('>1<');
+    // Badge appears after the song heading on the right side of the header
+    expect(headerHtml.indexOf('Táborový oheň')).toBeLessThan(
+      headerHtml.indexOf('song-page-number-badge'),
+    );
+
+    const hiddenNumberHtml = renderToStaticMarkup(
+      <SongDisplay
+        song={sampleSongs[0]}
+        index={0}
+        settings={{ ...printSettings, pageNumberPosition: 'none' }}
+        readingMode
+        readingFontSize={22}
+      />,
+    );
+    expect(hiddenNumberHtml).not.toContain('song-page-number-badge');
+  });
+
+  it('omits tonal key from Print mode heading as well', () => {
+    const html = renderToStaticMarkup(
+      <SongDisplay
+        song={sampleSongs[0]}
+        index={0}
+        settings={DEFAULT_PRINT_SETTINGS}
+      />,
+    );
+
+    expect(html).toContain('Táborový oheň');
+    expect(html).toContain(' - Neznámý');
+    expect(html).not.toContain('(Am)');
+  });
+
+  it('aligns unchorded words and section markers on Row 1 baseline in Reading Mode', () => {
+    const mixedSong = {
+      id: 99,
+      title: 'Sloky bez akordů',
+      artist: 'Autor',
+      content:
+        '[1] První řádek bez akordů má více slov\nDruhý řádek [Am]má jen jeden akord\n\n[R] [Am]Zpívej [G]dál',
+    };
+
+    const html = renderToStaticMarkup(
+      <SongDisplay
+        song={mixedSong}
+        index={0}
+        settings={DEFAULT_PRINT_SETTINGS}
+        readingMode
+        readingFontSize={18}
+      />,
+    );
+
+    expect(html).not.toContain('leading-[1.35]');
+    expect(html).not.toContain('line-height:1.35');
+    expect(html).toContain('padding-left:var(--marker-width)');
+    expect(html).toContain('w-0 shrink-0 overflow-visible flex items-baseline justify-end');
+    // Marker strut uses zero-width space without overflow-hidden so CSS baseline stays true
+    expect(html).toContain('leading-none song-lyric w-0 opacity-0 pointer-events-none select-none');
+    expect(html).not.toContain('song-lyric w-0 overflow-hidden');
+    // Unchorded multi-word line is split word-by-word rather than rendered as one unbreakable chunk
+    expect(html).toContain('>První </div>');
+    expect(html).toContain('>řádek </div>');
+  });
+
+  it('renders SongbookPreview in Reading Mode with sharp corners, CSS vars, and songs only', () => {
+    const html = renderToStaticMarkup(
+      <SongbookPreview
+        data={sampleData}
+        settings={DEFAULT_PRINT_SETTINGS}
+        viewMode="reading"
+        readingFontSize={20}
+      />,
+    );
+
+    expect(html).toContain('id="reading-mode-feed"');
+    expect(html).toContain('id="song-0"');
+    expect(html).toContain('id="song-1"');
+    expect(html).toContain('--reading-lyrics-size:20px');
+    expect(html).toContain('--lyrics-size:var(--reading-lyrics-size, 18px)');
+    expect(html).toContain('rounded-none');
+    expect(html).not.toContain('rounded-xl');
+    expect(html).not.toContain('id="front-cover-page"');
+    expect(html).not.toContain('id="toc-page"');
+    expect(html).not.toContain('id="back-cover-page"');
+  });
+
+  it('windows large songbooks in Reading Mode so only the active slice mounts full SongDisplay trees', () => {
+    const largeSongs = Array.from({ length: 30 }, (_, idx) => ({
+      id: idx + 1,
+      title: `Píseň ${idx + 1}`,
+      artist: 'Autor',
+      key: 'C',
+      content: `[1] [C]Řádek písně ${idx + 1}`,
+    }));
+
+    const html = renderToStaticMarkup(
+      <SongbookPreview
+        data={{ title: 'Velký zpěvník', songs: largeSongs }}
+        settings={DEFAULT_PRINT_SETTINGS}
+        viewMode="reading"
+        readingFontSize={18}
+      />,
+    );
+
+    const articleMatches = html.match(/data-reading-song-index="/g) ?? [];
+    const mountedSongDisplays = html.match(/song-display-root/g) ?? [];
+    expect(articleMatches).toHaveLength(30);
+    expect(mountedSongDisplays).toHaveLength(6);
+  });
+
+  it('keeps Print Mode cover, ToC, and fixed sheet pages intact when viewMode="print"', () => {
+    const html = renderToStaticMarkup(
+      <SongbookPreview
+        data={sampleData}
+        settings={DEFAULT_PRINT_SETTINGS}
+        viewMode="print"
+        readingFontSize={20}
+      />,
+    );
+
+    expect(html).not.toContain('id="reading-mode-feed"');
+    expect(html).toContain('id="front-cover-page"');
+    expect(html).toContain('id="toc-page"');
+    expect(html).toContain('id="back-cover-page"');
+  });
+});

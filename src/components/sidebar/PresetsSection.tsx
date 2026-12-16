@@ -301,8 +301,8 @@ export const PresetsSection = React.memo(function PresetsSection({
 
   if (mode === 'delete' && selectedPreset) {
     return (
-      <div className="p-2.5 sm:p-3 bg-[#ffebe9] rounded-md border border-[#ff8182]/50 flex items-center justify-between gap-2">
-        <span className="text-xs font-medium text-[#cf222e] truncate">
+      <div className="p-2.5 sm:p-3 bg-[#ffebe9] rounded-md border border-[#ff8182]/50 flex flex-wrap items-center justify-between gap-2">
+        <span className="text-xs font-medium text-[#cf222e] leading-snug break-words min-w-0">
           Delete preset &ldquo;{selectedPreset.name}&rdquo;?
         </span>
         <div className="flex items-center gap-1.5 shrink-0">
@@ -355,7 +355,7 @@ export const PresetsSection = React.memo(function PresetsSection({
       </select>
 
       {selectedPreset && (
-        <p className="text-[11px] text-[#656d76] leading-tight truncate tabular-nums">
+        <p className="text-[11px] text-[#656d76] leading-snug tabular-nums">
           {activePreset
             ? formatPresetSummary(selectedPreset.settings)
             : `Modified · ${formatPresetSummary(selectedPreset.settings)}`}

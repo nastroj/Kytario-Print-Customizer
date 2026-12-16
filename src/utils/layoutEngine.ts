@@ -850,11 +850,7 @@ export function computeSongFitDebug(
 ): SongFitDebugInfo {
   const title = song.title || song.name || `Song #${index + 1}`;
   const artist = song.artist || song.author || song.authorLabel || song.interpreter || '';
-  const songKey = (song.tonalKey || song.key || song.originalKey || '')
-    .trim()
-    .replace(/^\((.*)\)$/, '$1')
-    .trim();
-  const hasSubtitle = Boolean(artist || songKey);
+  const hasSubtitle = Boolean(artist);
   const text = song.text || song.content || song.lyrics || '';
   const sections = parseSongContent(text);
   const rawLines = text ? text.split('\n') : [];

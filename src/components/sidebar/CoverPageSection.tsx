@@ -196,7 +196,7 @@ export const CoverPageSection = React.memo(function CoverPageSection({
 
         {isFrontCoverOpen && (
           <div className="space-y-2.5 pt-2.5 mt-2.5 border-t border-[#d0d7de]/70 animate-in fade-in duration-150">
-            <div className="grid grid-cols-2 gap-1.5">
+            <div className="grid grid-cols-1 xs:grid-cols-2 gap-1.5">
               <Button
                 type="button"
                 size="small"
@@ -293,7 +293,7 @@ export const CoverPageSection = React.memo(function CoverPageSection({
                   )}
                 </div>
 
-                <div className="grid grid-cols-2 gap-2 pt-2 border-t border-[#d0d7de]">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-[#d0d7de]">
                   <div
                     onClick={() =>
                       onSettingChange(
@@ -301,11 +301,11 @@ export const CoverPageSection = React.memo(function CoverPageSection({
                         draftSettings.frontCoverShowQr === false ? true : false,
                       )
                     }
-                    className="flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-md border border-[#d0d7de] bg-white cursor-pointer select-none hover:bg-[#f6f8fa] transition-colors"
+                    className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-md border border-[#d0d7de] bg-white cursor-pointer select-none hover:bg-[#f6f8fa] transition-colors min-h-[40px]"
                   >
-                    <span className="flex items-center gap-1.5 text-[11px] text-[#1f2328] font-medium truncate">
+                    <span className="flex items-center gap-1.5 text-xs text-[#1f2328] font-medium min-w-0 leading-snug">
                       <DeviceMobileIcon size={13} className="text-[#656d76] shrink-0" />
-                      <span className="truncate">QR Code</span>
+                      <span>QR Code</span>
                     </span>
                     <MaterialToggle
                       id={`frontCoverShowQr-${idSuffix}`}
@@ -319,11 +319,11 @@ export const CoverPageSection = React.memo(function CoverPageSection({
                     onClick={() =>
                       onSettingChange('frontCoverShowFooter', !draftSettings.frontCoverShowFooter)
                     }
-                    className="flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-md border border-[#d0d7de] bg-white cursor-pointer select-none hover:bg-[#f6f8fa] transition-colors"
+                    className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-md border border-[#d0d7de] bg-white cursor-pointer select-none hover:bg-[#f6f8fa] transition-colors min-h-[40px]"
                   >
-                    <span className="flex items-center gap-1.5 text-[11px] text-[#1f2328] font-medium truncate">
+                    <span className="flex items-center gap-1.5 text-xs text-[#1f2328] font-medium min-w-0 leading-snug">
                       <HorizontalRuleIcon size={13} className="text-[#656d76] shrink-0" />
-                      <span className="truncate">Footer</span>
+                      <span>Footer</span>
                     </span>
                     <MaterialToggle
                       id={`frontCoverShowFooter-${idSuffix}`}
@@ -469,7 +469,7 @@ export const CoverPageSection = React.memo(function CoverPageSection({
 
         {isBackCoverOpen && (
           <div className="space-y-2.5 pt-2.5 mt-2.5 border-t border-[#d0d7de]/70 animate-in fade-in duration-150">
-            <div className="grid grid-cols-2 gap-1.5">
+            <div className="grid grid-cols-1 xs:grid-cols-2 gap-1.5">
               <Button
                 type="button"
                 size="small"
@@ -566,7 +566,7 @@ export const CoverPageSection = React.memo(function CoverPageSection({
                   )}
                 </div>
 
-                <div className="grid grid-cols-2 gap-2 pt-2 border-t border-[#d0d7de]">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-[#d0d7de]">
                   <div
                     onClick={() =>
                       onSettingChange(
@@ -574,11 +574,11 @@ export const CoverPageSection = React.memo(function CoverPageSection({
                         draftSettings.backCoverShowQr === false ? true : false,
                       )
                     }
-                    className="flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-md border border-[#d0d7de] bg-white cursor-pointer select-none hover:bg-[#f6f8fa] transition-colors"
+                    className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-md border border-[#d0d7de] bg-white cursor-pointer select-none hover:bg-[#f6f8fa] transition-colors min-h-[40px]"
                   >
-                    <span className="flex items-center gap-1.5 text-[11px] text-[#1f2328] font-medium truncate">
+                    <span className="flex items-center gap-1.5 text-xs text-[#1f2328] font-medium min-w-0 leading-snug">
                       <DeviceMobileIcon size={13} className="text-[#656d76] shrink-0" />
-                      <span className="truncate">QR Code</span>
+                      <span>QR Code</span>
                     </span>
                     <MaterialToggle
                       id={`backCoverShowQr-${idSuffix}`}
@@ -592,11 +592,11 @@ export const CoverPageSection = React.memo(function CoverPageSection({
                     onClick={() =>
                       onSettingChange('backCoverShowFooter', !draftSettings.backCoverShowFooter)
                     }
-                    className="flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-md border border-[#d0d7de] bg-white cursor-pointer select-none hover:bg-[#f6f8fa] transition-colors"
+                    className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-md border border-[#d0d7de] bg-white cursor-pointer select-none hover:bg-[#f6f8fa] transition-colors min-h-[40px]"
                   >
-                    <span className="flex items-center gap-1.5 text-[11px] text-[#1f2328] font-medium truncate">
+                    <span className="flex items-center gap-1.5 text-xs text-[#1f2328] font-medium min-w-0 leading-snug">
                       <HorizontalRuleIcon size={13} className="text-[#656d76] shrink-0" />
-                      <span className="truncate">Footer</span>
+                      <span>Footer</span>
                     </span>
                     <MaterialToggle
                       id={`backCoverShowFooter-${idSuffix}`}

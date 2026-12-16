@@ -13,6 +13,7 @@ export interface TocBottomSheetProps {
   songs: Song[];
   settings: PrintSettings;
   isOpen: boolean;
+  isReadingMode?: boolean;
   onScrollTo: (id: string) => void;
   onClose: () => void;
 }
@@ -21,6 +22,7 @@ export const TocBottomSheet = memo(function TocBottomSheet({
   songs,
   settings,
   isOpen,
+  isReadingMode = false,
   onScrollTo,
   onClose,
 }: TocBottomSheetProps) {
@@ -58,6 +60,7 @@ export const TocBottomSheet = memo(function TocBottomSheet({
   }, [songs, search]);
 
   const showTocJump =
+    !isReadingMode &&
     settings.showTableOfContents !== false &&
     settings.showToc !== false &&
     settings.showIndex !== false;
@@ -75,7 +78,11 @@ export const TocBottomSheet = memo(function TocBottomSheet({
             />
           ) : undefined
         }
-        placeholder="Search song, artist, or page number..."
+        placeholder={
+          isReadingMode
+            ? 'Search song, artist, or song number...'
+            : 'Search song, artist, or page number...'
+        }
         value={search}
         onChange={(e) => {
           setSearch(e.target.value);
@@ -95,7 +102,8 @@ export const TocBottomSheet = memo(function TocBottomSheet({
         htmlFor="toc-goto-page-input"
         className="text-xs font-medium text-[#1f2328] whitespace-nowrap"
       >
-        Go to page <span className="text-[#656d76] tabular-nums">(1–{totalPages})</span>
+        {isReadingMode ? 'Go to song' : 'Go to page'}{' '}
+        <span className="text-[#656d76] tabular-nums">(1–{totalPages})</span>
       </label>
       <div className="flex items-center gap-1.5">
         <input
@@ -111,7 +119,7 @@ export const TocBottomSheet = memo(function TocBottomSheet({
             }
           }}
           className="w-16 px-2 py-1 text-xs border border-[#d0d7de] rounded-md font-mono tabular-nums bg-white text-[#1f2328] focus:border-[#0969da] focus:outline-none"
-          title={`Enter song page number (1 to ${totalPages})`}
+          title={`Enter ${isReadingMode ? 'song' : 'song page'} number (1 to ${totalPages})`}
         />
         <Button
           variant="primary"
@@ -149,8 +157,10 @@ export const TocBottomSheet = memo(function TocBottomSheet({
       title="Table of Contents & Jump"
       subtitle={
         <span className="tabular-nums">
-          {songs.length} {songs.length === 1 ? 'song' : 'songs'} · {totalPages}{' '}
-          {totalPages === 1 ? 'page' : 'pages'}
+          {songs.length} {songs.length === 1 ? 'song' : 'songs'} ·{' '}
+          {isReadingMode
+            ? 'Reading mode'
+            : `${totalPages} ${totalPages === 1 ? 'page' : 'pages'}`}
         </span>
       }
       icon={<BookIcon size={24} />}

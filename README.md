@@ -1,6 +1,6 @@
 # Kytario Print Customizer 🎸
 
-**Version:** 1.9.7  
+**Version:** 1.9.8  
 **License:** MIT  
 **Deployment:** [kytario-print-customizer.vercel.app](https://kytario-print-customizer.vercel.app)
 
@@ -10,11 +10,11 @@ A modern, high-performance web application designed to transform Kytario songboo
 
 ---
 
-## 🌟 What's New in v1.9.7
+## 🌟 What's New in v1.9.8
 
-- **Song Navigation Buttons (`<` and `>`)**: Added one-tap previous and next song navigation controls in the first row of the floating bottom toolbar (to the right of "Go to Top"), allowing quick sequential navigation through songs with auto-disabling at the ends.
-- **Material 3 Centered Bottom Toolbar**: Centered both rows of the floating bottom toolbar horizontally on mobile and small screens for a clean, balanced layout.
-- **Vercel Production Deployment**: Updated production deployment target and API proxy routes for [kytario-print-customizer.vercel.app](https://kytario-print-customizer.vercel.app).
+- **Redesigned Read Mode Button & Active State**: Replaced the view toggle icon with an intuitive eye icon (`EyeIcon`) and maintained the active blue state when in Reading mode.
+- **Enhanced Danger Button Contrast**: Standardized confirmation dialog danger buttons to display in clear red text and background styling by default with a subtle hover transition.
+- **Stabilized PDF Progress Bar & Modal Header**: Fixed progress bar visibility and width jumps during background PDF compilation, and streamlined the modal header for clean counter display.
 
 ### Carried over from v1.9.6
 

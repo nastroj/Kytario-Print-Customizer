@@ -53,13 +53,13 @@ export function UrlImportPanel({
   );
 
   return (
-    <div className="space-y-3 py-1" role="group" aria-label="Import from Kytario URL">
+    <div className="space-y-3" role="group" aria-label="Import from Kytario URL">
       <div>
         <label htmlFor="kytario-url-input" className="block text-xs font-semibold text-[#1f2328] mb-1">
-          Kytario Songbook Link or Code
+          Kytario songbook link or code
         </label>
-        <p className="text-[11px] text-[#656d76] mb-1.5">
-          Paste a public Kytario songbook link or its short code, then press Enter to import.
+        <p className="text-xs text-[#656d76] mb-2 leading-relaxed">
+          Paste a public Kytario link or short code and press Enter to import.
         </p>
         <input
           id="kytario-url-input"
@@ -75,7 +75,7 @@ export function UrlImportPanel({
           placeholder="https://kytario.com/... or songbook code"
           disabled={isProcessing}
           aria-busy={isProcessing}
-          className="w-full text-xs border border-[#d0d7de] rounded-md px-3 py-2 bg-white text-[#1f2328] placeholder-[#8c959f] focus:border-[#0969da] focus:outline-none focus:ring-1 focus:ring-[#0969da] disabled:opacity-60"
+          className="w-full text-xs sm:text-sm border border-[#d0d7de] rounded-md px-3 py-2 bg-white text-[#1f2328] placeholder-[#8c959f] focus:border-[#0969da] focus:outline-none focus:ring-1 focus:ring-[#0969da] disabled:opacity-60"
         />
       </div>
 

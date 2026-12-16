@@ -178,7 +178,7 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
             <ScreenNormalIcon size={15} className="text-[#0969da] shrink-0" />
             <span>Orientation</span>
           </label>
-          <div className="grid grid-cols-2 gap-1.5">
+          <div className="grid grid-cols-1 xs:grid-cols-2 gap-1.5">
             <Button
               type="button"
               id={`orientation-portrait-btn-${idSuffix}`}
@@ -228,8 +228,8 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
           <div className="flex items-center gap-2 min-w-0">
             <BookIcon size={16} className="text-[#0969da] shrink-0" />
             <div className="min-w-0">
-              <div className="text-xs font-semibold text-[#1f2328] truncate">Book Mode</div>
-              <div className="text-[11px] text-[#656d76] truncate">Facing-page layout</div>
+              <div className="text-xs font-semibold text-[#1f2328] leading-snug">Book Mode</div>
+              <div className="text-[11px] text-[#656d76] leading-snug">Facing-page layout</div>
             </div>
           </div>
           <MaterialToggle
@@ -256,7 +256,7 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
                 <span className="block text-xs font-semibold text-[#1f2328]">
                   Page Margins {draftSettings.bookMode ? '(Book)' : '(Standard)'}
                 </span>
-                <p className="text-[11px] text-[#656d76] leading-tight truncate tabular-nums mt-0.5">
+                <p className="text-[11px] text-[#656d76] leading-snug tabular-nums mt-0.5">
                   {draftSettings.bookMode
                     ? `Top ${draftSettings.pageMarginTop ?? 6} · Bottom ${draftSettings.pageMarginBottom ?? 6} · Inner ${draftSettings.pageMarginInner ?? 15} · Outer ${draftSettings.pageMarginOuter ?? 5} mm`
                     : `Top ${draftSettings.pageMarginTop ?? 6} · Bottom ${draftSettings.pageMarginBottom ?? 6} · Left ${draftSettings.pageMarginLeft ?? 5} · Right ${draftSettings.pageMarginRight ?? 5} mm`}
@@ -269,7 +269,7 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
           </div>
 
           {isMarginsOpen && (
-            <div className="grid grid-cols-2 gap-2.5 pt-2.5 border-t border-[#d0d7de] animate-in fade-in duration-100">
+            <div className="grid grid-cols-1 xs:grid-cols-2 gap-2.5 pt-2.5 border-t border-[#d0d7de] animate-in fade-in duration-100">
               <div className="min-w-0 space-y-1">
                 <label
                   htmlFor={`pageMarginTop-${idSuffix}`}
@@ -452,7 +452,7 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
 
       {/* Row 3: Table of Contents Sort Order & Grouping */}
       <div className="p-2.5 sm:p-3 bg-white rounded-md border border-[#d0d7de] space-y-2.5">
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
           <label
             htmlFor={`indexSortOrder-${idSuffix}`}
             className="text-xs font-semibold text-[#1f2328] flex items-center gap-2 shrink-0"
@@ -472,7 +472,7 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
         </div>
 
         {draftSettings.indexSortOrder === 'alphabetical' && (
-          <div className="pt-2 border-t border-[#d0d7de] flex items-center justify-between gap-2 flex-nowrap">
+          <div className="pt-2 border-t border-[#d0d7de] flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
             <div
               onClick={() =>
                 onSettingChange('tocAlphabeticalGrouping', !draftSettings.tocAlphabeticalGrouping)
@@ -515,7 +515,7 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
       </div>
 
       {/* Row 4: Page Numbers */}
-      <div className="min-h-[44px] px-2.5 sm:px-3 py-2 bg-white rounded-md border border-[#d0d7de] flex items-center justify-between gap-3 min-w-0">
+      <div className="min-h-[44px] px-2.5 sm:px-3 py-2 bg-white rounded-md border border-[#d0d7de] flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 min-w-0">
         <label
           htmlFor={`pageNumberPosition-${idSuffix}`}
           className="text-xs font-semibold text-[#1f2328] flex items-center gap-2 shrink-0"
@@ -551,8 +551,8 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
         <div className="flex items-center gap-2 min-w-0">
           <NoteIcon size={16} className="text-[#0969da] shrink-0" />
           <div className="min-w-0">
-            <div className="text-xs font-semibold text-[#1f2328] truncate">Chords</div>
-            <div className="text-[11px] text-[#656d76] truncate">
+            <div className="text-xs font-semibold text-[#1f2328] leading-snug">Chords</div>
+            <div className="text-[11px] text-[#656d76] leading-snug">
               Notation & diagrams above lyrics
             </div>
           </div>
@@ -576,8 +576,8 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
         <div className="flex items-center gap-2 min-w-0">
           <QuoteIcon size={16} className="text-[#0969da] shrink-0" />
           <div className="min-w-0">
-            <div className="text-xs font-semibold text-[#1f2328] truncate">Guide lines</div>
-            <div className="text-[11px] text-[#656d76] truncate">
+            <div className="text-xs font-semibold text-[#1f2328] leading-snug">Guide lines</div>
+            <div className="text-[11px] text-[#656d76] leading-snug">
               Vertical verse & chorus bars
             </div>
           </div>
@@ -603,7 +603,7 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
             <SparkleIcon size={16} className="text-[#0969da] shrink-0" />
             <div className="min-w-0">
               <span className="text-xs font-semibold text-[#1f2328] block">Smart Auto-scale</span>
-              <p className="text-[11px] text-[#656d76] leading-tight truncate tabular-nums mt-0.5">
+              <p className="text-[11px] text-[#656d76] leading-snug tabular-nums mt-0.5">
                 {draftSettings.smartFit
                   ? `On · Max ${maxFontCap}px · ${maxLineHeightCap}× · ${sectionMarginCap}px`
                   : 'Off · Fixed typography sizes'}
@@ -625,10 +625,10 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
 
         {isSmartFitOpen && (
           <div className="pt-2.5 p-3 bg-[#f6f8fa] rounded-md border border-[#d0d7de] space-y-2 animate-in fade-in duration-100">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <label
                 htmlFor={`max-font-${idSuffix}`}
-                className="flex items-center gap-1.5 text-xs font-medium text-[#1f2328] truncate"
+                className="flex items-center gap-1.5 text-xs font-medium text-[#1f2328] min-w-0 leading-snug"
               >
                 <TypographyIcon size={14} className="text-[#656d76] shrink-0" />
                 <span>Max Font Cap</span>
@@ -646,10 +646,10 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
               />
             </div>
 
-            <div className="pt-2 border-t border-[#d0d7de] flex items-center justify-between gap-2">
+            <div className="pt-2 border-t border-[#d0d7de] flex flex-wrap items-center justify-between gap-2">
               <label
                 htmlFor={`max-line-height-${idSuffix}`}
-                className="flex items-center gap-1.5 text-xs font-medium text-[#1f2328] truncate"
+                className="flex items-center gap-1.5 text-xs font-medium text-[#1f2328] min-w-0 leading-snug"
               >
                 <UnfoldIcon size={14} className="text-[#656d76] shrink-0" />
                 <span>Max Line Height</span>
@@ -667,10 +667,10 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
               />
             </div>
 
-            <div className="pt-2 border-t border-[#d0d7de] flex items-center justify-between gap-2">
+            <div className="pt-2 border-t border-[#d0d7de] flex flex-wrap items-center justify-between gap-2">
               <label
                 htmlFor={`section-margin-cap-${idSuffix}`}
-                className="flex items-center gap-1.5 text-xs font-medium text-[#1f2328] truncate"
+                className="flex items-center gap-1.5 text-xs font-medium text-[#1f2328] min-w-0 leading-snug"
               >
                 <SpacingLargeIcon size={14} className="text-[#656d76] shrink-0" />
                 <span>Section Margin Cap</span>

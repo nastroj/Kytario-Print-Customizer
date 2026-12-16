@@ -9,6 +9,32 @@
   --breakpoint-xs: 400px;
 }
 
+/* Primer Theme Tokens & ProgressBar Visibility */
+:root {
+  --bgColor-success-emphasis: #1f883d;
+  --bgColor-accent-emphasis: #0969da;
+  --progressBar-track-bgColor: #d0d7de;
+  --progressBar-track-borderColor: transparent;
+}
+
+/* Ensure Primer ProgressBar items have visible green fill with smooth transition */
+[data-component='ProgressBar.Item'] {
+  background-color: #1f883d !important;
+  transition: width 150ms ease-out !important;
+}
+
+[data-component='Button'][data-variant='danger'] {
+  color: #cf222e !important;
+  background-color: #ffebe9 !important;
+  border-color: rgba(255, 129, 130, 0.4) !important;
+}
+
+[data-component='Button'][data-variant='danger']:hover:not(:disabled) {
+  background-color: #ffd8d5 !important;
+  border-color: rgba(255, 129, 130, 0.7) !important;
+  color: #a40e26 !important;
+}
+
 /* Sleek Modern Scrollbars */
 ::-webkit-scrollbar {
   width: 6px;

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useCallback } from 'react';
 import {
   GlobeIcon,
   PasteIcon,
@@ -12,44 +12,85 @@ interface ImportTabsProps {
   onTabChange: (tab: ImportTabId) => void;
 }
 
+const IMPORT_TABS = [
+  { id: 'url' as const, label: 'Kytario URL', icon: GlobeIcon, panelId: 'import-panel-url' },
+  { id: 'paste' as const, label: 'Paste JSON', icon: PasteIcon, panelId: 'import-panel-paste' },
+  { id: 'upload' as const, label: 'File / ZIP', icon: FileZipIcon, panelId: 'import-panel-upload' },
+];
+
 /**
- * GitHub Primer style tabs for selecting the songbook import method.
+ * Clean GitHub Primer underline tab navigation for selecting the songbook import method.
+ * Equal-width items fit cleanly on narrow mobile viewports without overflow or horizontal scroll.
  */
 export function ImportTabs({ activeTab, onTabChange }: ImportTabsProps) {
-  const tabs = [
-    { id: 'url' as const, label: 'Kytario URL', icon: GlobeIcon, panelId: 'import-panel-url' },
-    { id: 'paste' as const, label: 'Paste JSON', icon: PasteIcon, panelId: 'import-panel-paste' },
-    { id: 'upload' as const, label: 'File / ZIP', icon: FileZipIcon, panelId: 'import-panel-upload' },
-  ];
+  const handleKeyDown = useCallback(
+    (e: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
+      let nextIndex: number | null = null;
+      if (e.key === 'ArrowRight') {
+        nextIndex = (index + 1) % IMPORT_TABS.length;
+      } else if (e.key === 'ArrowLeft') {
+        nextIndex = (index - 1 + IMPORT_TABS.length) % IMPORT_TABS.length;
+      } else if (e.key === 'Home') {
+        nextIndex = 0;
+      } else if (e.key === 'End') {
+        nextIndex = IMPORT_TABS.length - 1;
+      }
+
+      if (nextIndex !== null) {
+        e.preventDefault();
+        const nextTab = IMPORT_TABS[nextIndex];
+        onTabChange(nextTab.id);
+        document.getElementById(`import-tab-${nextTab.id}`)?.focus();
+      }
+    },
+    [onTabChange],
+  );
 
   return (
-    <nav
-      aria-label="Songbook import method"
-      className="flex border-b border-[#d0d7de] w-full"
-    >
-      {tabs.map((tab) => {
-        const Icon = tab.icon;
-        const isActive = activeTab === tab.id;
-        return (
-          <button
-            key={tab.id}
-            id={`import-tab-${tab.id}`}
-            type="button"
-            role="tab"
-            aria-selected={isActive}
-            aria-controls={tab.panelId}
-            onClick={() => onTabChange(tab.id)}
-            className={`flex-1 flex items-center justify-center gap-2 py-2.5 px-3 text-xs font-medium border-b-2 transition-all cursor-pointer select-none ${
-              isActive
-                ? 'border-[#0969da] text-[#1f2328] font-semibold bg-white'
-                : 'border-transparent text-[#656d76] hover:text-[#1f2328] hover:border-[#d0d7de] bg-transparent'
-            }`}
-          >
-            <Icon size={16} className={isActive ? 'text-[#0969da]' : 'text-[#656d76]'} />
-            <span className="truncate">{tab.label}</span>
-          </button>
-        );
-      })}
-    </nav>
+    <div className="border-b border-[#d0d7de]">
+      <div
+        role="tablist"
+        aria-label="Songbook import method"
+        className="flex w-full -mb-px"
+      >
+        {IMPORT_TABS.map((tab, index) => {
+          const Icon = tab.icon;
+          const isSelected = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              id={`import-tab-${tab.id}`}
+              aria-selected={isSelected}
+              aria-controls={tab.panelId}
+              tabIndex={isSelected ? 0 : -1}
+              onClick={() => onTabChange(tab.id)}
+              onKeyDown={(e) => handleKeyDown(e, index)}
+              className={`relative flex-1 min-w-0 inline-flex items-center justify-center gap-1.5 px-2 sm:px-3 py-2.5 text-xs sm:text-sm rounded-t-md transition-colors cursor-pointer select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#0969da] ${
+                isSelected
+                  ? 'font-semibold text-[#1f2328]'
+                  : 'font-normal text-[#656d76] hover:text-[#1f2328] hover:bg-[#f6f8fa]'
+              }`}
+            >
+              <Icon
+                size={15}
+                aria-hidden="true"
+                className={`shrink-0 transition-colors ${
+                  isSelected ? 'text-[#1f2328]' : 'text-[#656d76]'
+                }`}
+              />
+              <span className="truncate">{tab.label}</span>
+              {isSelected && (
+                <span
+                  aria-hidden="true"
+                  className="absolute inset-x-0 bottom-0 h-[2px] bg-[#fd8c73] rounded-full"
+                />
+              )}
+            </button>
+          );
+        })}
+      </div>
+    </div>
   );
 }

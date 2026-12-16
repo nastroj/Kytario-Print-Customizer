@@ -19,6 +19,7 @@ import {
   SongSection,
   ParsedLine,
   ChordChunk,
+  WordChordGroup,
   getPageMargins,
   getLogicalPageMetrics,
   MM_TO_PX,
@@ -33,6 +34,7 @@ interface UseSmartFitParams {
   settings: PrintSettings;
   hasTitle: boolean;
   hasArtist: boolean;
+  disabled?: boolean;
 }
 
 export interface UseSmartFitResult {
@@ -43,6 +45,14 @@ export interface UseSmartFitResult {
   columnPlan: ColumnBalancePlan;
   availColH: number;
 }
+
+const DISABLED_COLUMN_PLAN: ColumnBalancePlan = {
+  colCount: 1,
+  isMultiColumn: false,
+  sections: [],
+  orphanPrevented: false,
+  strategy: 'single-column',
+};
 
 /**
  * Custom song rendering hook for smartFit auto-scaling and smart column balancing.
@@ -57,14 +67,17 @@ export function useSmartFit({
   settings,
   hasTitle,
   hasArtist,
+  disabled = false,
 }: UseSmartFitParams): UseSmartFitResult {
   // Compute analytical scale by summing line heights, chords, empty line buffers, and section margins
   const scale = useMemo(() => {
+    if (disabled) return 1;
     return computeSmartFitScale(sections, settings, hasTitle, hasArtist);
-  }, [sections, settings, hasTitle, hasArtist]);
+  }, [disabled, sections, settings, hasTitle, hasArtist]);
 
   // Compute available column height for smart balancing
   const availColH = useMemo(() => {
+    if (disabled) return 600;
     const metrics = getLogicalPageMetrics(settings);
     const totalPxHeight = metrics.logicalHeightPx;
     const margins = getPageMargins(settings);
@@ -74,17 +87,22 @@ export function useSmartFit({
     const titleBlockH =
       (hasTitle ? titleSize * 1.25 : 0) + (hasArtist ? artistSize * 1.25 : 0) + 18;
     return Math.max(100, totalPxHeight - paddingY - titleBlockH - 24);
-  }, [settings, hasTitle, hasArtist]);
+  }, [disabled, settings, hasTitle, hasArtist]);
 
   // Smart Column Balancing: prevents lone lines / orphans at top of new column
   const columnPlan = useMemo(() => {
+    if (disabled) return DISABLED_COLUMN_PLAN;
     return computeSmartColumnBalance(sections, settings, availColH, scale);
-  }, [sections, settings, availColH, scale]);
+  }, [disabled, sections, settings, availColH, scale]);
 
   const baseLyricsSize = Number(settings.lyricsFontSize) || 12;
   const baseChordsSize = Number(settings.chordsFontSize) || 12;
-  const chosenLyricsFontSize = Math.round(baseLyricsSize * scale * 10) / 10;
-  const chosenChordsFontSize = Math.round(baseChordsSize * scale * 10) / 10;
+  const chosenLyricsFontSize = disabled
+    ? baseLyricsSize
+    : Math.round(baseLyricsSize * scale * 10) / 10;
+  const chosenChordsFontSize = disabled
+    ? baseChordsSize
+    : Math.round(baseChordsSize * scale * 10) / 10;
 
   return {
     scale,
@@ -106,6 +124,7 @@ interface WordChordGroupViewProps {
   fontFamily?: string;
   lyricsItalic?: boolean;
   chordsItalic?: boolean;
+  readingMode?: boolean;
 }
 
 let globalFontsReady =
@@ -147,6 +166,7 @@ const WordChordGroupView = memo(function WordChordGroupView({
   fontFamily,
   lyricsItalic,
   chordsItalic,
+  readingMode = false,
 }: WordChordGroupViewProps) {
   const chordRowRef = useRef<HTMLDivElement | null>(null);
   const textSpanRef = useRef<HTMLSpanElement | null>(null);
@@ -192,6 +212,10 @@ const WordChordGroupView = memo(function WordChordGroupView({
     const chordEls = chordRowEl.querySelectorAll<HTMLSpanElement>(':scope > [data-chord-item]');
     const placerEls = textEl.querySelectorAll<HTMLSpanElement>(':scope > [data-chord-placer]');
 
+    const baseLyricsPx = readingMode
+      ? parseFloat(getComputedStyle(textEl).fontSize) || lyricsFontSize || 18
+      : 1;
+
     let r = 0;
     const nextMargins: number[] = [];
     for (let k = 0; k < chordItems.length; k++) {
@@ -203,20 +227,28 @@ const WordChordGroupView = memo(function WordChordGroupView({
       }
       const targetLeft = placerEl.offsetLeft;
       const marginLeft = targetLeft > r ? targetLeft - r : 0;
-      nextMargins.push(marginLeft);
+      nextMargins.push(
+        readingMode ? Math.round((marginLeft / baseLyricsPx) * 10000) / 10000 : marginLeft,
+      );
       r += marginLeft + chordEl.offsetWidth;
     }
 
+    const tolerance = readingMode ? 0.01 : 0.25;
     setMargins((prev) => {
       if (
         prev.length === nextMargins.length &&
-        prev.every((val, idx) => Math.abs(val - nextMargins[idx]) < 0.25)
+        prev.every((val, idx) => Math.abs(val - nextMargins[idx]) < tolerance)
       ) {
         return prev;
       }
       return nextMargins;
     });
-  }, [chordItems.length, combinedText]);
+  }, [chordItems.length, combinedText, readingMode, lyricsFontSize]);
+
+  // In Reading Mode, margins are stored as ratios relative to --lyrics-size, so A-/A+
+  // scales chords proportionally via CSS without triggering forced layout reflows.
+  const measureLyricsDep = readingMode ? 0 : lyricsFontSize;
+  const measureChordsDep = readingMode ? 0 : chordsFontSize;
 
   useLayoutEffect(() => {
     measureAndAlign();
@@ -226,8 +258,8 @@ const WordChordGroupView = memo(function WordChordGroupView({
     showChords,
     isLastInLine,
     computedScale,
-    lyricsFontSize,
-    chordsFontSize,
+    measureLyricsDep,
+    measureChordsDep,
     fontFamily,
     lyricsItalic,
     chordsItalic,
@@ -250,12 +282,17 @@ const WordChordGroupView = memo(function WordChordGroupView({
         >
           {chordItems.map((item, k) => {
             const isVeryLastChord = isLastInLine && k === chordItems.length - 1;
+            const marginStyle = margins[k]
+              ? readingMode
+                ? `calc(${margins[k]} * var(--lyrics-size))`
+                : `${margins[k]}px`
+              : undefined;
             return (
               <span
                 key={k}
                 data-chord-item={k}
-                className={`font-bold leading-none song-chord select-text inline-block whitespace-nowrap ${
-                  isVeryLastChord ? 'pr-0' : 'pr-1.5'
+                className={`font-bold leading-none song-chord select-text inline-block whitespace-nowrap mb-0 ${
+                  isVeryLastChord ? 'pr-0' : readingMode ? 'pr-[0.35em]' : 'pr-1.5'
                 }`}
                 style={{
                   color: 'var(--chords-color)',
@@ -263,7 +300,7 @@ const WordChordGroupView = memo(function WordChordGroupView({
                   fontStyle: 'var(--chords-font-style)',
                   lineHeight: 1,
                   minHeight: 'calc(var(--song-scale, 1) * var(--chords-size))',
-                  marginLeft: margins[k] ? `${margins[k]}px` : undefined,
+                  marginLeft: marginStyle,
                 }}
               >
                 {item.chord}
@@ -322,10 +359,46 @@ interface SongDisplayProps {
   docPageIndex?: number;
   settings: PrintSettings;
   isDebugMode?: boolean;
+  readingMode?: boolean;
+  readingFontSize?: number;
 }
 
 const DEFAULT_LINE_COLOR = '#a1a1aa';
 const DEFAULT_REFRAIN_LINE_COLOR = '#2563eb';
+
+/**
+ * In Reading Mode, splits unbreakable multi-word chunks into individual word tokens
+ * so flex-wrap lines break naturally at word boundaries and every word shares
+ * a single uniform baseline height without overflowing or wrapping mid-block.
+ */
+function expandReadingWordGroups(groups: WordChordGroup[]): WordChordGroup[] {
+  const expanded: WordChordGroup[] = [];
+  for (const group of groups) {
+    if (group.chunks.length !== 1) {
+      expanded.push(group);
+      continue;
+    }
+    const chunk = group.chunks[0];
+    if (chunk.isSectionRef || !chunk.text) {
+      expanded.push(group);
+      continue;
+    }
+    const tokens = chunk.text.match(/\S+\s*|\s+/g);
+    if (!tokens || tokens.length <= 1) {
+      expanded.push(group);
+      continue;
+    }
+    for (let tIdx = 0; tIdx < tokens.length; tIdx++) {
+      const tokenChord = tIdx === 0 ? chunk.chord : null;
+      expanded.push({
+        chunks: [{ chord: tokenChord, text: tokens[tIdx] }],
+        hasChords: Boolean(tokenChord),
+        isMultiChunkWord: false,
+      });
+    }
+  }
+  return expanded;
+}
 
 export const SongDisplay = memo(function SongDisplay({
   song,
@@ -333,6 +406,8 @@ export const SongDisplay = memo(function SongDisplay({
   docPageIndex,
   settings,
   isDebugMode = false,
+  readingMode = false,
+  readingFontSize,
 }: SongDisplayProps) {
   const {
     title,
@@ -374,17 +449,33 @@ export const SongDisplay = memo(function SongDisplay({
 
   // Hook handles vertical height calculation, line/chord/buffer summing, upscale for short songs,
   // min readability constraint, & smart column balancing with orphan prevention
-  const {
-    scale: computedScale,
-    chosenLyricsFontSize,
-    columnPlan,
-    availColH,
-  } = useSmartFit({
+  const smartFitResult = useSmartFit({
     sections,
     settings,
     hasTitle: Boolean(title),
     hasArtist: hasSubtitle,
+    disabled: readingMode,
   });
+
+  const hasExplicitReadingSize = readingMode && readingFontSize !== undefined;
+  const safeReadingSize = Math.max(12, Math.min(32, Number(readingFontSize) || 18));
+  const effectiveLyricsSize = readingMode ? safeReadingSize : Number(settings.lyricsFontSize) || 12;
+  const effectiveChordsSize = readingMode
+    ? Math.max(11, Math.round(safeReadingSize * 0.9))
+    : Number(settings.chordsFontSize) || 12;
+  const effectiveTitleSize = readingMode
+    ? Math.round(safeReadingSize * 1.35)
+    : Number(settings.titleFontSize) || 16;
+  const effectiveArtistSize = readingMode
+    ? Math.round(safeReadingSize * 0.95)
+    : Number(settings.artistFontSize) || 16;
+
+  const computedScale = readingMode ? 1 : smartFitResult.scale;
+  const chosenLyricsFontSize = readingMode
+    ? safeReadingSize
+    : smartFitResult.chosenLyricsFontSize;
+  const columnPlan = readingMode ? DISABLED_COLUMN_PLAN : smartFitResult.columnPlan;
+  const availColH = smartFitResult.availColH;
 
   const debugStats = useMemo(() => {
     if (!isDebugMode) return null;
@@ -399,16 +490,21 @@ export const SongDisplay = memo(function SongDisplay({
   }, [isDebugMode, text, chosenLyricsFontSize, computedScale]);
 
   const colCount = useMemo(() => {
+    if (readingMode) return 1;
     return getOptimalColumnCount(sections, settings);
-  }, [sections, settings]);
+  }, [readingMode, sections, settings]);
 
   const columns = useMemo(() => {
+    if (readingMode) {
+      return [{ startIndex: 0, columnSections: sections }];
+    }
     return partitionSectionsIntoColumns(sections, columnPlan, colCount);
-  }, [sections, columnPlan, colCount]);
+  }, [readingMode, sections, columnPlan, colCount]);
 
   const sectionFillingPlan = useMemo(() => {
+    if (readingMode) return null;
     return computeSmartSectionFilling(columns, settings, availColH, computedScale);
-  }, [columns, settings, availColH, computedScale]);
+  }, [readingMode, columns, settings, availColH, computedScale]);
 
   const hasAnyMarkers = useMemo(() => {
     return sections.some((s) => Boolean(s.marker && s.marker.trim()));
@@ -429,6 +525,9 @@ export const SongDisplay = memo(function SongDisplay({
   }, [sections, hasAnyMarkers]);
 
   const lineMargin = useMemo(() => {
+    if (readingMode) {
+      return Math.max(6, Math.round(safeReadingSize * 0.35));
+    }
     return computeSmartFitLineMargin(
       sections,
       settings,
@@ -436,45 +535,87 @@ export const SongDisplay = memo(function SongDisplay({
       hasSubtitle,
       computedScale,
     );
-  }, [sections, settings, computedScale, title, hasSubtitle]);
+  }, [readingMode, safeReadingSize, sections, settings, computedScale, title, hasSubtitle]);
 
-  const dynamicStyles = useMemo(
-    () =>
-      ({
-        '--title-color': settings.titleColor,
-        '--artist-color': settings.artistColor,
-        '--lyrics-color': settings.lyricsColor,
-        '--chords-color': settings.chordsColor,
-        '--marker-color': settings.markerColor,
-        '--section-line-color': settings.sectionLineColor || DEFAULT_LINE_COLOR,
-        '--refrain-line-color':
-          settings.refrainLineColor || settings.chordsColor || DEFAULT_REFRAIN_LINE_COLOR,
-        '--songbook-font-family': getFontFamilyStack(settings.fontFamily),
-        '--title-size': `${settings.titleFontSize}px`,
-        '--artist-size': `${settings.artistFontSize}px`,
-        '--lyrics-size': `${settings.lyricsFontSize}px`,
-        '--chords-size': `${settings.chordsFontSize}px`,
-        '--lyrics-font-style': settings.lyricsItalic ? 'italic' : 'normal',
-        '--chords-font-style': settings.chordsItalic ? 'italic' : 'normal',
-        '--song-scale': computedScale.toString(),
-        '--marker-width': markerColWidth,
-        '--line-margin': `${lineMargin}px`,
-        '--section-padding-left': '0.20rem',
-        '--section-separator-color':
-          settings.sectionSeparatorColor || settings.separatorLineColor || '#e4e4e7',
-        fontFamily: 'var(--songbook-font-family)',
-      }) as React.CSSProperties,
-    [settings, computedScale, markerColWidth, lineMargin],
-  );
+  const dynamicStyles = useMemo(() => {
+    const titleSizeVal = readingMode
+      ? hasExplicitReadingSize
+        ? `${effectiveTitleSize}px`
+        : 'var(--reading-title-size, 24px)'
+      : `${effectiveTitleSize}px`;
+    const artistSizeVal = readingMode
+      ? hasExplicitReadingSize
+        ? `${effectiveArtistSize}px`
+        : 'var(--reading-artist-size, 17px)'
+      : `${effectiveArtistSize}px`;
+    const lyricsSizeVal = readingMode
+      ? hasExplicitReadingSize
+        ? `${effectiveLyricsSize}px`
+        : 'var(--reading-lyrics-size, 18px)'
+      : `${effectiveLyricsSize}px`;
+    const chordsSizeVal = readingMode
+      ? hasExplicitReadingSize
+        ? `${effectiveChordsSize}px`
+        : 'var(--reading-chords-size, 16.2px)'
+      : `${effectiveChordsSize}px`;
+    const lineMarginVal = readingMode
+      ? hasExplicitReadingSize
+        ? `${lineMargin}px`
+        : 'var(--reading-line-margin, 6px)'
+      : `${lineMargin}px`;
+    const sectionGapVal = readingMode
+      ? hasExplicitReadingSize
+        ? `${Math.max(14, Math.round(safeReadingSize * 0.95))}px`
+        : 'var(--reading-section-gap-var, 17px)'
+      : undefined;
+
+    return {
+      '--title-color': settings.titleColor,
+      '--artist-color': settings.artistColor,
+      '--lyrics-color': settings.lyricsColor,
+      '--chords-color': settings.chordsColor,
+      '--marker-color': settings.markerColor,
+      '--section-line-color': settings.sectionLineColor || DEFAULT_LINE_COLOR,
+      '--refrain-line-color':
+        settings.refrainLineColor || settings.chordsColor || DEFAULT_REFRAIN_LINE_COLOR,
+      '--songbook-font-family': getFontFamilyStack(settings.fontFamily),
+      '--title-size': titleSizeVal,
+      '--artist-size': artistSizeVal,
+      '--lyrics-size': lyricsSizeVal,
+      '--chords-size': chordsSizeVal,
+      '--lyrics-font-style': settings.lyricsItalic ? 'italic' : 'normal',
+      '--chords-font-style': settings.chordsItalic ? 'italic' : 'normal',
+      '--song-scale': computedScale.toString(),
+      '--marker-width': markerColWidth,
+      '--line-margin': lineMarginVal,
+      ...(sectionGapVal ? { '--reading-section-gap': sectionGapVal } : {}),
+      '--section-padding-left': readingMode ? '0.5rem' : '0.20rem',
+      '--section-separator-color':
+        settings.sectionSeparatorColor || settings.separatorLineColor || '#e4e4e7',
+      fontFamily: 'var(--songbook-font-family)',
+    } as React.CSSProperties;
+  }, [
+    settings,
+    readingMode,
+    hasExplicitReadingSize,
+    safeReadingSize,
+    effectiveTitleSize,
+    effectiveArtistSize,
+    effectiveLyricsSize,
+    effectiveChordsSize,
+    computedScale,
+    markerColWidth,
+    lineMargin,
+  ]);
 
   const {
     showChords,
-    lyricsFontSize,
-    chordsFontSize,
     fontFamily,
     lyricsItalic,
     chordsItalic,
   } = settings;
+  const lyricsFontSize = effectiveLyricsSize;
+  const chordsFontSize = effectiveChordsSize;
 
   const renderSongLine = useCallback(
     (lineData: ParsedLine, i: number, firstNonEmptyIndex: number, secMarker: string) => {
@@ -488,40 +629,80 @@ export const SongDisplay = memo(function SongDisplay({
         !chunks ||
         !chunks.some((c) => c.text && c.text.trim().length > 0 && !c.isSectionRef);
 
-      const lineStyle = {
-        gridTemplateColumns: hasAnyMarkers ? 'var(--marker-width) 1fr' : '1fr',
-        fontSize: 'calc(var(--song-scale, 1) * var(--lyrics-size))',
-        minHeight: isRep
-          ? 'calc(var(--song-scale, 1) * (var(--chords-size) + 4px))'
-          : hasChords && showChords
-            ? 'calc(var(--song-scale, 1) * (var(--chords-size) + var(--lyrics-size) + 4px))'
-            : 'calc(var(--song-scale, 1) * (var(--lyrics-size) + 4px))',
-      } as React.CSSProperties;
+      const lineStyle = readingMode
+        ? ({
+            paddingLeft: hasAnyMarkers ? 'var(--marker-width)' : undefined,
+            fontSize: 'calc(var(--song-scale, 1) * var(--lyrics-size))',
+            minHeight: isRep
+              ? 'calc(var(--song-scale, 1) * (var(--chords-size) + 4px))'
+              : hasChords && showChords
+                ? 'calc(var(--song-scale, 1) * (var(--chords-size) + var(--lyrics-size) + 4px))'
+                : 'calc(var(--song-scale, 1) * (var(--lyrics-size) + 4px))',
+          } as React.CSSProperties)
+        : ({
+            gridTemplateColumns: hasAnyMarkers ? 'var(--marker-width) 1fr' : '1fr',
+            fontSize: 'calc(var(--song-scale, 1) * var(--lyrics-size))',
+            minHeight: isRep
+              ? 'calc(var(--song-scale, 1) * (var(--chords-size) + 4px))'
+              : hasChords && showChords
+                ? 'calc(var(--song-scale, 1) * (var(--chords-size) + var(--lyrics-size) + 4px))'
+                : 'calc(var(--song-scale, 1) * (var(--lyrics-size) + 4px))',
+          } as React.CSSProperties);
 
-      const wordGroups = isRep ? null : groupWordChordChunks(chunks);
+      const rawWordGroups = isRep ? null : groupWordChordChunks(chunks);
+      const wordGroups =
+        rawWordGroups && readingMode ? expandReadingWordGroups(rawWordGroups) : rawWordGroups;
 
       return (
         <div
           key={i}
-          className={`relative song-line grid items-end ${isChordsOnly ? 'mb-0' : 'mb-[var(--line-margin)]'}`}
+          className={`relative song-line ${readingMode ? 'block' : 'grid items-end'} ${isChordsOnly ? 'mb-0' : 'mb-[var(--line-margin)]'}`}
           style={lineStyle}
         >
-          <div className="flex items-baseline justify-end pr-1">
-            {isFirstNonEmpty && secMarker && (
-              <>
-                <div className="leading-none song-marker select-none">
-                  {secMarker.replace(/^\[(.*)\]$/, '$1')}
-                </div>
-                <div className="leading-none song-lyric w-0 overflow-hidden opacity-0 select-none">
-                  X
-                </div>
-              </>
-            )}
-          </div>
+          {!readingMode && hasAnyMarkers && (
+            <div className="flex items-baseline justify-end pr-1">
+              {isFirstNonEmpty && secMarker && (
+                <>
+                  <div className="leading-none song-marker select-none">
+                    {secMarker.replace(/^\[(.*)\]$/, '$1')}
+                  </div>
+                  <div className="leading-none song-lyric w-0 opacity-0 pointer-events-none select-none">
+                    {'\u200B'}
+                  </div>
+                </>
+              )}
+            </div>
+          )}
 
           <div
-            className={`flex flex-wrap ${isRep ? 'items-baseline gap-x-2 py-0.5' : 'items-end'}`}
+            className={`flex flex-wrap ${readingMode ? 'gap-y-1.5 ' : ''}${isRep ? 'items-baseline gap-x-2 py-0.5' : 'items-end'}`}
           >
+            {readingMode && hasAnyMarkers && isFirstNonEmpty && secMarker && (
+              <div
+                className={`w-0 shrink-0 overflow-visible flex items-baseline justify-end select-none ${isRep ? '-mr-2' : ''}`}
+                style={{
+                  minHeight: 'calc(var(--song-scale, 1) * var(--lyrics-size))',
+                }}
+              >
+                <div
+                  className="flex items-baseline justify-end pr-1 shrink-0"
+                  style={{ width: 'var(--marker-width)' }}
+                >
+                  <div className="leading-none song-marker select-none">
+                    {secMarker.replace(/^\[(.*)\]$/, '$1')}
+                  </div>
+                  <div
+                    className="leading-none song-lyric w-0 opacity-0 pointer-events-none select-none"
+                    style={{
+                      minHeight: 'calc(var(--song-scale, 1) * var(--lyrics-size))',
+                      lineHeight: 1,
+                    }}
+                  >
+                    {'\u200B'}
+                  </div>
+                </div>
+              </div>
+            )}
             {isRep
               ? chunks.map((chunk, j) => {
                   const isSectionRef = chunk.isSectionRef;
@@ -599,6 +780,7 @@ export const SongDisplay = memo(function SongDisplay({
                         fontFamily={fontFamily}
                         lyricsItalic={lyricsItalic}
                         chordsItalic={chordsItalic}
+                        readingMode={readingMode}
                       />
                     );
                   }
@@ -620,7 +802,9 @@ export const SongDisplay = memo(function SongDisplay({
                     >
                       {hasChord && (
                         <div
-                          className={`font-bold leading-none song-chord select-text mb-0 ${isLastGroup ? 'pr-0' : 'pr-1.5'}`}
+                          className={`font-bold leading-none song-chord select-text mb-0 ${
+                            isLastGroup ? 'pr-0' : readingMode ? 'pr-[0.35em]' : 'pr-1.5'
+                          }`}
                           style={{
                             color: 'var(--chords-color)',
                             fontSize: 'calc(var(--song-scale, 1) * var(--chords-size))',
@@ -634,7 +818,7 @@ export const SongDisplay = memo(function SongDisplay({
                       )}
                       {shouldRenderLyric && (
                         <div
-                          className={`select-text ${isSectionRef ? 'song-marker font-semibold' : 'leading-none song-lyric'}`}
+                          className={`select-text leading-none ${isSectionRef ? 'song-marker font-semibold flex items-baseline' : 'song-lyric'}`}
                           style={{
                             color: isSectionRef ? 'var(--marker-color)' : undefined,
                             fontStyle: !isSectionRef ? 'var(--lyrics-font-style)' : 'normal',
@@ -643,23 +827,35 @@ export const SongDisplay = memo(function SongDisplay({
                           }}
                         >
                           {isSectionRef ? (
-                            <span
-                              className={`inline-block px-1 rounded-sm transition-all duration-300 ${chunk.targetSectionIndex !== undefined ? 'cursor-pointer hover:bg-blue-100 text-blue-600 font-bold' : 'opacity-80'}`}
-                              onClick={(e) => {
-                                if (chunk.targetSectionIndex !== undefined) {
-                                  e.preventDefault();
-                                  e.stopPropagation();
-                                  handleRefClick(chunk.targetSectionIndex);
+                            <>
+                              <span
+                                className={`inline-block px-1 rounded-sm transition-all duration-300 leading-none ${chunk.targetSectionIndex !== undefined ? 'cursor-pointer hover:bg-blue-100 text-blue-600 font-bold' : 'opacity-80'}`}
+                                onClick={(e) => {
+                                  if (chunk.targetSectionIndex !== undefined) {
+                                    e.preventDefault();
+                                    e.stopPropagation();
+                                    handleRefClick(chunk.targetSectionIndex);
+                                  }
+                                }}
+                                title={
+                                  chunk.targetSectionIndex !== undefined
+                                    ? `Jump to section ${chunk.text.replace(/^\[(.*)\]$/, '$1')}`
+                                    : undefined
                                 }
-                              }}
-                              title={
-                                chunk.targetSectionIndex !== undefined
-                                  ? `Jump to section ${chunk.text.replace(/^\[(.*)\]$/, '$1')}`
-                                  : undefined
-                              }
-                            >
-                              {`[${chunk.text.replace(/^\[(.*)\]$/, '$1').trim()}]`}
-                            </span>
+                              >
+                                {`[${chunk.text.replace(/^\[(.*)\]$/, '$1').trim()}]`}
+                              </span>
+                              <span
+                                className="leading-none song-lyric w-0 opacity-0 pointer-events-none select-none inline-block"
+                                style={{
+                                  minHeight: 'calc(var(--song-scale, 1) * var(--lyrics-size))',
+                                  lineHeight: 1,
+                                }}
+                                aria-hidden="true"
+                              >
+                                {'\u200B'}
+                              </span>
+                            </>
                           ) : hasActualText && !isWhitespaceOnly ? (
                             chunk.text
                           ) : isWhitespaceOnly ? (
@@ -702,6 +898,7 @@ export const SongDisplay = memo(function SongDisplay({
       computedScale,
       hasAnyMarkers,
       handleRefClick,
+      readingMode,
     ],
   );
 
@@ -725,14 +922,23 @@ export const SongDisplay = memo(function SongDisplay({
           ? 'right-0 print:!right-0 print:!left-auto'
           : 'left-0 print:!left-0 print:!right-auto';
 
+  const songCapoMeta = useMemo(() => {
+    if (!readingMode) return [];
+    const parts: string[] = [];
+    if (song.capo !== undefined && song.capo !== '' && Number(song.capo) > 0) {
+      parts.push(`Capo ${song.capo}`);
+    }
+    return parts;
+  }, [readingMode, song.capo]);
+
   return (
     <div
       ref={containerRef}
       style={dynamicStyles}
-      className="relative flex-1 flex flex-col h-full song-display-root"
+      className={`relative flex flex-col song-display-root ${readingMode ? 'w-full min-w-0' : 'flex-1 h-full'}`}
     >
-      {/* Page / Song Number Badge on top */}
-      {settings.pageNumberPosition !== 'none' && (
+      {/* Page / Song Number Badge on top (Print layout) */}
+      {!readingMode && settings.pageNumberPosition !== 'none' && (
         <div
           className={`song-page-number-badge absolute top-0 ${badgePositionClass} bg-zinc-800 text-white font-bold rounded-[5px] flex items-center justify-center select-none z-10 print:border print:border-black`}
           style={{ width: '26px', height: '26px', fontSize: '12px' }}
@@ -751,7 +957,7 @@ export const SongDisplay = memo(function SongDisplay({
         </div>
       )}
 
-      {isDebugMode && debugStats && (
+      {isDebugMode && !readingMode && debugStats && (
         <div
           className="absolute bottom-0 right-0 bg-amber-500/10 text-amber-700 border border-amber-500/30 rounded px-2 py-0.5 text-[11px] font-mono select-none print:hidden flex items-center gap-1.5 z-10"
           title={`Total Lines: ${debugStats.totalLines} (raw: ${debugStats.rawLines}), Font: ${debugStats.chosenSize}px (Scale: ${debugStats.scale}x)`}
@@ -763,25 +969,69 @@ export const SongDisplay = memo(function SongDisplay({
         </div>
       )}
 
-      <div className="text-center mb-5 sm:mb-6 px-8 shrink-0 song-title-block">
-        <h2
-          className="font-bold leading-tight song-title-text"
-          style={{ color: 'var(--title-color)', fontSize: 'var(--title-size)' }}
-        >
-          {title}
-          {inlineSuffix && (
-            <span
-              className="font-bold song-artist-text"
-              style={{ color: 'var(--artist-color)', fontSize: 'var(--artist-size)' }}
-            >
-              {inlineSuffix}
-            </span>
+      {readingMode ? (
+        <header className="mb-2.5 shrink-0 song-title-block flex items-start justify-between gap-2.5">
+          <h2
+            className="font-bold leading-tight song-title-text flex-1 min-w-0"
+            style={{
+              color: 'var(--title-color)',
+              fontSize: 'var(--title-size)',
+            }}
+          >
+            <span>{title}</span>
+            {inlineSuffix && (
+              <span
+                className="font-semibold song-artist-text"
+                style={{ color: 'var(--artist-color)', fontSize: 'var(--artist-size)' }}
+              >
+                {inlineSuffix}
+              </span>
+            )}
+          </h2>
+          {(songCapoMeta.length > 0 || settings.pageNumberPosition !== 'none') && (
+            <div className="shrink-0 flex items-center gap-2 pt-0.5">
+              {songCapoMeta.length > 0 && (
+                <span
+                  className="font-medium text-zinc-500 tabular-nums whitespace-nowrap reading-song-meta"
+                  style={{ fontSize: 'calc(var(--artist-size) * 0.85)' }}
+                >
+                  {songCapoMeta.join(' · ')}
+                </span>
+              )}
+              {settings.pageNumberPosition !== 'none' && (
+                <div
+                  className="song-page-number-badge bg-zinc-800 text-white font-bold rounded-[5px] flex items-center justify-center select-none shrink-0"
+                  style={{ width: '26px', height: '26px', fontSize: '12px' }}
+                >
+                  <span className="text-white font-bold text-xs leading-none tabular-nums select-none">
+                    {index + 1}
+                  </span>
+                </div>
+              )}
+            </div>
           )}
-        </h2>
-      </div>
+        </header>
+      ) : (
+        <div className="text-center mb-5 sm:mb-6 px-8 shrink-0 song-title-block">
+          <h2
+            className="font-bold leading-tight song-title-text"
+            style={{ color: 'var(--title-color)', fontSize: 'var(--title-size)' }}
+          >
+            {title}
+            {inlineSuffix && (
+              <span
+                className="font-bold song-artist-text"
+                style={{ color: 'var(--artist-color)', fontSize: 'var(--artist-size)' }}
+              >
+                {inlineSuffix}
+              </span>
+            )}
+          </h2>
+        </div>
+      )}
 
       <div
-        className="whitespace-pre-wrap flex-1 min-h-0 flex song-columns-container"
+        className={`whitespace-pre-wrap flex song-columns-container ${readingMode ? 'w-full min-w-0' : 'flex-1 min-h-0'}`}
         style={{
           fontFamily: 'var(--songbook-font-family)',
           gap: colCount > 1 ? '1.5rem' : '0',
@@ -790,18 +1040,21 @@ export const SongDisplay = memo(function SongDisplay({
         {columns.map((col, colIdx) => {
           const colFill = sectionFillingPlan?.columns?.[colIdx];
           const colLineMargin = colFill?.lineMargin ?? lineMargin;
-          const colSectionGap =
-            colFill?.sectionGap ??
-            Math.max(12, Math.round(Number(settings.lyricsFontSize || 12) * computedScale));
+          const colSectionGap = readingMode
+            ? Math.max(14, Math.round(safeReadingSize * 0.95))
+            : colFill?.sectionGap ??
+              Math.max(12, Math.round(Number(settings.lyricsFontSize || 12) * computedScale));
 
           return (
             <div
               key={colIdx}
               className="flex-1 min-w-0 flex flex-col song-column"
               style={
-                {
-                  '--line-margin': `${colLineMargin}px`,
-                } as React.CSSProperties
+                readingMode
+                  ? undefined
+                  : ({
+                      '--line-margin': `${colLineMargin}px`,
+                    } as React.CSSProperties)
               }
             >
               {col.columnSections.map((sec, sIdxInCol) => {
@@ -856,7 +1109,11 @@ export const SongDisplay = memo(function SongDisplay({
                     {!isFirstInColumn && (
                       <div
                         className="song-section-gap w-full select-none pointer-events-none"
-                        style={{ height: `${colSectionGap}px` }}
+                        style={{
+                          height: readingMode
+                            ? 'var(--reading-section-gap)'
+                            : `${colSectionGap}px`,
+                        }}
                       />
                     )}
                     <div
@@ -875,23 +1132,64 @@ export const SongDisplay = memo(function SongDisplay({
                     >
                       {sec.marker && firstNonEmptyIndex === -1 && (
                         <div
-                          className="relative song-line grid items-end mb-[5px]"
-                          style={{
-                            gridTemplateColumns: hasAnyMarkers ? `${markerColWidth} 1fr` : '1fr',
-                            fontSize: 'calc(var(--song-scale, 1) * var(--lyrics-size))',
-                            minHeight: 'calc(var(--song-scale, 1) * (var(--lyrics-size) + 4px))',
-                          }}
+                          className={`relative song-line ${readingMode ? 'block' : 'grid items-end'} mb-[5px]`}
+                          style={
+                            readingMode
+                              ? {
+                                  paddingLeft: hasAnyMarkers ? 'var(--marker-width)' : undefined,
+                                  fontSize: 'calc(var(--song-scale, 1) * var(--lyrics-size))',
+                                  minHeight: 'calc(var(--song-scale, 1) * (var(--lyrics-size) + 4px))',
+                                }
+                              : {
+                                  gridTemplateColumns: hasAnyMarkers
+                                    ? `${markerColWidth} 1fr`
+                                    : '1fr',
+                                  fontSize: 'calc(var(--song-scale, 1) * var(--lyrics-size))',
+                                  minHeight: 'calc(var(--song-scale, 1) * (var(--lyrics-size) + 4px))',
+                                }
+                          }
                         >
-                          <div className="flex items-baseline justify-end pr-1">
-                            <div className="leading-none song-marker select-none">
-                              {sec.marker.replace(/^\[(.*)\]$/, '$1')}
+                          {readingMode ? (
+                            <div className="flex flex-wrap items-end">
+                              <div
+                                className="w-0 shrink-0 overflow-visible flex items-baseline justify-end select-none"
+                                style={{
+                                  minHeight: 'calc(var(--song-scale, 1) * var(--lyrics-size))',
+                                }}
+                              >
+                                <div
+                                  className="flex items-baseline justify-end pr-1 shrink-0"
+                                  style={{ width: 'var(--marker-width)' }}
+                                >
+                                  <div className="leading-none song-marker select-none">
+                                    {sec.marker.replace(/^\[(.*)\]$/, '$1')}
+                                  </div>
+                                  <div
+                                    className="leading-none song-lyric w-0 opacity-0 pointer-events-none select-none"
+                                    style={{
+                                      minHeight: 'calc(var(--song-scale, 1) * var(--lyrics-size))',
+                                      lineHeight: 1,
+                                    }}
+                                  >
+                                    {'\u200B'}
+                                  </div>
+                                </div>
+                              </div>
                             </div>
-                            {/* Typographic strut to align baseline perfectly with lyrics */}
-                            <div className="leading-none song-lyric w-0 overflow-hidden opacity-0 select-none">
-                              X
-                            </div>
-                          </div>
-                          <div />
+                          ) : (
+                            <>
+                              <div className="flex items-baseline justify-end pr-1">
+                                <div className="leading-none song-marker select-none">
+                                  {sec.marker.replace(/^\[(.*)\]$/, '$1')}
+                                </div>
+                                {/* Typographic strut to align baseline perfectly with lyrics */}
+                                <div className="leading-none song-lyric w-0 opacity-0 pointer-events-none select-none">
+                                  {'\u200B'}
+                                </div>
+                              </div>
+                              <div />
+                            </>
+                          )}
                         </div>
                       )}
 

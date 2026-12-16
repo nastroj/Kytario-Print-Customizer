@@ -64,7 +64,7 @@ export const ColorDotInput = React.memo(function ColorDotInput({
       {label && (
         <label
           htmlFor={id}
-          className={`text-xs font-medium text-[#242424] select-none truncate ${
+          className={`text-xs font-medium text-[#242424] select-none leading-snug ${
             disabled ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'
           }`}
           title={title}

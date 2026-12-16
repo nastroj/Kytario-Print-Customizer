@@ -57,7 +57,7 @@ const TypographyRowItem = React.memo(function TypographyRowItem({
   onFontSizeChange,
 }: TypographyRowItemProps) {
   return (
-    <div className="flex items-center justify-between p-2.5 bg-[#f6f8fa] rounded-md border border-[#d0d7de] gap-2">
+    <div className="flex flex-wrap items-center justify-between p-2.5 bg-[#f6f8fa] rounded-md border border-[#d0d7de] gap-2">
       <ColorDotInput
         id={`color-${id}`}
         value={color}
@@ -69,7 +69,7 @@ const TypographyRowItem = React.memo(function TypographyRowItem({
         size="sm"
         className="min-w-0"
       />
-      <div className="flex items-center gap-1.5 shrink-0">
+      <div className="flex items-center gap-1.5 shrink-0 ml-auto">
         <Button
           type="button"
           size="small"
@@ -118,7 +118,7 @@ const AccentColorCard = React.memo(function AccentColorCard({
     <div className="p-2.5 bg-[#f6f8fa] rounded-md border border-[#d0d7de] flex items-center justify-between gap-2">
       <label
         htmlFor={id}
-        className="text-xs font-semibold text-[#1f2328] cursor-pointer select-none truncate flex-1 py-0.5"
+        className="text-xs font-semibold text-[#1f2328] cursor-pointer select-none leading-snug flex-1 py-0.5 min-w-0"
         title={title}
       >
         {label}
@@ -209,7 +209,7 @@ export const TypographySection = React.memo(function TypographySection({
           <PaintbrushIcon size={16} className="text-[#0969da] shrink-0" />
           <div className="min-w-0">
             <span className="text-xs font-semibold text-[#1f2328] block">Typography & Colors</span>
-            <p className="text-[11px] text-[#656d76] leading-tight truncate tabular-nums mt-0.5">
+            <p className="text-[11px] text-[#656d76] leading-snug tabular-nums mt-0.5">
               Title {draftSettings.titleFontSize ?? 18}px · Lyrics{' '}
               {draftSettings.lyricsFontSize ?? 12}px · Chords{' '}
               {draftSettings.chordsFontSize ?? 11}px
@@ -320,7 +320,7 @@ export const TypographySection = React.memo(function TypographySection({
                   fontSizeAriaLabel="Table of Contents Font Size"
                   onFontSizeChange={(val) => onSettingChange('tocFontSize', val)}
                 />
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <AccentColorCard
                     id={`tocArtistColor-${idSuffix}`}
                     label="ToC Authors"
@@ -342,7 +342,7 @@ export const TypographySection = React.memo(function TypographySection({
             )}
 
             <div className="pt-2 border-t border-[#d0d7de]">
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <AccentColorCard
                   id={`markerColor-${idSuffix}`}
                   label="Markers"
