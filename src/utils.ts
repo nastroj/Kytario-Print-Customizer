@@ -30,3 +30,4 @@ export * from './utils/layoutConstants';
 export * from './utils/songParser';
 export * from './utils/layoutEngine';
 export * from './utils/tocLayout';
+export * from './utils/htmlExport';

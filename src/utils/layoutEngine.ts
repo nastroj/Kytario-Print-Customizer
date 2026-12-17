@@ -231,9 +231,10 @@ export function computeSmartFitScale(
     const lSize = baseLyricsSize * s;
     const cSize = baseChordsSize * s;
     const charsPerCol = Math.max(16, Math.floor(effectiveColW / (lSize * AVG_CHAR_WIDTH_FACTOR)));
+    const sectionGap = Math.max(12, Math.round(baseLyricsSize * s * 1.0));
 
     let maxWrapLines = 1;
-    const sectionHeights = sections.map((sec) => {
+    const sectionRawHeights = sections.map((sec) => {
       let secH = 0;
 
       if (sec.marker && (!sec.parsedLines?.length || sec.parsedLines.every((l) => l.isEmpty))) {
@@ -248,45 +249,24 @@ export function computeSmartFitScale(
         }
         secH += estimateLineHeight(line, s, lSize, cSize, charsPerCol, showChords);
       });
-      return secH + Math.max(12, Math.round(baseLyricsSize * s * 1.0));
+      return secH;
     });
 
-    const total = sectionHeights.reduce((a, b) => a + b, 0);
-    if (
-      colCount <= 1 ||
-      (sections.length === 1 && sections[0].parsedLines.filter((l) => !l.isEmpty).length <= 3)
-    ) {
-      return { height: total, maxWrapLines };
-    }
-
-    // Balanced columns binary search
-    let low = Math.max(
-      Math.ceil(total / colCount),
-      Math.min(Math.max(...sectionHeights), Math.ceil(availColH * 0.95)),
-    );
-    let high = total;
-    let best = total;
-
-    while (low <= high) {
-      const mid = Math.floor((low + high) / 2);
-      let colsNeeded = 1,
-        currentH = 0;
-      sectionHeights.forEach((h) => {
-        if (currentH + h > mid) {
-          colsNeeded++;
-          currentH = h;
-        } else {
-          currentH += h;
+    const cols = partitionSectionsIntoColumns(sections, undefined, colCount);
+    let maxColH = 0;
+    cols.forEach((col) => {
+      let colH = 0;
+      col.columnSections.forEach((sec, sIdxInCol) => {
+        const globalIdx = col.startIndex + sIdxInCol;
+        colH += sectionRawHeights[globalIdx];
+        if (sIdxInCol < col.columnSections.length - 1) {
+          colH += sectionGap;
         }
       });
-      if (colsNeeded <= colCount) {
-        best = mid;
-        high = mid - 1;
-      } else {
-        low = mid + 1;
-      }
-    }
-    return { height: best, maxWrapLines };
+      maxColH = Math.max(maxColH, colH);
+    });
+
+    return { height: maxColH, maxWrapLines };
   };
 
   const linesPerCol =
@@ -908,14 +888,13 @@ export function computeSongFitDebug(
     const cSize = baseChordsSize * s;
     const avgCharW = lSize * BALANCE_CHAR_WIDTH_FACTOR;
     const charsPerCol = Math.max(16, Math.floor(effectiveColW / avgCharW));
+    const sectionGap = Math.max(14, Math.round(16 * Math.min(1.3, s)));
 
     let maxWrapLines = 1;
     let totalVisualLines = 0;
-    const sectionHeights: number[] = [];
     const secDetails: Array<{ marker: string; lineCount: number; estimatedHeight: number }> = [];
 
-    for (let i = 0; i < sections.length; i++) {
-      const sec = sections[i];
+    const sectionRawHeights = sections.map((sec, i) => {
       let secH = 0;
       const pLines = sec.parsedLines;
       const hasLines = pLines && pLines.length > 0;
@@ -950,45 +929,29 @@ export function computeSongFitDebug(
           secH += lyricLineH * visualLines;
         }
       }
-      const sectionBufferH = Math.max(14, Math.round(16 * Math.min(1.3, s)));
-      secH += sectionBufferH;
-      sectionHeights.push(secH);
       secDetails.push({
         marker: sec.marker || `[Part ${i + 1}]`,
         lineCount: sec.lines.length,
         estimatedHeight: Math.round(secH),
       });
-    }
+      return secH;
+    });
 
-    const total = sectionHeights.reduce((a, b) => a + b, 0);
-    if (colCount <= 1 || sections.length <= 1) {
-      return { height: total, maxWrapLines, totalVisualLines, secDetails };
-    }
-
-    const maxSec = Math.max(...sectionHeights);
-    let low = Math.max(Math.ceil(total / colCount), Math.min(maxSec, Math.ceil(availColH * 0.95)));
-    let high = total;
-    let best = total;
-    while (low <= high) {
-      const mid = Math.floor((low + high) / 2);
-      let colsNeeded = 1;
-      let currentH = 0;
-      for (const h of sectionHeights) {
-        if (currentH + h > mid) {
-          colsNeeded++;
-          currentH = h;
-        } else {
-          currentH += h;
+    const cols = partitionSectionsIntoColumns(sections, colPlan, colCount);
+    let maxColH = 0;
+    cols.forEach((col) => {
+      let colH = 0;
+      col.columnSections.forEach((sec, sIdxInCol) => {
+        const globalIdx = col.startIndex + sIdxInCol;
+        colH += sectionRawHeights[globalIdx];
+        if (sIdxInCol < col.columnSections.length - 1) {
+          colH += sectionGap;
         }
-      }
-      if (colsNeeded <= colCount) {
-        best = mid;
-        high = mid - 1;
-      } else {
-        low = mid + 1;
-      }
-    }
-    return { height: best, maxWrapLines, totalVisualLines, secDetails };
+      });
+      maxColH = Math.max(maxColH, colH);
+    });
+
+    return { height: maxColH, maxWrapLines, totalVisualLines, secDetails };
   };
 
   const computedScale = computeSmartFitScale(sections, settings, Boolean(title), hasSubtitle);
@@ -1146,7 +1109,7 @@ export function computeSmartFitLineMargin(
   const cSize = baseChordsSize * scale;
   const charsPerCol = Math.max(16, Math.floor(effectiveColW / (lSize * BALANCE_CHAR_WIDTH_FACTOR)));
 
-  const sectionHeights = sections.map((sec) => {
+  const sectionRawHeights = sections.map((sec) => {
     let secH = 0;
     if (sec.marker && (!sec.parsedLines?.length || sec.parsedLines.every((l) => l.isEmpty))) {
       secH += Math.round(lSize + 6);
@@ -1154,10 +1117,24 @@ export function computeSmartFitLineMargin(
     sec.parsedLines.forEach((line) => {
       secH += estimateLineHeight(line, scale, lSize, cSize, charsPerCol, showChords);
     });
-    return secH + Math.max(14, Math.round(16 * Math.min(1.3, scale)));
+    return secH;
   });
 
-  const total = sectionHeights.reduce((a, b) => a + b, 0);
+  const cols = partitionSectionsIntoColumns(sections, undefined, colCount);
+  let maxColH = 0;
+  const sectionGap = Math.max(14, Math.round(16 * Math.min(1.3, scale)));
+  cols.forEach((col) => {
+    let colH = 0;
+    col.columnSections.forEach((sec, sIdxInCol) => {
+      const globalIdx = col.startIndex + sIdxInCol;
+      colH += sectionRawHeights[globalIdx];
+      if (sIdxInCol < col.columnSections.length - 1) {
+        colH += sectionGap;
+      }
+    });
+    maxColH = Math.max(maxColH, colH);
+  });
+  const total = maxColH;
   const spareRatio = Math.max(0, (availColH - total) / availColH);
 
   if (spareRatio > 0.04) {

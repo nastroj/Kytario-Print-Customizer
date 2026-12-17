@@ -46,6 +46,7 @@ export interface ExportPdfModalProps {
   onApplyPendingSettings?: () => void;
   onPressSettingsChange?: (pressSettings: PressExportSettings) => void;
   onExport: (pressSettings: PressExportSettings, forceRegenerate?: boolean) => void;
+  onExportHtml?: () => void;
 }
 
 function arePressSettingsEqual(a: PressExportSettings, b: PressExportSettings): boolean {
@@ -127,6 +128,7 @@ export const ExportPdfModal = React.memo(function ExportPdfModal({
   onApplyPendingSettings,
   onPressSettingsChange,
   onExport,
+  onExportHtml,
 }: ExportPdfModalProps) {
   const [pressDraft, setPressDraft] = useState<PressExportSettings>(() =>
     buildInitialDraft(settings),
@@ -677,11 +679,21 @@ export const ExportPdfModal = React.memo(function ExportPdfModal({
     </div>
   );
 
+  // Standalone HTML export button flag (hidden for now per request; toggle to true when ready)
+  const SHOW_HTML_EXPORT = false;
+  const canShowHtmlExport = SHOW_HTML_EXPORT && Boolean(onExportHtml);
+
   // Single-row footer matching Settings sidebar Reset/Save button style
   const footerActions = (
     <div
       className={`grid gap-2 w-full ${
-        isCachedMatch ? 'grid-cols-2 xs:grid-cols-[1fr_1fr_1.35fr]' : 'grid-cols-2'
+        isCachedMatch
+          ? canShowHtmlExport
+            ? 'grid-cols-2 xs:grid-cols-[1fr_1fr_1fr_1.35fr]'
+            : 'grid-cols-2 xs:grid-cols-[1fr_1fr_1.35fr]'
+          : canShowHtmlExport
+            ? 'grid-cols-3'
+            : 'grid-cols-2'
       }`}
     >
       <Button
@@ -693,6 +705,21 @@ export const ExportPdfModal = React.memo(function ExportPdfModal({
       >
         Close
       </Button>
+      {canShowHtmlExport && (
+        <Button
+          id="export-html-btn"
+          type="button"
+          variant="default"
+          size="medium"
+          leadingVisual={FileCodeIcon}
+          disabled={songCount === 0}
+          onClick={onExportHtml}
+          className="w-full whitespace-nowrap"
+          title="Download standalone offline HTML songbook"
+        >
+          HTML
+        </Button>
+      )}
       {isCachedMatch && (
         <Button
           id="export-pdf-rebuild-btn"
@@ -715,7 +742,7 @@ export const ExportPdfModal = React.memo(function ExportPdfModal({
         leadingVisual={DownloadIcon}
         disabled={isGenerating || songCount === 0}
         onClick={() => onExport(pressDraft, false)}
-        className={`w-full whitespace-nowrap ${isCachedMatch ? 'col-span-2 xs:col-span-1' : ''}`}
+        className={`w-full whitespace-nowrap ${isCachedMatch && !canShowHtmlExport ? 'col-span-2 xs:col-span-1' : ''}`}
       >
         {isGenerating ? 'Generating...' : isCachedMatch ? 'Download' : 'Export PDF'}
       </Button>

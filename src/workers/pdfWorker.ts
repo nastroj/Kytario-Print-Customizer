@@ -1769,7 +1769,11 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
             secEstimatedH += lyricHeightPt + lineMarginBottomPt;
           }
         }
-        secEstimatedH += colSectionGapPt;
+        const isNotLastInSection = secIdx < sections.length - 1;
+        const nextBreaksColumn = columnPlan?.sections?.[secIdx + 1]?.breakBeforeColumn === true;
+        if (isNotLastInSection && !nextBreaksColumn) {
+          secEstimatedH += colSectionGapPt;
+        }
 
         // If plan says avoidBreakInside and section doesn't fit in current column, advance
         if (

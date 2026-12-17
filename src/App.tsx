@@ -28,7 +28,11 @@ import {
   CheckCircleFillIcon,
   AlertFillIcon,
 } from '@primer/octicons-react';
-import { normalizeSongbookData, formatCoverDisplayUrl } from './utils';
+import {
+  normalizeSongbookData,
+  formatCoverDisplayUrl,
+  downloadStandaloneHtmlSongbook,
+} from './utils';
 import {
   peekCachedSongbookFromLocalStorage,
   getCachedSongbookMeta,
@@ -1088,6 +1092,16 @@ export default function App() {
     ],
   );
 
+  const handleExportHtml = useCallback(() => {
+    if (!exportData || !exportData.songs?.length) return;
+    try {
+      downloadStandaloneHtmlSongbook(exportData, settings);
+      showToast('Downloaded standalone HTML songbook', 'success');
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to generate HTML songbook', 'error');
+    }
+  }, [exportData, settings, showToast]);
+
   const handleCloseResetModal = useCallback(() => {
     setIsConfirmResetOpen(false);
   }, []);
@@ -2072,6 +2086,7 @@ export default function App() {
           onApplyPendingSettings={handleApplyPendingSettings}
           onPressSettingsChange={handlePressSettingsChange}
           onExport={handleConfirmExportFromModal}
+          onExportHtml={handleExportHtml}
         />
 
         {recoveryNotice && (

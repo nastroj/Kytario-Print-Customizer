@@ -292,17 +292,10 @@ const WordChordGroupView = memo(function WordChordGroupView({
               <span
                 key={k}
                 data-chord-item={k}
-                className={`font-bold leading-none song-chord select-text inline-block whitespace-nowrap mb-0 ${
+                className={`font-bold leading-none song-chord select-text inline-block whitespace-nowrap ${
                   isVeryLastChord ? 'pr-0' : readingMode ? 'pr-[0.35em]' : 'pr-1.5'
                 }`}
-                style={{
-                  color: 'var(--chords-color)',
-                  fontSize: 'calc(var(--song-scale, 1) * var(--chords-size))',
-                  fontStyle: 'var(--chords-font-style)',
-                  lineHeight: 1,
-                  minHeight: 'calc(var(--song-scale, 1) * var(--chords-size))',
-                  marginLeft: marginStyle,
-                }}
+                style={marginStyle ? { marginLeft: marginStyle } : undefined}
               >
                 {item.chord}
               </span>
@@ -310,14 +303,7 @@ const WordChordGroupView = memo(function WordChordGroupView({
           })}
         </div>
       )}
-      <div
-        className="select-text leading-none song-lyric whitespace-pre"
-        style={{
-          fontStyle: 'var(--lyrics-font-style)',
-          minHeight: 'calc(var(--song-scale, 1) * var(--lyrics-size))',
-          lineHeight: 1,
-        }}
-      >
+      <div className="select-text leading-none song-lyric whitespace-pre">
         <span ref={textSpanRef} className="relative inline-block whitespace-pre">
           {chunks.map((c, idx) => {
             const chordOrderIdx = chordOrderByChunkIndex.get(idx);
@@ -420,7 +406,7 @@ export const SongDisplay = memo(function SongDisplay({
   const text = song.text || song.content || song.lyrics || '';
 
   const [highlightedSectionIndex, setHighlightedSectionIndex] = useState<number | null>(null);
-  const containerRef = useRef<HTMLDivElement>(null);
+  const containerRef = useRef<HTMLElement>(null);
   const highlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -722,12 +708,6 @@ export const SongDisplay = memo(function SongDisplay({
                       {hasChord && (
                         <div
                           className={`font-bold leading-none song-chord select-text ${isLast ? 'pr-0' : 'pr-1.5'}`}
-                          style={{
-                            color: 'var(--chords-color)',
-                            fontSize: 'calc(var(--song-scale, 1) * var(--chords-size))',
-                            fontStyle: 'var(--chords-font-style)',
-                            lineHeight: 1,
-                          }}
                         >
                           {chunk.chord}
                         </div>
@@ -735,11 +715,7 @@ export const SongDisplay = memo(function SongDisplay({
                       {shouldRenderLyric && (
                         <div
                           className={`select-text ${isSectionRef ? 'song-marker font-semibold' : 'leading-none song-lyric font-semibold'}`}
-                          style={{
-                            color: isSectionRef ? 'var(--marker-color)' : undefined,
-                            fontStyle: 'normal',
-                            lineHeight: 1,
-                          }}
+                          style={isSectionRef ? { color: 'var(--marker-color)', fontStyle: 'normal' } : undefined}
                         >
                           {isSectionRef ? (
                             <span
@@ -806,16 +782,9 @@ export const SongDisplay = memo(function SongDisplay({
                     >
                       {hasChord && (
                         <div
-                          className={`font-bold leading-none song-chord select-text mb-0 ${
+                          className={`font-bold leading-none song-chord select-text ${
                             isLastGroup ? 'pr-0' : readingMode ? 'pr-[0.35em]' : 'pr-1.5'
                           }`}
-                          style={{
-                            color: 'var(--chords-color)',
-                            fontSize: 'calc(var(--song-scale, 1) * var(--chords-size))',
-                            fontStyle: 'var(--chords-font-style)',
-                            lineHeight: 1,
-                            minHeight: 'calc(var(--song-scale, 1) * var(--chords-size))',
-                          }}
                         >
                           {chunk.chord}
                         </div>
@@ -823,12 +792,7 @@ export const SongDisplay = memo(function SongDisplay({
                       {shouldRenderLyric && (
                         <div
                           className={`select-text leading-none ${isSectionRef ? 'song-marker font-semibold flex items-baseline' : 'song-lyric'}`}
-                          style={{
-                            color: isSectionRef ? 'var(--marker-color)' : undefined,
-                            fontStyle: !isSectionRef ? 'var(--lyrics-font-style)' : 'normal',
-                            minHeight: 'calc(var(--song-scale, 1) * var(--lyrics-size))',
-                            lineHeight: 1,
-                          }}
+                          style={isSectionRef ? { color: 'var(--marker-color)', fontStyle: 'normal' } : undefined}
                         >
                           {isSectionRef ? (
                             <>
@@ -936,7 +900,7 @@ export const SongDisplay = memo(function SongDisplay({
   }, [readingMode, song.capo]);
 
   return (
-    <div
+    <article
       ref={containerRef}
       style={dynamicStyles}
       className={`relative flex flex-col song-display-root ${readingMode ? 'w-full min-w-0' : 'flex-1 h-full'}`}
@@ -1109,7 +1073,7 @@ export const SongDisplay = memo(function SongDisplay({
                   : settings.sectionLineColor || DEFAULT_LINE_COLOR;
 
                 return (
-                  <div
+                  <section
                     key={`col-${colIdx}-sec-${sIdxInCol}-${globalSecIndex}`}
                     className="song-section-block"
                   >
@@ -1222,13 +1186,13 @@ export const SongDisplay = memo(function SongDisplay({
                         )
                       )}
                     </div>
-                  </div>
+                  </section>
                 );
               })}
             </div>
           );
         })}
       </div>
-    </div>
+    </article>
   );
 });
