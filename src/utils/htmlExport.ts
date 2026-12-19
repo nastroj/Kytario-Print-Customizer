@@ -1,6 +1,6 @@
 import type { SongbookData, PrintSettings, Song } from '../types';
 import { parseSongContent } from './songParser';
-import { getSongHeadingParts } from './songHeading';
+import { getSongHeadingParts, getSongMetaInfo } from './songHeading';
 import { getFontFamilyStack } from '../fonts';
 import { getPageMargins, getLogicalPageMetrics } from './pageGeometry';
 
@@ -104,12 +104,12 @@ export function buildStandaloneHtmlSongbook(
         })
         .join('\n');
 
+      const songMeta = settings.showSongMeta !== false ? getSongMetaInfo(song) : null;
+
       return `<article id="song-${i}" class="song-page">
         <header class="song-header">
           <span class="song-badge">${i + 1}</span>
-          <h2 class="song-title">${escapeHtml(heading.title)}</h2>
-          ${heading.inlineSuffix ? `<p class="song-artist">${escapeHtml(heading.inlineSuffix)}</p>` : ''}
-          ${song.capo ? `<p class="song-capo">Capo: ${escapeHtml(String(song.capo))}</p>` : ''}
+          <h2 class="song-title">${escapeHtml(heading.title)}${heading.inlineSuffix ? `<span class="song-artist">${escapeHtml(heading.inlineSuffix)}</span>` : ''}${songMeta?.label ? ` <span class="song-capo">${escapeHtml(songMeta.label)}</span>` : ''}</h2>
         </header>
         <div class="song-columns">
           ${sectionsHtml}
@@ -347,16 +347,17 @@ export function buildStandaloneHtmlSongbook(
 
     .song-artist {
       font-size: var(--artist-size);
-      font-weight: 600;
+      font-weight: 700;
       color: var(--artist-color);
-      margin: 0.25rem 0 0 0;
     }
 
     .song-capo {
-      font-size: 0.85rem;
-      color: var(--chords-color);
-      font-weight: 600;
-      margin: 0.25rem 0 0 0;
+      font-size: calc(var(--artist-size) * 0.72);
+      color: var(--artist-color);
+      font-weight: 500;
+      margin-left: 0.5rem;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
     }
 
     .song-columns {

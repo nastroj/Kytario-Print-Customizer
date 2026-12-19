@@ -120,6 +120,7 @@ export function normalizeSingleSong(input: RawSongLike | Song, idx = 0): Song {
     capo: capoValue === undefined || capoValue === null ? undefined : (capoValue as string | number),
     key: key || undefined,
     tonalKey: key || undefined,
+    originalKey: rawString(s, 'originalKey') || undefined,
     tempo: rawScalar(s, 'tempo'),
     releaseYear: rawScalar(s, 'releaseYear'),
     isPrivate: rawBoolean(s, 'isPrivate') || rawString(s, 'visibility') === 'private',

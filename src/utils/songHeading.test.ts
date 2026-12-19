@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatSongHeading, getSongHeadingParts } from './songHeading';
+import { formatSongHeading, getSongHeadingParts, getSongMetaInfo } from './songHeading';
 import { normalizeSingleSong } from './normalizeSong';
 import { normalizeSongbookData } from './normalizeSongbook';
 
@@ -72,4 +72,62 @@ describe('song page heading formatting', () => {
     expect(normalized.songs).toHaveLength(1);
     expect(formatSongHeading(normalized.songs?.[0])).toBe('David a Goliáš - Jaroslav Ježek');
   });
+
+  it('backfills originalKey and capo onto cached songbooks from songbookSongs', () => {
+    const cached = {
+      title: 'Wonderwall Book',
+      songs: [
+        {
+          id: 13785,
+          title: 'Wonderwall',
+          name: 'Wonderwall',
+          artist: 'Oasis',
+          content: '[Em7]Today',
+        },
+      ],
+      songbookSongs: [
+        {
+          orderIndex: 0,
+          song: {
+            id: 13785,
+            name: 'Wonderwall',
+            authorLabel: 'Oasis',
+            tonalKey: 'F#m',
+            originalKey: 'F#m',
+            capo: 2,
+            content: '[Em7]Today',
+          },
+        },
+      ],
+    };
+
+    const normalized = normalizeSongbookData(cached);
+    expect(normalized.songs?.[0]?.tonalKey).toBe('F#m');
+    expect(normalized.songs?.[0]?.originalKey).toBe('F#m');
+    expect(normalized.songs?.[0]?.capo).toBe(2);
+    expect(getSongMetaInfo(normalized.songs?.[0]).label).toBe('Key: F#m · Capo 2');
+  });
 });
+
+describe('getSongMetaInfo', () => {
+  it('formats both key and capo for songs like Wonderwall', () => {
+    expect(getSongMetaInfo({ tonalKey: 'F#m', capo: 2 })).toEqual({
+      key: 'F#m',
+      capo: '2',
+      parts: ['Key: F#m', 'Capo 2'],
+      label: 'Key: F#m · Capo 2',
+    });
+  });
+
+  it('handles key-only, capo-only, capo 0, wrapped parens, and empty inputs', () => {
+    expect(getSongMetaInfo({ tonalKey: 'C' }).label).toBe('Key: C');
+    expect(getSongMetaInfo({ key: '(Am)' }).label).toBe('Key: Am');
+    expect(getSongMetaInfo({ originalKey: 'G' }).label).toBe('Key: G');
+    expect(getSongMetaInfo({ capo: 3 }).label).toBe('Capo 3');
+    expect(getSongMetaInfo({ tonalKey: 'D', capo: 0 }).label).toBe('Key: D');
+    expect(getSongMetaInfo({ capo: 0 }).label).toBe('');
+    expect(getSongMetaInfo({}).label).toBe('');
+    expect(getSongMetaInfo(null).label).toBe('');
+  });
+});
+

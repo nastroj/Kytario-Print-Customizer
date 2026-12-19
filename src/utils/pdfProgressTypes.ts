@@ -41,6 +41,7 @@ export interface CachedPdfSnapshot {
   showTableOfContents: boolean;
   showBackCover: boolean;
   showChords: boolean;
+  showSongMeta?: boolean;
   showCropMarks: boolean;
   showRegistrationMarks: boolean;
   frontCoverType: 'auto' | 'custom';
@@ -113,6 +114,7 @@ export function createCachedPdfSnapshot(
     showTableOfContents,
     showBackCover,
     showChords: settings.showChords !== false,
+    showSongMeta: settings.showSongMeta !== false,
     showCropMarks: Boolean(settings.showCropMarks),
     showRegistrationMarks: Boolean(settings.showRegistrationMarks),
     frontCoverType: settings.frontCoverType === 'custom' ? 'custom' : 'auto',
@@ -311,6 +313,12 @@ export function getCachedSnapshotDifferences(
   }
   if (cached.showChords !== (currentSettings.showChords !== false)) {
     diffs.push(currentSettings.showChords !== false ? 'With chords' : 'Lyrics only');
+  }
+  if (
+    cached.showSongMeta !== undefined &&
+    cached.showSongMeta !== (currentSettings.showSongMeta !== false)
+  ) {
+    diffs.push(currentSettings.showSongMeta !== false ? 'Key & capo on' : 'Key & capo off');
   }
   if (cached.bookMode !== Boolean(currentSettings.bookMode)) {
     diffs.push(currentSettings.bookMode ? 'Book margins' : 'Standard margins');

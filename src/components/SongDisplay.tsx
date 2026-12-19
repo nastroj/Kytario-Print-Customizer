@@ -25,6 +25,7 @@ import {
   MM_TO_PX,
   getOptimalColumnCount,
   getSongHeadingParts,
+  getSongMetaInfo,
   groupWordChordChunks,
 } from '../utils';
 import { partitionReadingSectionsIntoColumns } from '../utils/readingLayout';
@@ -890,14 +891,12 @@ export const SongDisplay = memo(function SongDisplay({
           ? 'right-0 print:!right-0 print:!left-auto'
           : 'left-0 print:!left-0 print:!right-auto';
 
-  const songCapoMeta = useMemo(() => {
-    if (!readingMode) return [];
-    const parts: string[] = [];
-    if (song.capo !== undefined && song.capo !== '' && Number(song.capo) > 0) {
-      parts.push(`Capo ${song.capo}`);
+  const songMeta = useMemo(() => {
+    if (settings.showSongMeta === false) {
+      return { key: '', capo: '', parts: [] as string[], label: '' };
     }
-    return parts;
-  }, [readingMode, song.capo]);
+    return getSongMetaInfo(song);
+  }, [settings.showSongMeta, song]);
 
   return (
     <article
@@ -957,27 +956,31 @@ export const SongDisplay = memo(function SongDisplay({
                 {inlineSuffix}
               </span>
             )}
-          </h2>
-          {(songCapoMeta.length > 0 || settings.pageNumberPosition !== 'none') && (
-            <div className="shrink-0 flex items-center gap-2 pt-0.5">
-              {songCapoMeta.length > 0 && (
+            {songMeta.label && (
+              <>
+                {' '}
                 <span
-                  className="font-medium text-zinc-500 tabular-nums whitespace-nowrap reading-song-meta"
-                  style={{ fontSize: 'calc(var(--artist-size) * 0.85)' }}
+                  className="font-medium tabular-nums whitespace-nowrap ml-2 reading-song-meta song-meta-text"
+                  style={{
+                    color: 'var(--artist-color)',
+                    fontSize: 'calc(var(--artist-size) * 0.78)',
+                  }}
                 >
-                  {songCapoMeta.join(' · ')}
+                  {songMeta.label}
                 </span>
-              )}
-              {settings.pageNumberPosition !== 'none' && (
-                <div
-                  className="song-page-number-badge bg-zinc-800 text-white font-bold rounded-[5px] flex items-center justify-center select-none shrink-0"
-                  style={{ width: '26px', height: '26px', fontSize: '12px' }}
-                >
-                  <span className="text-white font-bold text-xs leading-none tabular-nums select-none">
-                    {index + 1}
-                  </span>
-                </div>
-              )}
+              </>
+            )}
+          </h2>
+          {settings.pageNumberPosition !== 'none' && (
+            <div className="shrink-0 flex items-center gap-2 pt-0.5">
+              <div
+                className="song-page-number-badge bg-zinc-800 text-white font-bold rounded-[5px] flex items-center justify-center select-none shrink-0"
+                style={{ width: '26px', height: '26px', fontSize: '12px' }}
+              >
+                <span className="text-white font-bold text-xs leading-none tabular-nums select-none">
+                  {index + 1}
+                </span>
+              </div>
             </div>
           )}
         </header>
@@ -995,6 +998,20 @@ export const SongDisplay = memo(function SongDisplay({
               >
                 {inlineSuffix}
               </span>
+            )}
+            {songMeta.label && (
+              <>
+                {' '}
+                <span
+                  className="font-medium tabular-nums whitespace-nowrap ml-2 song-meta-text"
+                  style={{
+                    color: 'var(--artist-color)',
+                    fontSize: 'calc(var(--artist-size) * 0.72)',
+                  }}
+                >
+                  {songMeta.label}
+                </span>
+              </>
             )}
           </h2>
         </div>

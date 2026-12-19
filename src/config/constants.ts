@@ -80,6 +80,7 @@ export const DEFAULT_PRINT_SETTINGS: PrintSettings = {
   chordsItalic: true,
   tocItalic: false,
   showChords: true,
+  showSongMeta: true,
   smartFit: true,
   smartSectionFilling: true,
   maxLineHeight: 1.6,

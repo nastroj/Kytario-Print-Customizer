@@ -111,6 +111,10 @@ export function normalizeSongbookData(raw: RawSongbookLike, rawJsonText?: string
       if (!song.authorLabel && match.authorLabel) song.authorLabel = match.authorLabel;
       if (!song.tonalKey && match.tonalKey) song.tonalKey = match.tonalKey;
       if (!song.key && match.key) song.key = match.key;
+      if (!song.originalKey && match.originalKey) song.originalKey = match.originalKey;
+      if ((song.capo === undefined || song.capo === null || song.capo === '') && match.capo !== undefined && match.capo !== null && match.capo !== '') {
+        song.capo = match.capo;
+      }
     }
   }
   const urlInfo = extractSongbookUrlAndSlug(raw, rawJsonText);

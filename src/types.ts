@@ -81,6 +81,7 @@ export interface PrintSettings {
   chordsFontSize: number;
   tocFontSize: number;
   showChords: boolean;
+  showSongMeta?: boolean; // Show song key and capo metadata beneath title (default: true)
   smartFit: boolean;
   smartSectionFilling?: boolean;
   maxLineHeight?: number; // Maximum line-height multiplier when smart auto-scaling (default: 1.6)

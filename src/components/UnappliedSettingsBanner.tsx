@@ -70,6 +70,8 @@ export function getChangedSettingsList(
     changes.push({ key: 'pageMargin', label: 'Margins', section: 'layout' });
   if (draft.showChords !== applied.showChords)
     changes.push({ key: 'showChords', label: 'Chords Visibility', section: 'layout' });
+  if ((draft.showSongMeta ?? true) !== (applied.showSongMeta ?? true))
+    changes.push({ key: 'showSongMeta', label: 'Key & Capo Visibility', section: 'layout' });
   if (draft.smartFit !== applied.smartFit)
     changes.push({ key: 'smartFit', label: 'Auto-fit Scaling', section: 'layout' });
   if (draft.maxFontSizePx !== applied.maxFontSizePx)

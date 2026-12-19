@@ -52,3 +52,42 @@ export function formatSongHeading(
   const { title, inlineSuffix } = getSongHeadingParts(song, fallbackTitle);
   return `${title}${inlineSuffix}`;
 }
+
+export interface SongMetaInfo {
+  key: string;
+  capo: string;
+  parts: string[];
+  /** Formatted metadata label, e.g. "Key: F#m · Capo 2". Empty string when neither is present. */
+  label: string;
+}
+
+/**
+ * Formats a song's musical key and capo position into a compact display label.
+ * Example: { tonalKey: 'F#m', capo: 2 } -> "Key: F#m · Capo 2".
+ */
+export function getSongMetaInfo(song: Partial<Song> | null | undefined): SongMetaInfo {
+  const rawKey = (song?.tonalKey || song?.key || song?.originalKey || '').trim();
+  const key = rawKey.replace(/^\((.*)\)$/, '$1').trim();
+
+  let capo = '';
+  const rawCapo = song?.capo;
+  if (rawCapo !== undefined && rawCapo !== null && rawCapo !== '') {
+    const trimmed = String(rawCapo).trim();
+    const numeric = Number(trimmed);
+    if (trimmed && (!Number.isFinite(numeric) || numeric > 0)) {
+      capo = trimmed;
+    }
+  }
+
+  const parts: string[] = [];
+  if (key) parts.push(`Key: ${key}`);
+  if (capo) parts.push(`Capo ${capo}`);
+
+  return {
+    key,
+    capo,
+    parts,
+    label: parts.join(' · '),
+  };
+}
+

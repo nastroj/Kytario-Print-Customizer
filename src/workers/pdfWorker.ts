@@ -14,6 +14,7 @@ import {
   getPageMargins,
   getOptimalColumnCount,
   getSongHeadingParts,
+  getSongMetaInfo,
   groupWordChordChunks,
   balanceColumns,
   getColumnHeight,
@@ -1435,6 +1436,7 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
       settings.maxAutoFontSize,
       settings.maxFontSizePx,
       settings.showChords,
+      settings.showSongMeta !== false,
       settings.lyricsFontSize,
       settings.chordsFontSize,
       settings.titleFontSize,
@@ -1473,9 +1475,14 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
         hasSubtitle,
       } = getSongHeadingParts(song, `Song ${songNum}`);
 
+      const songMeta =
+        settings.showSongMeta !== false
+          ? getSongMetaInfo(song)
+          : { key: '', capo: '', parts: [], label: '' };
+
       // Note: computeSmartFitScale & column balancing depend on the song's content + layout settings,
       // and column balancing additionally depends on availColHeightPx (calculated right after header)
-      const layoutBaseKey = `${layoutSettingsSignature}|${Boolean(titleStr)}|${hasSubtitle}|${songText}`;
+      const layoutBaseKey = `${layoutSettingsSignature}|${Boolean(titleStr)}|${hasSubtitle}|${Boolean(songMeta.label)}|${songText}`;
       const cachedLayoutBase = songLayoutCache.get(layoutBaseKey);
 
       const scale = cachedLayoutBase
@@ -1580,12 +1587,15 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
         });
       }
 
-      // 4B. Centered Song Title & Author (Key) Block (matching preview)
+      // 4B. Centered Song Title, Author & Key/Capo Block (matching preview)
+      const metaPt = artistPt * 0.72;
+      const metaGap = songMeta.label ? 8 * ptPerPx : 0;
       const wTitle = boldFont.widthOfTextAtSize(titleStr, titlePt);
       const wInlineSuffix = inlineSuffix
         ? boldFont.widthOfTextAtSize(inlineSuffix, artistPt)
         : 0;
-      const totalHeaderW = wTitle + wInlineSuffix;
+      const wMeta = songMeta.label ? regularFont.widthOfTextAtSize(songMeta.label, metaPt) : 0;
+      const totalHeaderW = wTitle + wInlineSuffix + (songMeta.label ? metaGap + wMeta : 0);
       const headerMaxW = printableWidth - 64 * ptPerPx;
 
       if (totalHeaderW <= headerMaxW) {
@@ -1599,19 +1609,31 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
           color: colTitle,
         });
 
+        let cursorX = headerStartX + wTitle;
         if (inlineSuffix) {
           page.drawText(inlineSuffix, {
-            x: headerStartX + wTitle,
+            x: cursorX,
             y: currentY - titlePt,
             size: artistPt,
             font: boldFont,
+            color: colArtist,
+          });
+          cursorX += wInlineSuffix;
+        }
+
+        if (songMeta.label) {
+          page.drawText(songMeta.label, {
+            x: cursorX + metaGap,
+            y: currentY - titlePt,
+            size: metaPt,
+            font: regularFont,
             color: colArtist,
           });
         }
 
         currentY -= Math.max(titlePt, artistPt) + 22 * ptPerPx;
       } else {
-        // Wrap title and subtitle on two centered lines
+        // Wrap title onto line 1 and keep subtitle + key/capo together on line 2 when possible
         const titleX =
           songMarginPtLeft + (printableWidth - Math.min(printableWidth - 20, wTitle)) / 2;
         page.drawText(titleStr, {
@@ -1625,16 +1647,62 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
 
         if (wrappedSubtitle) {
           const wWrapped = boldFont.widthOfTextAtSize(wrappedSubtitle, artistPt);
-          const artistX =
-            songMarginPtLeft + (printableWidth - Math.min(printableWidth - 20, wWrapped)) / 2;
-          page.drawText(wrappedSubtitle, {
-            x: artistX,
-            y: currentY - artistPt,
-            size: artistPt,
-            font: boldFont,
+          const secondLineW = wWrapped + (songMeta.label ? metaGap + wMeta : 0);
+          if (songMeta.label && secondLineW <= headerMaxW) {
+            const lineStartX = songMarginPtLeft + (printableWidth - secondLineW) / 2;
+            page.drawText(wrappedSubtitle, {
+              x: lineStartX,
+              y: currentY - artistPt,
+              size: artistPt,
+              font: boldFont,
+              color: colArtist,
+            });
+            page.drawText(songMeta.label, {
+              x: lineStartX + wWrapped + metaGap,
+              y: currentY - artistPt,
+              size: metaPt,
+              font: regularFont,
+              color: colArtist,
+            });
+            currentY -= artistPt + 20 * ptPerPx;
+          } else {
+            const artistX =
+              songMarginPtLeft + (printableWidth - Math.min(printableWidth - 20, wWrapped)) / 2;
+            page.drawText(wrappedSubtitle, {
+              x: artistX,
+              y: currentY - artistPt,
+              size: artistPt,
+              font: boldFont,
+              color: colArtist,
+            });
+            currentY -= artistPt;
+            if (songMeta.label) {
+              const metaX =
+                songMarginPtLeft + (printableWidth - Math.min(printableWidth - 20, wMeta)) / 2;
+              currentY -= 4 * ptPerPx;
+              page.drawText(songMeta.label, {
+                x: metaX,
+                y: currentY - metaPt,
+                size: metaPt,
+                font: regularFont,
+                color: colArtist,
+              });
+              currentY -= metaPt + 16 * ptPerPx;
+            } else {
+              currentY -= 20 * ptPerPx;
+            }
+          }
+        } else if (songMeta.label) {
+          const metaX =
+            songMarginPtLeft + (printableWidth - Math.min(printableWidth - 20, wMeta)) / 2;
+          page.drawText(songMeta.label, {
+            x: metaX,
+            y: currentY - metaPt,
+            size: metaPt,
+            font: regularFont,
             color: colArtist,
           });
-          currentY -= artistPt + 20 * ptPerPx;
+          currentY -= metaPt + 18 * ptPerPx;
         } else {
           currentY -= 20 * ptPerPx;
         }

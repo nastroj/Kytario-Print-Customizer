@@ -30,7 +30,7 @@ import { DEFAULT_PRINT_SETTINGS } from '../config/constants';
 import type { PrintSettings, SongbookData } from '../types';
 import { computeReadingLayoutMetrics } from '../utils/readingLayout';
 import { SongDisplay } from './SongDisplay';
-import { SongbookPreview } from './SongbookPreview';
+import { SongbookPreview, computeZoomAnchoredScrollTop } from './SongbookPreview';
 
 const sampleSongs = [
   {
@@ -111,7 +111,7 @@ describe('Reading Mode rendering', () => {
     expect(hiddenNumberHtml).not.toContain('song-page-number-badge');
   });
 
-  it('omits tonal key from Print mode heading as well', () => {
+  it('omits tonal key from Print mode heading and renders it in metadata line unless hidden', () => {
     const html = renderToStaticMarkup(
       <SongDisplay
         song={sampleSongs[0]}
@@ -123,6 +123,33 @@ describe('Reading Mode rendering', () => {
     expect(html).toContain('Táborový oheň');
     expect(html).toContain(' - Neznámý');
     expect(html).not.toContain('(Am)');
+    const h2Match = html.match(/<h2[^>]*>[\s\S]*?<\/h2>/);
+    expect(h2Match).not.toBeNull();
+    expect(h2Match![0]).toContain('song-meta-text');
+    expect(h2Match![0]).toContain('Key: Am · Capo 2');
+    expect(html).not.toContain('<p class="font-medium leading-tight mt-1');
+
+    const hiddenHtml = renderToStaticMarkup(
+      <SongDisplay
+        song={sampleSongs[0]}
+        index={0}
+        settings={{ ...DEFAULT_PRINT_SETTINGS, showSongMeta: false }}
+      />,
+    );
+    expect(hiddenHtml).not.toContain('song-meta-text');
+    expect(hiddenHtml).not.toContain('Key: Am · Capo 2');
+
+    const hiddenReadingHtml = renderToStaticMarkup(
+      <SongDisplay
+        song={sampleSongs[0]}
+        index={0}
+        settings={{ ...DEFAULT_PRINT_SETTINGS, showSongMeta: false }}
+        readingMode
+        readingFontSize={22}
+      />,
+    );
+    expect(hiddenReadingHtml).not.toContain('reading-song-meta');
+    expect(hiddenReadingHtml).not.toContain('Capo 2');
   });
 
   it('aligns unchorded words and section markers on Row 1 baseline in Reading Mode', () => {
@@ -294,5 +321,58 @@ describe('Reading Mode rendering', () => {
     expect(printCss).toContain('.print-app-shell');
     expect(printCss).toContain("[data-component='BaseStyles']");
   });
+
+  it('keeps the same page centered when zooming in and out in Print Mode', () => {
+    const viewportHeight = 800;
+    const padTop = 32;
+    const margin = 40;
+    const totalPages = 25;
+
+    // On page 10 (0-indexed) at scaledHeight 720 -> step 760
+    const startScrollTop = padTop + 10 * 760;
+    const zoomedInScrollTop = computeZoomAnchoredScrollTop({
+      prevScrollTop: startScrollTop,
+      viewportHeight,
+      padTop,
+      prevScaledHeight: 720,
+      prevMarginPx: margin,
+      nextScaledHeight: 1440,
+      nextMarginPx: margin,
+      totalPages,
+    });
+
+    // Page 10 now spans [32 + 10*1480, 32 + 10*1480 + 1440] = [14832, 16272]
+    const zoomedInCenter = zoomedInScrollTop + viewportHeight * 0.5;
+    expect(zoomedInCenter).toBeGreaterThanOrEqual(14832);
+    expect(zoomedInCenter).toBeLessThanOrEqual(16272);
+
+    // Zooming back out returns to page 10 cleanly with minimal rounding drift
+    const zoomedBackOutScrollTop = computeZoomAnchoredScrollTop({
+      prevScrollTop: zoomedInScrollTop,
+      viewportHeight,
+      padTop,
+      prevScaledHeight: 1440,
+      prevMarginPx: margin,
+      nextScaledHeight: 720,
+      nextMarginPx: margin,
+      totalPages,
+    });
+    expect(Math.abs(zoomedBackOutScrollTop - startScrollTop)).toBeLessThanOrEqual(2);
+
+    // Stays pinned at top when already at the first page
+    expect(
+      computeZoomAnchoredScrollTop({
+        prevScrollTop: 0,
+        viewportHeight,
+        padTop,
+        prevScaledHeight: 720,
+        prevMarginPx: margin,
+        nextScaledHeight: 1440,
+        nextMarginPx: margin,
+        totalPages,
+      }),
+    ).toBe(0);
+  });
 });
+
 
