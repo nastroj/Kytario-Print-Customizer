@@ -615,106 +615,29 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
         />
       </div>
 
-      {/* Collapsible Card: Smart Auto-scale & Layout Caps */}
+      {/* Row: Smart Auto-scale Toggle */}
       <div
-        ref={smartFitRef}
-        className="p-2.5 sm:p-3 bg-white rounded-md border border-[#d0d7de] space-y-2.5"
+        onClick={() => onSettingChange('smartFit', !(draftSettings.smartFit ?? true))}
+        className="min-h-[44px] px-2.5 sm:px-3 py-2 bg-white rounded-md border border-[#d0d7de] hover:bg-[#f6f8fa] flex items-center justify-between gap-2 cursor-pointer transition-colors select-none"
+        title="Automatically scale and fit songs to one page"
       >
-        <div
-          onClick={handleToggleSmartFit}
-          className="flex items-center justify-between cursor-pointer select-none group"
-        >
-          <div className="flex items-center gap-2 min-w-0 pr-2">
-            <SparkleIcon size={16} className="text-[#0969da] shrink-0" />
-            <div className="min-w-0">
-              <span className="text-xs font-semibold text-[#1f2328] block">Smart Auto-scale</span>
-              <p className="text-[11px] text-[#656d76] leading-snug tabular-nums mt-0.5">
-                {draftSettings.smartFit
-                  ? `On · Max ${maxFontCap}px · ${maxLineHeightCap}× · ${sectionMarginCap}px`
-                  : 'Off · Fixed typography sizes'}
-              </p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <MaterialToggle
-              id={`smartFit-${idSuffix}`}
-              checked={draftSettings.smartFit}
-              onChange={(checked) => onSettingChange('smartFit', checked)}
-              ariaLabel="Smart Auto-scale"
-            />
-            <div className="text-[#656d76] group-hover:text-[#1f2328] transition-colors">
-              {isSmartFitOpen ? <ChevronDownIcon size={16} /> : <ChevronRightIcon size={16} />}
+        <div className="flex items-center gap-2 min-w-0">
+          <SparkleIcon size={16} className="text-[#0969da] shrink-0" />
+          <div className="min-w-0">
+            <div className="text-xs font-semibold text-[#1f2328] leading-snug">Smart Auto-scale</div>
+            <div className="text-[11px] text-[#656d76] leading-snug">
+              {draftSettings.smartFit !== false ? 'Active · Fits songs to one page' : 'Disabled · Fixed font sizes'}
             </div>
           </div>
         </div>
-
-        {isSmartFitOpen && (
-          <div className="pt-2.5 p-3 bg-[#f6f8fa] rounded-md border border-[#d0d7de] space-y-2 animate-in fade-in duration-100">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <label
-                htmlFor={`max-font-${idSuffix}`}
-                className="flex items-center gap-1.5 text-xs font-medium text-[#1f2328] min-w-0 leading-snug"
-              >
-                <TypographyIcon size={14} className="text-[#656d76] shrink-0" />
-                <span>Max Font Cap</span>
-              </label>
-              <Stepper
-                id={`max-font-${idSuffix}`}
-                value={maxFontCap}
-                min={12}
-                max={72}
-                step={1}
-                defaultValue={16}
-                suffix="px"
-                onChange={(val) => onSettingChange('maxFontSizePx', val)}
-                ariaLabel="Max Font Size Cap"
-              />
-            </div>
-
-            <div className="pt-2 border-t border-[#d0d7de] flex flex-wrap items-center justify-between gap-2">
-              <label
-                htmlFor={`max-line-height-${idSuffix}`}
-                className="flex items-center gap-1.5 text-xs font-medium text-[#1f2328] min-w-0 leading-snug"
-              >
-                <UnfoldIcon size={14} className="text-[#656d76] shrink-0" />
-                <span>Max Line Height</span>
-              </label>
-              <Stepper
-                id={`max-line-height-${idSuffix}`}
-                value={maxLineHeightCap}
-                min={1.1}
-                max={2.5}
-                step={0.1}
-                defaultValue={1.6}
-                suffix="×"
-                onChange={(val) => onSettingChange('maxLineHeight', val)}
-                ariaLabel="Maximum Line Height Multiplier"
-              />
-            </div>
-
-            <div className="pt-2 border-t border-[#d0d7de] flex flex-wrap items-center justify-between gap-2">
-              <label
-                htmlFor={`section-margin-cap-${idSuffix}`}
-                className="flex items-center gap-1.5 text-xs font-medium text-[#1f2328] min-w-0 leading-snug"
-              >
-                <SpacingLargeIcon size={14} className="text-[#656d76] shrink-0" />
-                <span>Section Margin Cap</span>
-              </label>
-              <Stepper
-                id={`section-margin-cap-${idSuffix}`}
-                value={sectionMarginCap}
-                min={8}
-                max={72}
-                step={1}
-                defaultValue={28}
-                suffix="px"
-                onChange={(val) => onSettingChange('sectionMarginCap', val)}
-                ariaLabel="Section Margin Cap"
-              />
-            </div>
-          </div>
-        )}
+        <MaterialToggle
+          id={`smartFit-${idSuffix}`}
+          checked={draftSettings.smartFit ?? true}
+          onChange={(checked) => onSettingChange('smartFit', checked)}
+          ariaLabel="Smart Auto-scale"
+        />
       </div>
+
     </div>
   );
 }, arePageLayoutPropsEqual);

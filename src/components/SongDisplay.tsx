@@ -10,19 +10,16 @@ import React, {
 import { Song, PrintSettings, ColumnBalancePlan } from '../types';
 import {
   parseSongContent,
-  computeSmartFitScale,
-  computeSmartColumnBalance,
+  solveSongLayout,
+  type SolvedSongLayout,
+  type SongHeadingMetricsInput,
   computeSmartSectionFilling,
   partitionSectionsIntoColumns,
-  computeSmartFitLineMargin,
   MIN_READABLE_LYRICS_FONT_SIZE,
   SongSection,
   ParsedLine,
   ChordChunk,
   WordChordGroup,
-  getPageMargins,
-  getLogicalPageMetrics,
-  MM_TO_PX,
   getOptimalColumnCount,
   getSongHeadingParts,
   getSongMetaInfo,
@@ -36,6 +33,8 @@ interface UseSmartFitParams {
   settings: PrintSettings;
   hasTitle: boolean;
   hasArtist: boolean;
+  heading?: SongHeadingMetricsInput;
+  docPageIndex?: number;
   disabled?: boolean;
 }
 
@@ -46,6 +45,7 @@ export interface UseSmartFitResult {
   minFontSizeConstraint: number;
   columnPlan: ColumnBalancePlan;
   availColH: number;
+  solved: SolvedSongLayout | null;
 }
 
 const DISABLED_COLUMN_PLAN: ColumnBalancePlan = {
@@ -57,62 +57,50 @@ const DISABLED_COLUMN_PLAN: ColumnBalancePlan = {
 };
 
 /**
- * Custom song rendering hook for smartFit auto-scaling and smart column balancing.
- * - Calculates vertical height by summing line heights, chords, and empty line buffers.
- * - Ensures shorter songs are rendered with larger font sizes to fill the page.
- * - Strictly adheres to a minimum readability font size constraint (>= 9.0px).
- * - Implements 'smart column balancing' algorithm that prevents lone lines from orphans
- *   at the top of a new column, ensuring a professional print aesthetic.
+ * Custom song rendering hook powered by the unified `solveSongLayout` solver.
+ * Guarantees exact single-page fit (even when Smart Auto-scale is off) using
+ * shared exact font metrics, wrapped heading height, and greedy fill-left-first columns.
  */
 export function useSmartFit({
   sections,
   settings,
   hasTitle,
   hasArtist,
+  heading,
+  docPageIndex,
   disabled = false,
 }: UseSmartFitParams): UseSmartFitResult {
-  // Compute analytical scale by summing line heights, chords, empty line buffers, and section margins
-  const scale = useMemo(() => {
-    if (disabled) return 1;
-    return computeSmartFitScale(sections, settings, hasTitle, hasArtist);
-  }, [disabled, sections, settings, hasTitle, hasArtist]);
-
-  // Compute available column height for smart balancing
-  const availColH = useMemo(() => {
-    if (disabled) return 600;
-    const metrics = getLogicalPageMetrics(settings);
-    const totalPxHeight = metrics.logicalHeightPx;
-    const margins = getPageMargins(settings);
-    const paddingY = (margins.top + margins.bottom) * MM_TO_PX;
-    const titleSize = Number(settings.titleFontSize) || 16;
-    const artistSize = Number(settings.artistFontSize) || 16;
-    const titleBlockH =
-      Math.max(hasTitle ? titleSize * 1.25 : 0, hasArtist ? artistSize * 1.25 : 0) + 22;
-    return Math.max(100, totalPxHeight - paddingY - titleBlockH);
-  }, [disabled, settings, hasTitle, hasArtist]);
-
-  // Smart Column Balancing: prevents lone lines / orphans at top of new column
-  const columnPlan = useMemo(() => {
-    if (disabled) return DISABLED_COLUMN_PLAN;
-    return computeSmartColumnBalance(sections, settings, availColH, scale);
-  }, [disabled, sections, settings, availColH, scale]);
+  const solved = useMemo(() => {
+    if (disabled) return null;
+    return solveSongLayout(sections, settings, {
+      heading: heading ?? { hasTitle, hasArtist },
+      docPageIndex,
+    });
+  }, [disabled, sections, settings, heading, hasTitle, hasArtist, docPageIndex]);
 
   const baseLyricsSize = Number(settings.lyricsFontSize) || 12;
   const baseChordsSize = Number(settings.chordsFontSize) || 12;
-  const chosenLyricsFontSize = disabled
-    ? baseLyricsSize
-    : Math.round(baseLyricsSize * scale * 10) / 10;
-  const chosenChordsFontSize = disabled
-    ? baseChordsSize
-    : Math.round(baseChordsSize * scale * 10) / 10;
+
+  if (!solved) {
+    return {
+      scale: 1,
+      chosenLyricsFontSize: baseLyricsSize,
+      chosenChordsFontSize: baseChordsSize,
+      minFontSizeConstraint: MIN_READABLE_LYRICS_FONT_SIZE,
+      columnPlan: DISABLED_COLUMN_PLAN,
+      availColH: 600,
+      solved: null,
+    };
+  }
 
   return {
-    scale,
-    chosenLyricsFontSize,
-    chosenChordsFontSize,
+    scale: solved.scale,
+    chosenLyricsFontSize: solved.chosenLyricsFontSize,
+    chosenChordsFontSize: solved.chosenChordsFontSize,
     minFontSizeConstraint: MIN_READABLE_LYRICS_FONT_SIZE,
-    columnPlan,
-    availColH,
+    columnPlan: solved.columnPlan,
+    availColH: solved.availColH,
+    solved,
   };
 }
 
@@ -437,15 +425,36 @@ export const SongDisplay = memo(function SongDisplay({
 
   const sections = useMemo(() => parseSongContent(text), [text]);
 
-  // Hook handles vertical height calculation, line/chord/buffer summing, upscale for short songs,
-  // min readability constraint, & smart column balancing with orphan prevention
+  const songMeta = useMemo(() => {
+    if (settings.showSongMeta === false) {
+      return { key: '', capo: '', parts: [] as string[], label: '' };
+    }
+    return getSongMetaInfo(song);
+  }, [settings.showSongMeta, song]);
+
+  const headingInput = useMemo<SongHeadingMetricsInput>(
+    () => ({
+      title,
+      inlineSuffix,
+      metaLabel: songMeta.label,
+      hasTitle: Boolean(title),
+      hasArtist: hasSubtitle,
+    }),
+    [title, inlineSuffix, songMeta.label, hasSubtitle],
+  );
+
+  // Unified solver calculates wrapped heading, exact font scale, greedy column splits,
+  // and priority-ordered spacing expansion (font first → section gaps → line height).
   const smartFitResult = useSmartFit({
     sections,
     settings,
     hasTitle: Boolean(title),
     hasArtist: hasSubtitle,
+    heading: headingInput,
+    docPageIndex,
     disabled: readingMode,
   });
+  const solvedLayout = smartFitResult.solved;
 
   const hasExplicitReadingSize = readingMode && readingFontSize !== undefined;
   const safeReadingSize = Math.max(12, Math.min(32, Number(readingFontSize) || 12));
@@ -465,7 +474,6 @@ export const SongDisplay = memo(function SongDisplay({
     ? safeReadingSize
     : smartFitResult.chosenLyricsFontSize;
   const columnPlan = readingMode ? DISABLED_COLUMN_PLAN : smartFitResult.columnPlan;
-  const availColH = smartFitResult.availColH;
 
   const debugStats = useMemo(() => {
     if (!isDebugMode) return null;
@@ -487,15 +495,19 @@ export const SongDisplay = memo(function SongDisplay({
         settings.showChords ?? true,
       );
     }
+    if (solvedLayout) return solvedLayout.columns;
     return partitionSectionsIntoColumns(sections, columnPlan, getOptimalColumnCount(sections, settings));
-  }, [readingMode, readingColumns, sections, settings, columnPlan]);
+  }, [readingMode, readingColumns, sections, settings, columnPlan, solvedLayout]);
 
-  const colCount = readingMode ? columns.length : getOptimalColumnCount(sections, settings);
+  const colCount = readingMode
+    ? columns.length
+    : (solvedLayout?.colCount ?? getOptimalColumnCount(sections, settings));
 
   const sectionFillingPlan = useMemo(() => {
     if (readingMode) return null;
-    return computeSmartSectionFilling(columns, settings, availColH, computedScale);
-  }, [readingMode, columns, settings, availColH, computedScale]);
+    if (solvedLayout) return solvedLayout.sectionFillingPlan;
+    return computeSmartSectionFilling(columns, settings, smartFitResult.availColH, computedScale);
+  }, [readingMode, solvedLayout, columns, settings, smartFitResult.availColH, computedScale]);
 
   const hasAnyMarkers = useMemo(() => {
     return sections.some((s) => Boolean(s.marker && s.marker.trim()));
@@ -519,14 +531,8 @@ export const SongDisplay = memo(function SongDisplay({
     if (readingMode) {
       return Math.max(6, Math.round(safeReadingSize * 0.35));
     }
-    return computeSmartFitLineMargin(
-      sections,
-      settings,
-      Boolean(title),
-      hasSubtitle,
-      computedScale,
-    );
-  }, [readingMode, safeReadingSize, sections, settings, computedScale, title, hasSubtitle]);
+    return solvedLayout?.baseLineMargin ?? 3.6;
+  }, [readingMode, safeReadingSize, solvedLayout]);
 
   const dynamicStyles = useMemo(() => {
     const titleSizeVal = readingMode
@@ -609,7 +615,13 @@ export const SongDisplay = memo(function SongDisplay({
   const chordsFontSize = effectiveChordsSize;
 
   const renderSongLine = useCallback(
-    (lineData: ParsedLine, i: number, firstNonEmptyIndex: number, secMarker: string) => {
+    (
+      lineData: ParsedLine,
+      i: number,
+      firstNonEmptyIndex: number,
+      secMarker: string,
+      isLastNonEmptyInSection = false,
+    ) => {
       if (lineData.isEmpty) return <div key={i} className="h-3"></div>;
 
       const isFirstNonEmpty = i === firstNonEmptyIndex;
@@ -641,13 +653,13 @@ export const SongDisplay = memo(function SongDisplay({
           } as React.CSSProperties);
 
       const rawWordGroups = isRep ? null : groupWordChordChunks(chunks);
-      const wordGroups =
-        rawWordGroups && readingMode ? expandReadingWordGroups(rawWordGroups) : rawWordGroups;
+      const wordGroups = rawWordGroups ? expandReadingWordGroups(rawWordGroups) : rawWordGroups;
+      const omitBottomMargin = isChordsOnly || (!readingMode && isLastNonEmptyInSection);
 
       return (
         <div
           key={i}
-          className={`relative song-line ${readingMode ? 'block' : 'grid items-end'} ${isChordsOnly ? 'mb-0' : 'mb-[var(--line-margin)]'}`}
+          className={`relative song-line ${readingMode ? 'block' : 'grid items-end'} ${omitBottomMargin ? 'mb-0' : 'mb-[var(--line-margin)]'}`}
           style={lineStyle}
         >
           {!readingMode && hasAnyMarkers && (
@@ -891,13 +903,6 @@ export const SongDisplay = memo(function SongDisplay({
           ? 'right-0 print:!right-0 print:!left-auto'
           : 'left-0 print:!left-0 print:!right-auto';
 
-  const songMeta = useMemo(() => {
-    if (settings.showSongMeta === false) {
-      return { key: '', capo: '', parts: [] as string[], label: '' };
-    }
-    return getSongMetaInfo(song);
-  }, [settings.showSongMeta, song]);
-
   return (
     <article
       ref={containerRef}
@@ -1051,6 +1056,13 @@ export const SongDisplay = memo(function SongDisplay({
                 const isLastInColumn = sIdxInCol === col.columnSections.length - 1;
                 const plan = columnPlan?.sections?.[globalSecIndex];
                 const firstNonEmptyIndex = sec.parsedLines.findIndex((l) => !l.isEmpty);
+                let lastNonEmptyIndex = -1;
+                for (let li = sec.parsedLines.length - 1; li >= 0; li--) {
+                  if (!sec.parsedLines[li].isEmpty) {
+                    lastNonEmptyIndex = li;
+                    break;
+                  }
+                }
 
                 const orphanProtection = plan?.orphanProtection;
                 const hasOrphanGuards = Boolean(
@@ -1186,21 +1198,45 @@ export const SongDisplay = memo(function SongDisplay({
                         <>
                           <div className="song-orphan-guard-head">
                             {headLines.map(({ line, index }) =>
-                              renderSongLine(line, index, firstNonEmptyIndex, sec.marker),
+                              renderSongLine(
+                                line,
+                                index,
+                                firstNonEmptyIndex,
+                                sec.marker,
+                                index === lastNonEmptyIndex,
+                              ),
                             )}
                           </div>
                           {middleLines.map(({ line, index }) =>
-                            renderSongLine(line, index, firstNonEmptyIndex, sec.marker),
+                            renderSongLine(
+                              line,
+                              index,
+                              firstNonEmptyIndex,
+                              sec.marker,
+                              index === lastNonEmptyIndex,
+                            ),
                           )}
                           <div className="song-orphan-guard-tail">
                             {tailLines.map(({ line, index }) =>
-                              renderSongLine(line, index, firstNonEmptyIndex, sec.marker),
+                              renderSongLine(
+                                line,
+                                index,
+                                firstNonEmptyIndex,
+                                sec.marker,
+                                index === lastNonEmptyIndex,
+                              ),
                             )}
                           </div>
                         </>
                       ) : (
                         sec.parsedLines.map((lineData, i) =>
-                          renderSongLine(lineData, i, firstNonEmptyIndex, sec.marker),
+                          renderSongLine(
+                            lineData,
+                            i,
+                            firstNonEmptyIndex,
+                            sec.marker,
+                            i === lastNonEmptyIndex,
+                          ),
                         )
                       )}
                     </div>

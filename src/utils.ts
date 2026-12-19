@@ -28,6 +28,8 @@ export * from './utils/wordChordGroups';
 export * from './utils/pageGeometry';
 export * from './utils/layoutConstants';
 export * from './utils/songParser';
+export * from './utils/interFontMetrics';
+export * from './utils/fontMetrics';
 export * from './utils/layoutEngine';
 export * from './utils/tocLayout';
 export * from './utils/htmlExport';

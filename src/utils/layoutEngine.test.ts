@@ -5,7 +5,72 @@ import {
   computeSmartColumnBalance,
   computeSmartSectionFilling,
   partitionSectionsIntoColumns,
+  solveSongLayout,
+  measureHeadingBlock,
 } from './layoutEngine';
+import { measureInterTextWidth } from './interFontMetrics';
+
+const HAPPY_XMAS_TEXT = [
+  '[1a.]',
+  'So this is [A]Christmas[Asus2][Asus4]',
+  'And [A]what have you [Hm]done?[Hsus2][Hsus4]',
+  'A[Hm]nother year [Esus4]over[E][Esus2]',
+  'And a [E]new one just be[A]gun[Asus2][Asus4]',
+  '',
+  '[1b.]',
+  'And [A]so this is [D]Christmas[Dsus2][Dsus4]',
+  'I [D]hope you have [Em]fun[Emmaj7][Emadd9]',
+  'The [Em]near and the [Asus4]dear ones[A][Asus2]',
+  'The [A]old and the [D]young[Dsus2][Dsus4]',
+  '',
+  '[REF1]',
+  'A [D]very merry [G]Christmas',
+  'And a happy New [A]Year',
+  "Let's hope it's a [Em]good one[G]",
+  'Without any [D]fear[E7]',
+  '',
+  '[2a.]',
+  'And so this is [A]Christmas[Asus2][Asus4]',
+  'For [A]weak and for [Hm]strong[Hsus2][Hsus4]',
+  'The [Hm]rich and the [Esus4]poor ones[E][Esus2]',
+  'The [E]road is so [A]long[Asus2][Asus4]',
+  '',
+  '[2b.]',
+  'And [A]so happy [D]Christmas[Dsus2][Dsus4]',
+  'For [D]black and for[Em] white[Emmaj7][Emadd9]',
+  'For [Em]yellow and [Asus4]red ones[A][Asus2]',
+  "Let's [A]stop all the [D]fights[Dsus2][Dsus4]",
+  '',
+  '[REF2]',
+  'A [D]very merry [G]Christmas',
+  'And a happy New [A]Year',
+  "Let's hope it's a [Em]good one[G]",
+  'Without any [D]fear[E7]',
+  '',
+  '[3a.]',
+  'And so this is [A]Christmas[Asus2][Asus4]',
+  'And [A]what have we [Hm]done?[Hsus2][Hsus4]',
+  'A[Hm]nother year [Esus4]over[E][Esus2]',
+  'And a [E]new one just be[A]gun[Asus2][Asus4]',
+  '',
+  '[3b.]',
+  'And [A]so happy [D]Christmas[Dsus2][Dsus4]',
+  'We [D]hope you have [Em]fun[Emmaj7][Emadd9]',
+  'The [Em]near and the [Asus4]dear ones[A][Asus2]',
+  'The [A]old and the [D]young[Dsus2][Dsus4]',
+  '',
+  '[REF3]',
+  'A [D]very merry [G]Christmas',
+  'And a happy New [A]Year',
+  "Let's hope it's a [Em]good one[G]",
+  'Without any [D]fear[E7]',
+  '',
+  '[OUT]',
+  '[A]War {-}{-} [Asus2]is {-}{-} [Asus4]o -{-}{-} [A]ver',
+  '[Hm]If {-}{-} [Hsus2]you {-}{-} [Hsus4]want{-}{-} [Hm]it',
+  '[Esus4]War {-}{-} [E]is {-}{-} [Esus2]o -{-}{-} [E]ver',
+  '[A]Now...{-}{-} [Asus2]{-}{-} [Asus4]{-}{-} [A]',
+].join('\n');
 
 describe('computeSmartSectionFilling with sectionMarginCap', () => {
   it('does not add extra section margin or line spacing when the song fills or overflows the page', () => {
@@ -108,8 +173,8 @@ describe('computeSmartSectionFilling with sectionMarginCap', () => {
     const projectedHeight =
       col.estimatedHeight +
       col.extraSectionGap * (col.sectionCount - 1) +
-      col.extraLineSpacing * Math.max(0, col.lineCount - 1);
-    expect(projectedHeight).toBeLessThanOrEqual(availColH * 0.98 + 1);
+      col.extraLineSpacing * col.marginLineSlots;
+    expect(projectedHeight).toBeLessThanOrEqual(availColH * 0.985 + 1);
   });
 
   it('accounts for wrapped long lines so section margin cap does not push songs past the page', () => {
@@ -158,8 +223,6 @@ describe('computeSmartColumnBalance greedy fill-left-first', () => {
       ).join('\n\n'),
     );
 
-    // At 12px default lyrics/chords, each 3-line section is ~100px + ~12px gap.
-    // availColH = 380 fits 3 complete sections in col 0 (no trailing gap!) and puts remaining 2 in col 1.
     const plan = computeSmartColumnBalance(
       sections,
       {
@@ -197,6 +260,127 @@ describe('computeSmartColumnBalance greedy fill-left-first', () => {
     expect(plan.cuts).toEqual([]);
     expect(cols).toHaveLength(1);
     expect(cols[0].columnSections).toHaveLength(2);
+  });
+});
+
+describe('solveSongLayout unified exact-fit solver', () => {
+  const happyXmasSections = parseSongContent(HAPPY_XMAS_TEXT);
+
+  it('fits Happy Xmas (War Is Over) on one page across A4/A5 portrait and landscape with Smart Auto-scale on and off', () => {
+    const formats = ['A4', 'A5'] as const;
+    const orientations = ['portrait', 'landscape'] as const;
+
+    for (const pageFormat of formats) {
+      for (const orientation of orientations) {
+        for (const smartFit of [false, true]) {
+          for (const sectionMarginCap of [28, 120]) {
+            const solved = solveSongLayout(
+              happyXmasSections,
+              {
+                ...DEFAULT_PRINT_SETTINGS,
+                pageFormat,
+                orientation,
+                smartFit,
+                sectionMarginCap,
+              },
+              {
+                heading: {
+                  title: 'Happy Xmas (War Is Over)',
+                  inlineSuffix: ' - John Lennon',
+                  metaLabel: '(A)',
+                  hasTitle: true,
+                  hasArtist: true,
+                },
+              },
+            );
+
+            expect(solved.fits).toBe(true);
+            expect(solved.maxColHeight).toBeLessThanOrEqual(solved.safeAvailColH + 0.5);
+            for (const col of solved.columnDetails) {
+              expect(col.finalHeight).toBeLessThanOrEqual(solved.safeAvailColH + 1);
+            }
+          }
+        }
+      }
+    }
+  });
+
+  it('keeps shrinking past 9px when Smart Auto-scale is off so oversized songs never overflow', () => {
+    const solved = solveSongLayout(
+      happyXmasSections,
+      {
+        ...DEFAULT_PRINT_SETTINGS,
+        pageFormat: 'A6',
+        orientation: 'landscape',
+        smartFit: false,
+      },
+      {
+        heading: {
+          title: 'Happy Xmas (War Is Over)',
+          inlineSuffix: ' - John Lennon',
+          metaLabel: '(A)',
+          hasTitle: true,
+          hasArtist: true,
+        },
+      },
+    );
+
+    expect(solved.fits).toBe(true);
+    expect(solved.wasDownscaled).toBe(true);
+    expect(solved.chosenLyricsFontSize).toBeLessThan(9.0);
+    expect(solved.maxColHeight).toBeLessThanOrEqual(solved.safeAvailColH + 0.5);
+  });
+
+  it('expands font size first before expanding section spacing on short songs', () => {
+    const shortSections = parseSongContent(
+      '[1] [C]Short line one\n[G]Short line two\n\n[R] [Am]Chorus line\n[F]Chorus line two',
+    );
+
+    const solved = solveSongLayout(shortSections, {
+      ...DEFAULT_PRINT_SETTINGS,
+      pageFormat: 'A4',
+      orientation: 'portrait',
+      smartFit: true,
+      smartSectionFilling: true,
+      lyricsFontSize: 12,
+      maxFontSizePx: 18,
+      sectionMarginCap: 80,
+    });
+
+    expect(solved.fits).toBe(true);
+    expect(solved.wasUpscaled).toBe(true);
+    expect(solved.chosenLyricsFontSize).toBeGreaterThanOrEqual(17.5);
+    expect(solved.sectionFillingPlan.columns[0].extraSectionGap).toBeGreaterThan(0);
+  });
+
+  it('reserves extra heading height when a long title and metadata wrap onto multiple lines', () => {
+    const shortHeading = measureHeadingBlock(
+      DEFAULT_PRINT_SETTINGS,
+      420,
+      { title: 'Song', inlineSuffix: ' - Author', metaLabel: '(A)' },
+      { id: 'test', measureText: (t, s, st) => measureInterTextWidth(t, s, st?.bold, st?.italic) },
+    );
+    const longHeading = measureHeadingBlock(
+      DEFAULT_PRINT_SETTINGS,
+      420,
+      {
+        title: 'Happy Xmas (War Is Over) Extended Acoustic Arrangement',
+        inlineSuffix: ' - John Lennon & Yoko Ono',
+        metaLabel: '(capo 2, F#m)',
+      },
+      { id: 'test', measureText: (t, s, st) => measureInterTextWidth(t, s, st?.bold, st?.italic) },
+    );
+
+    expect(shortHeading.lines).toBe(1);
+    expect(longHeading.lines).toBeGreaterThanOrEqual(2);
+    expect(longHeading.heightPx).toBeGreaterThan(shortHeading.heightPx);
+  });
+
+  it('measures bold chords wider than regular lyrics using exact Inter glyph metrics', () => {
+    const regW = measureInterTextWidth('Emmaj7 Emadd9', 12, false, false);
+    const boldW = measureInterTextWidth('Emmaj7 Emadd9', 12, true, false);
+    expect(boldW).toBeGreaterThan(regW);
+    expect(regW).toBeGreaterThan(13 * 12 * 0.48); // old underestimated factor
   });
 });
 

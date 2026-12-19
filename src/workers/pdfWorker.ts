@@ -4,15 +4,12 @@ import QRCode from 'qrcode';
 import { SongbookData, PrintSettings, Song } from '../types';
 import {
   parseSongContent,
-  computeSmartFitScale,
-  computeSmartColumnBalance,
-  computeSmartSectionFilling,
-  partitionSectionsIntoColumns,
-  computeSmartFitLineMargin,
+  solveSongLayout,
+  createPdfFontMetricsProvider,
+  type SolvedSongLayout,
   SongSection,
   resolveCoverUrl,
   getPageMargins,
-  getOptimalColumnCount,
   getSongHeadingParts,
   getSongMetaInfo,
   groupWordChordChunks,
@@ -124,12 +121,7 @@ const fontWidthCaches = new Map<string, Map<number, Map<string, number>>>();
 const parsedSongCache = new Map<string, SongSection[]>();
 
 interface CachedSongLayout {
-  scale: number;
-  colCount: number;
-  columnPlan: ReturnType<typeof computeSmartColumnBalance>;
-  partitionedCols: ReturnType<typeof partitionSectionsIntoColumns>;
-  sectionFillingPlan: ReturnType<typeof computeSmartSectionFilling>;
-  pdfLineMarginPx: number;
+  solved: SolvedSongLayout;
 }
 const songLayoutCache = new Map<string, CachedSongLayout>();
 const MAX_PARSED_SONG_CACHE = 800;
@@ -1480,14 +1472,47 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
           ? getSongMetaInfo(song)
           : { key: '', capo: '', parts: [], label: '' };
 
-      // Note: computeSmartFitScale & column balancing depend on the song's content + layout settings,
-      // and column balancing additionally depends on availColHeightPx (calculated right after header)
-      const layoutBaseKey = `${layoutSettingsSignature}|${Boolean(titleStr)}|${hasSubtitle}|${Boolean(songMeta.label)}|${songText}`;
-      const cachedLayoutBase = songLayoutCache.get(layoutBaseKey);
+      const lyricsFontToUse = settings.lyricsItalic && italicFont ? italicFont : regularFont;
+      const chordsFontToUse = settings.chordsItalic && boldItalicFont ? boldItalicFont : boldFont;
+      const pdfFontMetrics = createPdfFontMetricsProvider(
+        {
+          regular: regularFont,
+          bold: boldFont,
+          italic: italicFont || regularFont,
+          boldItalic: boldItalicFont || boldFont,
+        },
+        ptPerPx,
+        'pdf-inter',
+      );
 
-      const scale = cachedLayoutBase
-        ? cachedLayoutBase.scale
-        : computeSmartFitScale(sections, settings, Boolean(titleStr), hasSubtitle);
+      // Standard song page margins for this song index, accounting for preceding cover/toc pages
+      const songDocPageIndex = doc.getPageCount();
+
+      // Unified solver computes exact heading wrap, scale, greedy column splits, and spacing
+      const layoutBaseKey = `v2|${layoutSettingsSignature}|${titleStr}|${inlineSuffix}|${songMeta.label}|${songText}`;
+      const cachedLayoutBase = songLayoutCache.get(layoutBaseKey);
+      const solvedBase = cachedLayoutBase
+        ? cachedLayoutBase.solved
+        : solveSongLayout(sections, settings, {
+            heading: {
+              title: titleStr,
+              inlineSuffix,
+              metaLabel: songMeta.label,
+              hasTitle: Boolean(titleStr),
+              hasArtist: hasSubtitle,
+            },
+            metrics: pdfFontMetrics,
+            docPageIndex: songDocPageIndex,
+          });
+      if (!cachedLayoutBase) {
+        if (songLayoutCache.size >= MAX_SONG_LAYOUT_CACHE) {
+          const oldestKey = songLayoutCache.keys().next().value;
+          if (oldestKey !== undefined) songLayoutCache.delete(oldestKey);
+        }
+        songLayoutCache.set(layoutBaseKey, { solved: solvedBase });
+      }
+
+      const scale = solvedBase.scale;
 
       // Font sizes matching CSS preview variables exactly:
       // --title-size: settings.titleFontSize px
@@ -1496,14 +1521,8 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
       // --chords-size: (settings.chordsFontSize * scale) px
       const titlePt = (Number(settings.titleFontSize) || 16) * ptPerPx;
       const artistPt = (Number(settings.artistFontSize) || 16) * ptPerPx;
-      const lyricsPt = (Number(settings.lyricsFontSize) || 12) * scale * ptPerPx;
-      const chordsPt = (Number(settings.chordsFontSize) || 12) * scale * ptPerPx;
-
-      const lyricsFontToUse = settings.lyricsItalic && italicFont ? italicFont : regularFont;
-      const chordsFontToUse = settings.chordsItalic && boldItalicFont ? boldItalicFont : boldFont;
-
-      // Standard song page margins for this song index, accounting for preceding cover/toc pages
-      const songDocPageIndex = doc.getPageCount();
+      let lyricsPt = (Number(settings.lyricsFontSize) || 12) * scale * ptPerPx;
+      let chordsPt = (Number(settings.chordsFontSize) || 12) * scale * ptPerPx;
       const songMargins = getPageMargins(settings, songDocPageIndex);
       const songMarginPtLeft = songMargins.left * mmToPt;
       const songMarginPtRight = songMargins.right * mmToPt;
@@ -1708,71 +1727,53 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
         }
       }
 
-      // 4C. Columns and Smart Column Balancing (reuses warm layout cache when available)
+      // 4C. Columns and Smart Column Balancing (reuses unified solver result, refining only if actual header height differs)
       const availColHeightPt = currentY - songMarginPtBottom;
       const availColHeightPx = availColHeightPt / ptPerPx;
       const fullLayoutKey = `${layoutBaseKey}|${Math.round(availColHeightPx * 10)}`;
       let cachedFullLayout = songLayoutCache.get(fullLayoutKey);
 
       if (!cachedFullLayout) {
-        const colCountCalc = getOptimalColumnCount(sections, settings);
-        const columnPlanCalc = computeSmartColumnBalance(
-          sections,
-          settings,
-          availColHeightPx,
-          scale,
-        );
-        const partitionedColsCalc = partitionSectionsIntoColumns(
-          sections,
-          columnPlanCalc,
-          colCountCalc,
-        );
-        const sectionFillingPlanCalc = computeSmartSectionFilling(
-          partitionedColsCalc,
-          settings,
-          availColHeightPx,
-          scale,
-        );
-        const pdfLineMarginPxCalc = computeSmartFitLineMargin(
-          sections,
-          settings,
-          Boolean(titleStr),
-          hasSubtitle,
-          scale,
-        );
-        cachedFullLayout = {
-          scale,
-          colCount: colCountCalc,
-          columnPlan: columnPlanCalc,
-          partitionedCols: partitionedColsCalc,
-          sectionFillingPlan: sectionFillingPlanCalc,
-          pdfLineMarginPx: pdfLineMarginPxCalc,
-        };
+        const solvedExact =
+          Math.abs(solvedBase.availColH - availColHeightPx) <= 2
+            ? solvedBase
+            : solveSongLayout(sections, settings, {
+                heading: {
+                  title: titleStr,
+                  inlineSuffix,
+                  metaLabel: songMeta.label,
+                  hasTitle: Boolean(titleStr),
+                  hasArtist: hasSubtitle,
+                },
+                metrics: pdfFontMetrics,
+                availColHeightOverridePx: availColHeightPx,
+                docPageIndex: songDocPageIndex,
+              });
+        cachedFullLayout = { solved: solvedExact };
         if (songLayoutCache.size >= MAX_SONG_LAYOUT_CACHE) {
           const oldestKey = songLayoutCache.keys().next().value;
           if (oldestKey !== undefined) songLayoutCache.delete(oldestKey);
         }
         songLayoutCache.set(fullLayoutKey, cachedFullLayout);
-        // Also populate base key so next lookup can hit scale directly even if margin parity shifts
-        if (!cachedLayoutBase) {
-          if (songLayoutCache.size >= MAX_SONG_LAYOUT_CACHE) {
-            const oldestKey = songLayoutCache.keys().next().value;
-            if (oldestKey !== undefined) songLayoutCache.delete(oldestKey);
-          }
-          songLayoutCache.set(layoutBaseKey, cachedFullLayout);
-        }
       }
 
-      const colCount = cachedFullLayout.colCount;
+      const solvedLayout = cachedFullLayout.solved;
+      const finalScale = solvedLayout.scale;
+      const effLyricsPt = (Number(settings.lyricsFontSize) || 12) * finalScale * ptPerPx;
+      const effChordsPt = (Number(settings.chordsFontSize) || 12) * finalScale * ptPerPx;
+      lyricsPt = effLyricsPt;
+      chordsPt = effChordsPt;
+
+      const colCount = solvedLayout.colCount;
       const colGap = colCount > 1 ? 24 * ptPerPx : 0;
       const colWidth = (printableWidth - (colCount - 1) * colGap) / colCount;
-      const columnPlan = cachedFullLayout.columnPlan;
-      const sectionFillingPlan = cachedFullLayout.sectionFillingPlan;
+      const columnPlan = solvedLayout.columnPlan;
+      const sectionFillingPlan = solvedLayout.sectionFillingPlan;
 
       // Section markers column width calculation
       const hasAnyMarkers = sections.some((s) => Boolean(s.marker && s.marker.trim()));
       // Exactly matches .song-marker in SongbookPreview.tsx (font-size: calc(...) * 0.833)
-      const markerPt = lyricsPt * 0.833;
+      const markerPt = effLyricsPt * 0.833;
       let maxMarkerW = 0;
       if (hasAnyMarkers) {
         for (const s of sections) {
@@ -1784,21 +1785,23 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
         }
       }
       // Guaranteed column width accommodating the widest marker plus spacing before lyrics
-      const markerWidthPt = hasAnyMarkers ? Math.max(maxMarkerW + 8 * ptPerPx, 1.85 * lyricsPt) : 0;
+      const markerWidthPt = hasAnyMarkers
+        ? Math.max(maxMarkerW + 4 * ptPerPx, solvedLayout.markerColEm * effLyricsPt)
+        : 0;
 
       // Section lines setup (0.22em border, 0.20rem padding-left)
       const showSectionLines = settings.showSectionLines !== false;
-      const sectionBorderW = Math.max(1.2, 0.22 * lyricsPt);
+      const sectionBorderW = Math.max(1.2, 0.22 * effLyricsPt);
       const sectionPaddingLeft = 0.2 * 16 * ptPerPx;
       const sectionLeftInset = showSectionLines
-        ? sectionBorderW + sectionPaddingLeft + 2 * ptPerPx
+        ? sectionBorderW + sectionPaddingLeft
         : 0;
 
-      // Vertical line dimensions
-      const chordHeightPt = chordsPt;
-      const lyricHeightPt = lyricsPt;
+      // Vertical line dimensions aligned to unified solver
+      const chordHeightPt = effChordsPt;
+      const lyricHeightPt = effLyricsPt;
       const chordSpacingPt = 2 * ptPerPx;
-      const pdfLineMarginPx = cachedFullLayout.pdfLineMarginPx;
+      const pdfLineMarginPx = solvedLayout.baseLineMargin;
 
       const colStartY = currentY;
       let currentCol = 0;
@@ -1824,17 +1827,27 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
         const lineMarginBottomPt = currentLineMarginPx * ptPerPx;
         const colSectionGapPt = currentSectionGapPx * ptPerPx;
 
-        // Calculate approximate section height
+        // Calculate approximate section height without trailing line margin on last non-empty line
+        let lastNonEmptyLineIdx = -1;
+        for (let li = section.parsedLines.length - 1; li >= 0; li--) {
+          if (!section.parsedLines[li].isEmpty) {
+            lastNonEmptyLineIdx = li;
+            break;
+          }
+        }
         let secEstimatedH = 0;
-        for (const line of section.parsedLines) {
+        for (let li = 0; li < section.parsedLines.length; li++) {
+          const line = section.parsedLines[li];
+          const isLastInSec = li === lastNonEmptyLineIdx;
+          const lmPt = isLastInSec ? 0 : lineMarginBottomPt;
           if (line.isEmpty) {
-            secEstimatedH += 9 * ptPerPx;
+            secEstimatedH += 12 * ptPerPx;
           } else if (line.isRepetitionLine) {
             secEstimatedH += chordHeightPt + 4 * ptPerPx;
           } else if (line.hasChords && settings.showChords) {
-            secEstimatedH += chordHeightPt + chordSpacingPt + lyricHeightPt + lineMarginBottomPt;
+            secEstimatedH += chordHeightPt + chordSpacingPt + lyricHeightPt + lmPt;
           } else {
-            secEstimatedH += lyricHeightPt + lineMarginBottomPt;
+            secEstimatedH += lyricHeightPt + lmPt;
           }
         }
         const isNotLastInSection = secIdx < sections.length - 1;
@@ -1927,14 +1940,16 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
         for (let lIdx = 0; lIdx < section.parsedLines.length; lIdx++) {
           const lineData = section.parsedLines[lIdx];
           const isFirstNonEmpty = lIdx === firstNonEmptyIndex;
+          const isLastNonEmpty = lIdx === lastNonEmptyLineIdx;
+          const effectiveLineMarginPt = isLastNonEmpty ? 0 : lineMarginBottomPt;
 
           const reqLineH = lineData.isEmpty
-            ? 9 * ptPerPx
+            ? 12 * ptPerPx
             : lineData.isRepetitionLine
               ? chordHeightPt + 4 * ptPerPx
               : lineData.hasChords && settings.showChords
-                ? chordHeightPt + chordSpacingPt + lyricHeightPt + lineMarginBottomPt
-                : lyricHeightPt + lineMarginBottomPt;
+                ? chordHeightPt + chordSpacingPt + lyricHeightPt + effectiveLineMarginPt
+                : lyricHeightPt + effectiveLineMarginPt;
 
           // If line overflows column, advance to next column or continuation page
           if (colY - reqLineH < songMarginPtBottom) {
@@ -2166,7 +2181,7 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
               curX += Math.max(combinedTextW, chordCursorX - curX);
             }
 
-            colY -= chordHeightPt + chordSpacingPt + lyricHeightPt + lineMarginBottomPt;
+            colY -= chordHeightPt + chordSpacingPt + lyricHeightPt + effectiveLineMarginPt;
           } else {
             // Case 4: Lyrics only (no chords on line or chords hidden)
             const lyricBaseY = colY - lyricsPt;
@@ -2189,7 +2204,7 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
               }
             }
 
-            colY -= lyricHeightPt + lineMarginBottomPt;
+            colY -= lyricHeightPt + effectiveLineMarginPt;
           }
         }
 
@@ -2199,7 +2214,7 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
             songMarginPtLeft + currentCol * (colWidth + colGap) + sectionBorderW / 2;
           page.drawLine({
             start: { x: borderColX, y: secSegmentStartY },
-            end: { x: borderColX, y: colY + lineMarginBottomPt },
+            end: { x: borderColX, y: colY },
             thickness: sectionBorderW,
             color: currentLineColor,
           });
