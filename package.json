@@ -18,7 +18,7 @@
   },
   "type": "module",
   "engines": {
-    "node": ">=22.0.0"
+    "node": "22.x"
   },
   "scripts": {
     "dev": "tsx server.ts",
@@ -70,5 +70,9 @@
   },
   "overrides": {
     "@github/mini-throttle": "2.1.1"
+  },
+  "allowScripts": {
+    "esbuild@0.25.12": true,
+    "esbuild@0.28.2": true
   }
 }
