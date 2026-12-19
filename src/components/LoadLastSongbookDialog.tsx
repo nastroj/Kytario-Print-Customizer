@@ -38,7 +38,7 @@ export function LoadLastSongbookDialog({
       >
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-md bg-[#ddf4ff] text-[#0969da] border border-[#54aeff]/40 flex items-center justify-center shrink-0">
+            <div className="flex items-center justify-center shrink-0 text-[#424a53]">
               <HistoryIcon size={20} />
             </div>
             <h3 id="load-last-songbook-title" className="text-base font-semibold text-[#1f2328]">

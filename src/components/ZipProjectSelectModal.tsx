@@ -64,7 +64,7 @@ export const ZipProjectSelectModal: React.FC<ZipProjectSelectModalProps> = ({
         {/* Header */}
         <div className="p-3 sm:p-4 border-b border-[#d0d7de] bg-white flex items-start justify-between gap-3">
           <div className="flex items-start gap-3">
-            <div className="w-9 h-9 rounded-md bg-[#ddf4ff] text-[#0969da] border border-[#54aeff]/40 flex items-center justify-center shrink-0 mt-0.5">
+            <div className="flex items-center justify-center shrink-0 mt-0.5 text-[#424a53]">
               <FileZipIcon size={20} />
             </div>
             <div className="min-w-0">

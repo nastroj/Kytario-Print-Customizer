@@ -197,7 +197,7 @@ export const UnifiedBottomSheet: React.FC<UnifiedBottomSheetProps> = ({
 
   return (
     <div
-      className={`fixed inset-0 z-50 flex print:hidden transition-[visibility] duration-250 ${
+      className={`fixed inset-0 z-50 flex items-end justify-center print:hidden transition-[visibility] duration-250 ${
         isOpen ? 'visible pointer-events-auto' : 'invisible pointer-events-none'
       }`}
       aria-hidden={!isOpen}
@@ -219,12 +219,17 @@ export const UnifiedBottomSheet: React.FC<UnifiedBottomSheetProps> = ({
         aria-modal="true"
         aria-labelledby={titleId}
         onClick={(e) => e.stopPropagation()}
-        className={`fixed bottom-0 left-1/2 -translate-x-1/2 w-[98vw] sm:w-[95vw] ${maxWidthClass} h-auto bg-white text-[#1f2328] border border-[#d0d7de] rounded-t-xl shadow-[0_8px_32px_rgba(31,35,40,0.18)] z-50 flex flex-col min-h-0 overflow-hidden will-change-transform ${
+        className={`relative w-[98vw] sm:w-[95vw] ${maxWidthClass} h-auto bg-white text-[#1f2328] border border-[#d0d7de] rounded-t-xl shadow-[0_8px_32px_rgba(31,35,40,0.18)] z-50 flex flex-col min-h-0 overflow-hidden will-change-transform ${
           isDragging ? '' : 'transition-transform duration-250 ease-[cubic-bezier(0.2,0,0,1)]'
-        } ${isOpen ? 'translate-y-0' : 'translate-y-full'}`}
+        }`}
         style={{
           maxHeight: `${dynamicMaxHeight}px`,
-          ...(dragOffset > 0 ? { transform: `translate(-50%, ${dragOffset}px)` } : {}),
+          transform:
+            dragOffset > 0
+              ? `translateY(${dragOffset}px)`
+              : isOpen
+                ? 'translateY(0)'
+                : 'translateY(100%)',
         }}
       >
         {/* Drag Handle */}
@@ -252,7 +257,7 @@ export const UnifiedBottomSheet: React.FC<UnifiedBottomSheetProps> = ({
                 {...dragHandlers}
               >
                 {icon && (
-                  <div className="w-9 h-9 rounded-md bg-[#ddf4ff] text-[#0969da] border border-[#54aeff]/40 flex items-center justify-center shrink-0">
+                  <div className="flex items-center justify-center shrink-0 text-[#424a53]">
                     {icon}
                   </div>
                 )}

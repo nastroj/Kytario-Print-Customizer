@@ -63,7 +63,7 @@ export function ProgressBar({
     >
       <div className="bg-white rounded-xl shadow-2xl border border-[#d0d7de] max-w-sm w-full p-5 sm:p-6 text-[#1f2328] space-y-3.5">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-lg bg-[#ddf4ff] border border-[#54aeff]/40 text-[#0969da] flex items-center justify-center shrink-0">
+          <div className="flex items-center justify-center shrink-0 text-[#424a53]">
             <BookIcon size={20} />
           </div>
           <div className="min-w-0 flex-1">

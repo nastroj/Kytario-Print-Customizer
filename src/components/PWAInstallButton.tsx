@@ -102,7 +102,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
           >
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-md bg-[#ddf4ff] border border-[#54aeff]/40 flex items-center justify-center text-[#0969da]">
+                <div className="flex items-center justify-center shrink-0 text-[#424a53]">
                   <DeviceMobileIcon size={18} />
                 </div>
                 <div>

@@ -1873,9 +1873,7 @@ export default function App() {
         <main className="max-w-xl w-full bg-white rounded-xl shadow-lg border border-[#d0d7de] p-4 sm:p-8 space-y-5 sm:space-y-6 relative z-10">
           <div className="text-center space-y-3">
             <div className="flex items-center justify-center mx-auto">
-              <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl bg-[#EBF3FC] border border-[#CFE4FA] shadow-xs flex items-center justify-center text-[#0F6CBD] p-2.5">
-                <KytarioLogo className="w-full h-full" />
-              </div>
+              <KytarioLogo className="w-16 h-16 sm:w-20 sm:h-20" />
             </div>
             <div className="flex flex-wrap items-center justify-center gap-2">
               <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-[#242424]">
