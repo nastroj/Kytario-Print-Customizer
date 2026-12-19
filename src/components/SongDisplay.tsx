@@ -87,8 +87,8 @@ export function useSmartFit({
     const titleSize = Number(settings.titleFontSize) || 16;
     const artistSize = Number(settings.artistFontSize) || 16;
     const titleBlockH =
-      (hasTitle ? titleSize * 1.25 : 0) + (hasArtist ? artistSize * 1.25 : 0) + 18;
-    return Math.max(100, totalPxHeight - paddingY - titleBlockH - 24);
+      Math.max(hasTitle ? titleSize * 1.25 : 0, hasArtist ? artistSize * 1.25 : 0) + 22;
+    return Math.max(100, totalPxHeight - paddingY - titleBlockH);
   }, [disabled, settings, hasTitle, hasArtist]);
 
   // Smart Column Balancing: prevents lone lines / orphans at top of new column
@@ -1048,6 +1048,7 @@ export const SongDisplay = memo(function SongDisplay({
               {col.columnSections.map((sec, sIdxInCol) => {
                 const globalSecIndex = col.startIndex + sIdxInCol;
                 const isFirstInColumn = sIdxInCol === 0;
+                const isLastInColumn = sIdxInCol === col.columnSections.length - 1;
                 const plan = columnPlan?.sections?.[globalSecIndex];
                 const firstNonEmptyIndex = sec.parsedLines.findIndex((l) => !l.isEmpty);
 
@@ -1105,7 +1106,7 @@ export const SongDisplay = memo(function SongDisplay({
                       />
                     )}
                     <div
-                      className={`relative mb-1.5 sm:mb-2 song-section ${showSectionLines ? 'song-section-with-line' : ''} ${showSectionLines && sec.isRefrain ? 'song-section-refrain' : ''} transition-all duration-500 ${highlightedSectionIndex === globalSecIndex ? 'ring-2 ring-blue-500 ring-offset-2 ring-opacity-100 bg-blue-500/10 rounded-sm' : ''}`}
+                      className={`relative ${readingMode && !isLastInColumn ? 'mb-1.5 sm:mb-2' : 'mb-0'} song-section ${showSectionLines ? 'song-section-with-line' : ''} ${showSectionLines && sec.isRefrain ? 'song-section-refrain' : ''} transition-all duration-500 ${highlightedSectionIndex === globalSecIndex ? 'ring-2 ring-blue-500 ring-offset-2 ring-opacity-100 bg-blue-500/10 rounded-sm' : ''}`}
                       data-section-index={globalSecIndex}
                       style={{
                         ...(showSectionLines

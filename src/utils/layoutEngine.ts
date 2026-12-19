@@ -183,11 +183,11 @@ export function computeSmartFitScale(
   const baseLyricsSize = Number(settings.lyricsFontSize) || 12;
   const baseChordsSize = Number(settings.chordsFontSize) || 12;
 
+  const titleSize = Number(settings.titleFontSize) || 16;
+  const artistSize = Number(settings.artistFontSize) || 16;
   const titleBlockH =
-    (hasTitle ? (Number(settings.titleFontSize) || 16) * 1.25 : 0) +
-    (hasArtist ? (Number(settings.artistFontSize) || 16) * 1.25 : 0) +
-    18;
-  const availColH = Math.max(100, usableH - titleBlockH - 24);
+    Math.max(hasTitle ? titleSize * 1.25 : 0, hasArtist ? artistSize * 1.25 : 0) + 22;
+  const availColH = Math.max(100, usableH - titleBlockH);
 
   const colCount = getOptimalColumnCount(sections, settings);
   const colGap = colCount > 1 ? 24 : 0;
@@ -287,7 +287,7 @@ export function computeSmartFitScale(
   // 1. Check vertical overflow downscale
   let verticalScale = 1.0;
   if (baseHeight > availColH) {
-    const targetUtil = 0.96;
+    const targetUtil = 0.98;
     verticalScale = Math.max(minScale, Math.min(0.98, (availColH * targetUtil) / baseHeight));
   }
 
@@ -313,7 +313,7 @@ export function computeSmartFitScale(
   const upscaleLimit = Math.max(1.0, Math.min(3.5, maxPx / baseLyricsSize));
   if (upscaleLimit <= 1.0) return 1.0;
 
-  const targetMaxH = availColH * 0.95;
+  const targetMaxH = availColH * 0.98;
   const allowedWrapLines = linesPerCol <= 16 ? 2 : 1;
   let bestScale = 1.0,
     low = 1.0,
@@ -424,8 +424,12 @@ export function computeSmartColumnBalance(
 
   if (colCount <= 1 || !sections?.length) return defaultPlan();
 
-  // 1. Calculate section heights
-  const sectionHeights = sections.map((sec) => {
+  // 1. Calculate raw section heights (no trailing gap on the last section of a column)
+  const baseSectionGap =
+    typeof (settings as { sectionMargin?: number }).sectionMargin === 'number'
+      ? (settings as { sectionMargin?: number }).sectionMargin!
+      : Math.max(12, Math.round(lSize * 1.0));
+  const sectionRawHeights = sections.map((sec) => {
     let secH = 0;
     if (sec.marker && (!sec.parsedLines?.length || sec.parsedLines.every((l) => l.isEmpty))) {
       secH += Math.round(lSize + 6);
@@ -433,48 +437,31 @@ export function computeSmartColumnBalance(
     sec.parsedLines.forEach((line) => {
       secH += estimateLineHeight(line, scale, lSize, cSize, charsPerCol, showChords);
     });
-    return secH + Math.max(14, Math.round(16 * Math.min(1.3, scale)));
+    return secH;
   });
 
-  const totalHeight = sectionHeights.reduce((a, b) => a + b, 0);
-
-  // 2. Compute clean inter-section column break points
+  // 2. Greedy fill-left-first column partitioning:
+  // Pack as many consecutive complete sections into the current (leftmost) column
+  // as fit inside availColH before advancing to the next column.
+  // Only add baseSectionGap BETWEEN sections (never after the last section in a column).
   const cuts: number[] = [];
   if (sections.length >= 2 && colCount >= 2) {
-    if (colCount === 2) {
-      let bestK = 1;
-      let bestScore = Infinity;
-      for (let k = 1; k < sections.length; k++) {
-        const h0 = sectionHeights.slice(0, k).reduce((a, b) => a + b, 0);
-        const h1 = sectionHeights.slice(k).reduce((a, b) => a + b, 0);
-        const overflow = Math.max(0, h0 - availColH) + Math.max(0, h1 - availColH);
-        const diff = Math.abs(h0 - h1);
-        const score = diff + overflow * 10;
-        if (score < bestScore) {
-          bestScore = score;
-          bestK = k;
-        }
-      }
-      cuts.push(bestK);
-    } else {
-      let currentCut = 0;
-      const targetPerCol = totalHeight / colCount;
-      for (let c = 0; c < colCount - 1; c++) {
-        let bestNext = currentCut + 1;
-        let minScore = Infinity;
-        let running = 0;
-        for (let i = currentCut; i < sections.length - (colCount - 1 - c); i++) {
-          running += sectionHeights[i];
-          const overflow = Math.max(0, running - availColH);
-          const diff = Math.abs(running - targetPerCol);
-          const score = diff + overflow * 10;
-          if (score < minScore) {
-            minScore = score;
-            bestNext = i + 1;
-          }
-        }
-        cuts.push(bestNext);
-        currentCut = bestNext;
+    let currentCol = 0;
+    let colHeight = 0;
+    let hasSectionInCol = false;
+
+    for (let i = 0; i < sections.length; i++) {
+      const secH = sectionRawHeights[i];
+      const addedH = hasSectionInCol ? baseSectionGap + secH : secH;
+
+      if (hasSectionInCol && currentCol < colCount - 1 && colHeight + addedH > availColH) {
+        cuts.push(i);
+        currentCol++;
+        colHeight = secH;
+        hasSectionInCol = true;
+      } else {
+        colHeight += addedH;
+        hasSectionInCol = true;
       }
     }
   }
@@ -488,7 +475,7 @@ export function computeSmartColumnBalance(
   });
 
   plan.sections.forEach((s, idx) => {
-    const secH = sectionHeights[idx];
+    const secH = sectionRawHeights[idx];
     if (secH > availColH * 1.05) {
       // Very tall section that must span columns
       const nonEmpty = sections[idx].parsedLines
@@ -548,7 +535,7 @@ export function partitionSectionsIntoColumns(
   }
 
   const cuts =
-    plan?.cuts && plan.cuts.length > 0
+    plan?.cuts && (plan.cuts.length > 0 || plan.strategy === 'inter-section-clean')
       ? plan.cuts
       : (() => {
           const derived: number[] = [];
@@ -623,6 +610,25 @@ export interface SmartSectionFillingPlan {
 export function computeSmartSectionFilling(
   columns: { columnSections: SongSection[]; startIndex: number }[],
   settings: {
+    pageFormat?: PageFormat;
+    orientation?: 'portrait' | 'landscape';
+    pagesPerSheet?: PagesPerSheet;
+    impositionMode?: ImpositionMode;
+    sheetGapMm?: number;
+    showCropMarks?: boolean;
+    showRegistrationMarks?: boolean;
+    cropMarkMarginMm?: number;
+    pageMargin?: number;
+    pageMarginTopBottom?: number;
+    pageMarginLeftRight?: number;
+    pageMarginTop?: number;
+    pageMarginBottom?: number;
+    pageMarginLeft?: number;
+    pageMarginRight?: number;
+    pageMarginInner?: number;
+    pageMarginOuter?: number;
+    bookMode?: boolean;
+    showSectionLines?: boolean;
     smartSectionFilling?: boolean;
     maxLineHeight?: number;
     sectionMarginCap?: number;
@@ -675,7 +681,42 @@ export function computeSmartSectionFilling(
   // Maximum allowed extra section gap derived from sectionMarginCap
   const maxExtraSectionGap = Math.max(0, sectionMarginCap - baseSectionGap);
 
-  // 1. Calculate visual height and line count of each column
+  // Estimate column text capacity matching computeSmartFitScale so wrapped lines
+  // are counted accurately before deciding whether extra spacing fits on the page.
+  let charsPerCol = Infinity;
+  if (settings.pageFormat || settings.orientation || settings.pagesPerSheet) {
+    const metrics = getLogicalPageMetrics(settings);
+    const margins = getPageMargins(settings);
+    const paddingX = (margins.left + margins.right) * MM_TO_PX;
+    const usableW = Math.max(200, metrics.logicalWidthPx - paddingX);
+    const colGap = columns.length > 1 ? 24 : 0;
+    const colWidth = (usableW - colGap * (columns.length - 1)) / Math.max(1, columns.length);
+
+    let maxMarkerLen = 0;
+    let hasMarkers = false;
+    for (const col of columns) {
+      for (const s of col.columnSections) {
+        if (s.marker && s.marker.trim()) {
+          hasMarkers = true;
+          maxMarkerLen = Math.max(
+            maxMarkerLen,
+            s.marker.replace(markerBracketsRegex, '').trim().length,
+          );
+        }
+      }
+    }
+    const markerColEm =
+      maxMarkerLen <= 2 ? 1.85 : maxMarkerLen <= 4 ? 2.2 : Math.max(2.2, maxMarkerLen * 0.6 + 0.4);
+    const sectionLineIndentEm = settings.showSectionLines !== false ? 0.6 : 0;
+    const effectiveColW = Math.max(
+      80,
+      colWidth - (Number(settings.lyricsFontSize) || 12) * ((hasMarkers ? markerColEm : 0) + sectionLineIndentEm),
+    );
+    charsPerCol = Math.max(16, Math.floor(effectiveColW / (baseLyricsSize * AVG_CHAR_WIDTH_FACTOR)));
+  }
+
+  // Print Mode removes bottom margin from .song-section and relies solely on .song-section-gap
+  // between non-last sections (zero margin under the last section in each column).
   const colLineCounts = columns.map((col) => {
     return col.columnSections.reduce((acc, sec) => {
       const nonEmpties = sec.parsedLines ? sec.parsedLines.filter((l) => !l.isEmpty).length : 0;
@@ -692,13 +733,19 @@ export function computeSmartSectionFilling(
       }
       sec.parsedLines.forEach((line) => {
         if (line.isEmpty) {
-          secH += 9;
-        } else if (line.isRepetitionLine) {
-          secH += baseChordsSize + 4;
-        } else if (line.hasChords && showChords) {
-          secH += baseChordsSize + 2 + baseLyricsSize + baseLineMargin;
+          secH += Math.max(10, Math.round(12 * Math.min(1.4, scale)));
         } else {
-          secH += baseLyricsSize + baseLineMargin;
+          const visualLines = Number.isFinite(charsPerCol)
+            ? estimateVisualLineCount(line, charsPerCol, showChords)
+            : 1;
+          const isRep = line.isRepetitionLine === true || isChunksOnlyChords(line.chunks);
+          if (isRep) {
+            secH += Math.round((baseChordsSize + 4) * 1.05) * visualLines;
+          } else if (line.hasChords && showChords) {
+            secH += Math.round((baseChordsSize + 2 + baseLyricsSize + 2) * 1.05 + baseLineMargin) * visualLines;
+          } else {
+            secH += Math.round((baseLyricsSize + 2) * 1.05 + baseLineMargin) * visualLines;
+          }
         }
       });
       colH += secH;
@@ -713,13 +760,19 @@ export function computeSmartSectionFilling(
   const minColH = Math.min(...colHeights, 1);
   const heightUtilization = Math.round((maxColH / Math.max(1, availColH)) * 100);
 
+  // Use the full printable page height (minus configured margins), keeping only a tiny 2%
+  // safety cushion so minor font-metric differences never push content past the bottom margin.
+  const safeAvailH = availColH * 0.98;
+  const wholeSongFitsWithRoom = maxColH < safeAvailH;
+
   // Detect if song has remaining vertical space (from Max Font Cap or naturally short song)
-  const isSongShort = heightUtilization < 90 || availColH - maxColH > 24;
+  const isSongShort = wholeSongFitsWithRoom && (heightUtilization < 90 || safeAvailH - maxColH > 24);
   // Detect if columns have uneven heights (difference > 15px in multi-column layout)
   const hasUnevenColumns = columns.length > 1 && maxColH - minColH > 15;
 
-  // If disabled, return plan with default base line margin and base section gap
-  if (!isEnabled) {
+  // If disabled or the whole song cannot comfortably fit with spare vertical space,
+  // never expand section margins or line spacing.
+  if (!isEnabled || !wholeSongFitsWithRoom) {
     return {
       isSongShort,
       hasUnevenColumns,
@@ -744,46 +797,47 @@ export function computeSmartSectionFilling(
     };
   }
 
-  // Determine target fill height
-  const spare = Math.max(0, availColH - maxColH);
-  const targetColHeight = Math.min(availColH * 0.95, maxColH + spare * 0.85);
+  // Determine target fill height using the full printable area minus configured margins
+  const targetColHeight = safeAvailH;
 
   // Allocate extra height intelligently:
-  // When font size is capped, distribute space across section padding (capped by sectionMarginCap)
-  // and line height (capped by maxLineHeight), ensuring uniform column baselines.
+  // When font size is capped and the whole song fits, distribute spare space across
+  // section margins (capped by sectionMarginCap) and line height (capped by maxLineHeight),
+  // strictly guaranteeing no column exceeds safeAvailH.
   const columnInfos: ColumnFillingInfo[] = columns.map((col, idx) => {
     const colH = colHeights[idx];
     const lineCount = colLineCounts[idx];
     const sectionCount = col.columnSections.length;
-    const deficit = Math.max(0, targetColHeight - colH);
+    const maxAllowedExtraForCol = Math.max(0, safeAvailH - colH);
+    const deficit = Math.min(maxAllowedExtraForCol, Math.max(0, targetColHeight - colH));
 
     let extraLineSpacing = 0;
     let extraSectionGap = 0;
 
     if (deficit > 2) {
       if (sectionCount > 1) {
-        // Multi-section: allocate to section padding up to sectionMarginCap
+        // Multi-section: allocate to section padding up to sectionMarginCap,
+        // never exceeding the column's remaining safe height budget.
         const gapCount = sectionCount - 1;
-        extraSectionGap = Math.min(
-          maxExtraSectionGap,
-          Math.round(((deficit * 0.65) / gapCount) * 10) / 10,
-        );
+        const maxFitExtraPerGap = Math.floor((maxAllowedExtraForCol / gapCount) * 10) / 10;
+        const desiredExtraPerGap = Math.round(((deficit * 0.65) / gapCount) * 10) / 10;
+        extraSectionGap = Math.min(maxExtraSectionGap, maxFitExtraPerGap, desiredExtraPerGap);
 
         const usedByGaps = extraSectionGap * gapCount;
         const remainingDeficit = Math.max(0, deficit - usedByGaps);
-        extraLineSpacing =
-          lineCount > 1
-            ? Math.min(
-                maxExtraLine,
-                Math.round((remainingDeficit / Math.max(1, lineCount - 1)) * 10) / 10,
-              )
-            : 0;
-      } else {
-        // Single section: allocate to line height up to maxLineHeight
-        extraLineSpacing =
-          lineCount > 1
-            ? Math.min(maxExtraLine, Math.round((deficit / Math.max(1, lineCount - 1)) * 10) / 10)
-            : 0;
+        const remainingSafeBudget = Math.max(0, maxAllowedExtraForCol - usedByGaps);
+        if (lineCount > 1 && remainingDeficit > 0) {
+          const lineGaps = Math.max(1, lineCount - 1);
+          const maxFitExtraPerLine = Math.floor((remainingSafeBudget / lineGaps) * 10) / 10;
+          const desiredExtraPerLine = Math.round((remainingDeficit / lineGaps) * 10) / 10;
+          extraLineSpacing = Math.min(maxExtraLine, maxFitExtraPerLine, desiredExtraPerLine);
+        }
+      } else if (lineCount > 1) {
+        // Single section: allocate to line height up to maxLineHeight within safe budget
+        const lineGaps = Math.max(1, lineCount - 1);
+        const maxFitExtraPerLine = Math.floor((maxAllowedExtraForCol / lineGaps) * 10) / 10;
+        const desiredExtraPerLine = Math.round((deficit / lineGaps) * 10) / 10;
+        extraLineSpacing = Math.min(maxExtraLine, maxFitExtraPerLine, desiredExtraPerLine);
       }
     }
 
