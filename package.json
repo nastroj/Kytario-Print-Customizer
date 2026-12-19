@@ -17,9 +17,6 @@
     "url": "https://github.com/nastroj/Kytario-Print-Customizer.git"
   },
   "type": "module",
-  "engines": {
-    "node": "22.x"
-  },
   "scripts": {
     "dev": "tsx server.ts",
     "start": "node server.ts",
