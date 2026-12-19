@@ -62,3 +62,51 @@ export function getColumnHeight<T extends { groupLetter?: string }>(
   }
   return h;
 }
+
+/** Measures balanced columns within an item range without allocating slices. */
+export function getBalancedColumnsHeight<T extends { groupLetter?: string }>(
+  items: T[],
+  start: number,
+  count: number,
+  numCols: number,
+  showDividers: boolean,
+  singleItemHeight: number,
+  dividerTotalHeight: number,
+): number {
+  if (count <= 0) return 0;
+  if (numCols <= 1 || count === 1) {
+    let height = 0;
+    for (let i = 0; i < count; i++) {
+      if (showDividers && i > 0 && items[start + i].groupLetter) height += dividerTotalHeight;
+      height += singleItemHeight;
+    }
+    return height;
+  }
+
+  const base = Math.floor(count / numCols);
+  const remainder = count % numCols;
+  const counts = Array.from({ length: numCols }, (_, col) => base + (col < remainder ? 1 : 0));
+  let colStart = 0;
+  for (let col = 0; col < numCols - 1; col++) {
+    const lastIndex = start + colStart + counts[col] - 1;
+    if (counts[col] > 1 && lastIndex + 1 < start + count && items[lastIndex].groupLetter) {
+      counts[col]--;
+      counts[col + 1]++;
+    }
+    colStart += counts[col];
+  }
+
+  let maxHeight = 0;
+  let offset = start;
+  for (const colCount of counts) {
+    let height = 0;
+    for (let i = 0; i < colCount; i++) {
+      const item = items[offset + i];
+      if (showDividers && item.groupLetter && i > 0) height += dividerTotalHeight;
+      height += singleItemHeight;
+    }
+    maxHeight = Math.max(maxHeight, height);
+    offset += colCount;
+  }
+  return maxHeight;
+}

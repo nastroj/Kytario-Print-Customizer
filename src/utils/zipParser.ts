@@ -101,14 +101,18 @@ export async function parseKytarioZip(
     ) {
       try {
         const text = await entry.async('text');
-        const parsed = JSON.parse(text);
-        if (parsed) {
+        try {
           const { data } = safeParseSongbookJson(text);
-          if (data && data.songs && data.songs.length > 0) {
+          if (data.songs?.length) {
             looseSongs.push(...data.songs);
-          } else if (parsed.name || parsed.title) {
-            looseSongs.push(normalizeSingleSong(parsed));
+            continue;
           }
+        } catch {
+          // A standalone song is not a songbook; try the cheaper single-song path.
+        }
+        const parsed = JSON.parse(text);
+        if (parsed && (parsed.name || parsed.title)) {
+          looseSongs.push(normalizeSingleSong(parsed));
         }
       } catch {}
     }

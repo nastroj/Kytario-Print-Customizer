@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import QRCode from 'qrcode';
 import { PrintSettings } from '../types';
 import { BookIcon } from '@primer/octicons-react';
 import { getLogicalPageMetrics, resolveCoverUrl } from '../utils';
@@ -78,14 +77,19 @@ export function CoverPageContent({
     }
 
     let cancelled = false;
-    QRCode.toDataURL(qrTarget, {
-      width: 400,
-      margin: 1,
-      color: {
-        dark: '#18181B',
-        light: '#FFFFFF',
-      },
-    })
+    // Keep the QR encoder out of the initial app bundle; load it only when a
+    // visible cover actually needs a QR code.
+    import('qrcode')
+      .then(({ default: QRCode }) =>
+        QRCode.toDataURL(qrTarget, {
+          width: 400,
+          margin: 1,
+          color: {
+            dark: '#18181B',
+            light: '#FFFFFF',
+          },
+        }),
+      )
       .then((dataUrl) => {
         if (!cancelled) {
           setQrCodeDataUrl(dataUrl);

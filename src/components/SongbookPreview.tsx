@@ -22,7 +22,7 @@ import {
   computeSheetMarksGeometry,
   MM_TO_PX,
   balanceColumns,
-  getColumnHeight,
+  getBalancedColumnsHeight,
   type LogicalPageMetrics,
   type SheetMarksGeometry,
 } from '../utils';
@@ -1922,6 +1922,7 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
       title: string;
       artist?: string;
       groupLetter?: string;
+      sortKey?: string;
     }> = songs.map((song, i) => ({
       song,
       originalIndex: i,
@@ -1931,29 +1932,22 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
 
     if (settings.indexSortOrder === 'alphabetical') {
       const getSortKey = (t: string) => t.trim().replace(/^["'„“\(\[\{]+/, '');
-      items.sort((a, b) => getSortKey(a.title).localeCompare(getSortKey(b.title), 'cs'));
+      // The comparator runs repeatedly for each title. Normalize once per song.
+      for (const item of items) item.sortKey = getSortKey(item.title);
+      items.sort((a, b) => a.sortKey!.localeCompare(b.sortKey!, 'cs'));
 
       if (settings.tocAlphabeticalGrouping) {
         let currentLetter = '';
+        const letterMap: Record<string, string> = {
+          Á: 'A', É: 'E', Í: 'I', Ó: 'O', Ú: 'U', Ý: 'Y', Ů: 'U',
+          Ä: 'A', Ö: 'O', Ü: 'U', Ë: 'E',
+        };
         for (const item of items) {
-          const cleanTitle = getSortKey(item.title);
+          const cleanTitle = item.sortKey!;
           const upper = cleanTitle.toUpperCase();
           const isCh = upper.startsWith('CH');
           const firstChar = upper.charAt(0) || '#';
-          const map: Record<string, string> = {
-            Á: 'A',
-            É: 'E',
-            Í: 'I',
-            Ó: 'O',
-            Ú: 'U',
-            Ý: 'Y',
-            Ů: 'U',
-            Ä: 'A',
-            Ö: 'O',
-            Ü: 'U',
-            Ë: 'E',
-          };
-          let letter = isCh ? 'CH' : map[firstChar] || firstChar;
+          let letter = isCh ? 'CH' : letterMap[firstChar] || firstChar;
           letter = isCh ? 'CH' : /^[A-Z0-9ČĎŇŘŠŤŽ]$/i.test(letter) ? letter : '#';
           if (letter !== currentLetter) {
             currentLetter = letter;
@@ -2014,12 +2008,14 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
 
       while (lo <= hi) {
         const mid = (lo + hi) >> 1;
-        const candidateItems = items.slice(offset, offset + mid);
-        const cols = balanceColumns(candidateItems, tocColumns);
-        const maxColH = Math.max(
-          ...cols.map((c) =>
-            getColumnHeight(c, showDividers, singleItemHeight, dividerTotalHeight),
-          ),
+        const maxColH = getBalancedColumnsHeight(
+          items,
+          offset,
+          mid,
+          tocColumns,
+          showDividers,
+          singleItemHeight,
+          dividerTotalHeight,
         );
 
         if (maxColH <= availH) {
