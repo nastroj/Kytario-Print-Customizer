@@ -90,10 +90,10 @@ export function computeReadingLayoutMetrics(
     cardMaxWidth = w < 640 ? '100%' : '48rem';
   }
 
-  const lyricsFontSize = roundOneDecimal(clamp(11, autoBase * zoomFactor, 32));
+  const lyricsFontSize = roundOneDecimal(clamp(12, autoBase * zoomFactor, 32));
   const chordsFontSize = Math.max(10, roundOneDecimal(lyricsFontSize * 0.9));
-  const titleFontSize = Math.round(lyricsFontSize * 1.35);
-  const artistFontSize = Math.round(lyricsFontSize * 0.95);
+  const titleFontSize = lyricsFontSize;
+  const artistFontSize = lyricsFontSize;
   const lineMargin = Math.max(5, Math.round(lyricsFontSize * 0.35));
   const sectionGap = Math.max(12, Math.round(lyricsFontSize * 0.95));
 

@@ -77,7 +77,8 @@ describe('Reading Mode rendering', () => {
     expect(colMatches).toHaveLength(1);
     expect(html).toContain('--lyrics-size:22px');
     expect(html).toContain('--chords-size:20px');
-    expect(html).toContain('--title-size:30px');
+    expect(html).toContain('--title-size:22px');
+    expect(html).toContain('--artist-size:22px');
     expect(html).toContain('--song-scale:1');
 
     const headerMatch = html.match(/<header[^>]*>[\s\S]*?<\/header>/);
@@ -87,9 +88,7 @@ describe('Reading Mode rendering', () => {
     expect(headerHtml).not.toContain('#1');
     expect(headerHtml).toContain('Táborový oheň');
     expect(headerHtml).toContain('Neznámý');
-    expect(headerHtml).not.toContain('(Am)');
-    expect(headerHtml).not.toContain('Key Am');
-    expect(headerHtml).toContain('Capo 2');
+    expect(headerHtml).toContain('(capo 2, Am)');
     expect(headerHtml).toContain('song-page-number-badge');
     expect(headerHtml).toContain('rounded-[5px]');
     expect(headerHtml).toContain('bg-zinc-800');
@@ -111,7 +110,7 @@ describe('Reading Mode rendering', () => {
     expect(hiddenNumberHtml).not.toContain('song-page-number-badge');
   });
 
-  it('omits tonal key from Print mode heading and renders it in metadata line unless hidden', () => {
+  it('renders capo and key inline in Print mode heading unless hidden', () => {
     const html = renderToStaticMarkup(
       <SongDisplay
         song={sampleSongs[0]}
@@ -122,11 +121,10 @@ describe('Reading Mode rendering', () => {
 
     expect(html).toContain('Táborový oheň');
     expect(html).toContain(' - Neznámý');
-    expect(html).not.toContain('(Am)');
     const h2Match = html.match(/<h2[^>]*>[\s\S]*?<\/h2>/);
     expect(h2Match).not.toBeNull();
     expect(h2Match![0]).toContain('song-meta-text');
-    expect(h2Match![0]).toContain('Key: Am · Capo 2');
+    expect(h2Match![0]).toContain('(capo 2, Am)');
     expect(html).not.toContain('<p class="font-medium leading-tight mt-1');
 
     const hiddenHtml = renderToStaticMarkup(
@@ -137,7 +135,7 @@ describe('Reading Mode rendering', () => {
       />,
     );
     expect(hiddenHtml).not.toContain('song-meta-text');
-    expect(hiddenHtml).not.toContain('Key: Am · Capo 2');
+    expect(hiddenHtml).not.toContain('(capo 2, Am)');
 
     const hiddenReadingHtml = renderToStaticMarkup(
       <SongDisplay
@@ -149,7 +147,7 @@ describe('Reading Mode rendering', () => {
       />,
     );
     expect(hiddenReadingHtml).not.toContain('reading-song-meta');
-    expect(hiddenReadingHtml).not.toContain('Capo 2');
+    expect(hiddenReadingHtml).not.toContain('capo 2');
   });
 
   it('aligns unchorded words and section markers on Row 1 baseline in Reading Mode', () => {
@@ -218,7 +216,7 @@ describe('Reading Mode rendering', () => {
     expect(html).toContain('id="song-0"');
     expect(html).toContain('id="song-1"');
     expect(html).toContain(`--reading-lyrics-size:${expectedMetrics.lyricsFontSize}px`);
-    expect(html).toContain('--lyrics-size:var(--reading-lyrics-size, 18px)');
+    expect(html).toContain('--lyrics-size:var(--reading-lyrics-size, 12px)');
     expect(html).toContain('rounded-none');
     expect(html).not.toContain('rounded-xl');
     expect(html).not.toContain('id="front-cover-page"');

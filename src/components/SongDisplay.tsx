@@ -448,16 +448,16 @@ export const SongDisplay = memo(function SongDisplay({
   });
 
   const hasExplicitReadingSize = readingMode && readingFontSize !== undefined;
-  const safeReadingSize = Math.max(12, Math.min(32, Number(readingFontSize) || 18));
+  const safeReadingSize = Math.max(12, Math.min(32, Number(readingFontSize) || 12));
   const effectiveLyricsSize = readingMode ? safeReadingSize : Number(settings.lyricsFontSize) || 12;
   const effectiveChordsSize = readingMode
     ? Math.max(11, Math.round(safeReadingSize * 0.9))
     : Number(settings.chordsFontSize) || 12;
   const effectiveTitleSize = readingMode
-    ? Math.round(safeReadingSize * 1.35)
+    ? safeReadingSize
     : Number(settings.titleFontSize) || 16;
   const effectiveArtistSize = readingMode
-    ? Math.round(safeReadingSize * 0.95)
+    ? safeReadingSize
     : Number(settings.artistFontSize) || 16;
 
   const computedScale = readingMode ? 1 : smartFitResult.scale;
@@ -532,22 +532,22 @@ export const SongDisplay = memo(function SongDisplay({
     const titleSizeVal = readingMode
       ? hasExplicitReadingSize
         ? `${effectiveTitleSize}px`
-        : 'var(--reading-title-size, 24px)'
+        : 'var(--reading-title-size, 12px)'
       : `${effectiveTitleSize}px`;
     const artistSizeVal = readingMode
       ? hasExplicitReadingSize
         ? `${effectiveArtistSize}px`
-        : 'var(--reading-artist-size, 17px)'
+        : 'var(--reading-artist-size, 12px)'
       : `${effectiveArtistSize}px`;
     const lyricsSizeVal = readingMode
       ? hasExplicitReadingSize
         ? `${effectiveLyricsSize}px`
-        : 'var(--reading-lyrics-size, 18px)'
+        : 'var(--reading-lyrics-size, 12px)'
       : `${effectiveLyricsSize}px`;
     const chordsSizeVal = readingMode
       ? hasExplicitReadingSize
         ? `${effectiveChordsSize}px`
-        : 'var(--reading-chords-size, 16.2px)'
+        : 'var(--reading-chords-size, 10.8px)'
       : `${effectiveChordsSize}px`;
     const lineMarginVal = readingMode
       ? hasExplicitReadingSize
@@ -963,7 +963,7 @@ export const SongDisplay = memo(function SongDisplay({
                   className="font-medium tabular-nums whitespace-nowrap ml-2 reading-song-meta song-meta-text"
                   style={{
                     color: 'var(--artist-color)',
-                    fontSize: 'calc(var(--artist-size) * 0.78)',
+                    fontSize: 'var(--artist-size)',
                   }}
                 >
                   {songMeta.label}

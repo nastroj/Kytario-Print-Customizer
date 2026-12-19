@@ -51,6 +51,17 @@ describe('readingLayout', () => {
     expect(base.targetSpreadHeightPx).toBeGreaterThan(400);
     expect(base.lyricsFontSize).toBe(18);
     expect(zoomedIn.lyricsFontSize).toBe(22);
+    expect(base.titleFontSize).toBe(base.lyricsFontSize);
+    expect(base.artistFontSize).toBe(base.lyricsFontSize);
+
+    const compactDesktop = computeReadingLayoutMetrics(1440, 900, 12);
+    const compactMobile = computeReadingLayoutMetrics(390, 844, 12);
+    expect(compactDesktop.lyricsFontSize).toBe(12);
+    expect(compactDesktop.titleFontSize).toBe(12);
+    expect(compactDesktop.artistFontSize).toBe(12);
+    expect(compactMobile.lyricsFontSize).toBe(12);
+    expect(compactMobile.titleFontSize).toBe(12);
+    expect(compactMobile.artistFontSize).toBe(12);
   });
 
   it('balances multi-section songs across two columns in Reading Mode while keeping short single-verse songs in 1 column', () => {

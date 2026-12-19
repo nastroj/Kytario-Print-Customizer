@@ -105,26 +105,26 @@ describe('song page heading formatting', () => {
     expect(normalized.songs?.[0]?.tonalKey).toBe('F#m');
     expect(normalized.songs?.[0]?.originalKey).toBe('F#m');
     expect(normalized.songs?.[0]?.capo).toBe(2);
-    expect(getSongMetaInfo(normalized.songs?.[0]).label).toBe('Key: F#m · Capo 2');
+    expect(getSongMetaInfo(normalized.songs?.[0]).label).toBe('(capo 2, F#m)');
   });
 });
 
 describe('getSongMetaInfo', () => {
-  it('formats both key and capo for songs like Wonderwall', () => {
+  it('formats both capo and key for songs like Wonderwall', () => {
     expect(getSongMetaInfo({ tonalKey: 'F#m', capo: 2 })).toEqual({
       key: 'F#m',
       capo: '2',
-      parts: ['Key: F#m', 'Capo 2'],
-      label: 'Key: F#m · Capo 2',
+      parts: ['capo 2', 'F#m'],
+      label: '(capo 2, F#m)',
     });
   });
 
   it('handles key-only, capo-only, capo 0, wrapped parens, and empty inputs', () => {
-    expect(getSongMetaInfo({ tonalKey: 'C' }).label).toBe('Key: C');
-    expect(getSongMetaInfo({ key: '(Am)' }).label).toBe('Key: Am');
-    expect(getSongMetaInfo({ originalKey: 'G' }).label).toBe('Key: G');
-    expect(getSongMetaInfo({ capo: 3 }).label).toBe('Capo 3');
-    expect(getSongMetaInfo({ tonalKey: 'D', capo: 0 }).label).toBe('Key: D');
+    expect(getSongMetaInfo({ tonalKey: 'C' }).label).toBe('(C)');
+    expect(getSongMetaInfo({ key: '(Am)' }).label).toBe('(Am)');
+    expect(getSongMetaInfo({ originalKey: 'G' }).label).toBe('(G)');
+    expect(getSongMetaInfo({ capo: 3 }).label).toBe('(capo 3)');
+    expect(getSongMetaInfo({ tonalKey: 'D', capo: 0 }).label).toBe('(D)');
     expect(getSongMetaInfo({ capo: 0 }).label).toBe('');
     expect(getSongMetaInfo({}).label).toBe('');
     expect(getSongMetaInfo(null).label).toBe('');

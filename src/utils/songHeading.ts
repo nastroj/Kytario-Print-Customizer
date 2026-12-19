@@ -57,13 +57,13 @@ export interface SongMetaInfo {
   key: string;
   capo: string;
   parts: string[];
-  /** Formatted metadata label, e.g. "Key: F#m · Capo 2". Empty string when neither is present. */
+  /** Formatted metadata label matching kytario.com, e.g. "(capo 2, F#m)". Empty string when neither is present. */
   label: string;
 }
 
 /**
- * Formats a song's musical key and capo position into a compact display label.
- * Example: { tonalKey: 'F#m', capo: 2 } -> "Key: F#m · Capo 2".
+ * Formats a song's capo position and musical key like kytario.com.
+ * Example: { tonalKey: 'F#m', capo: 2 } -> "(capo 2, F#m)".
  */
 export function getSongMetaInfo(song: Partial<Song> | null | undefined): SongMetaInfo {
   const rawKey = (song?.tonalKey || song?.key || song?.originalKey || '').trim();
@@ -80,14 +80,14 @@ export function getSongMetaInfo(song: Partial<Song> | null | undefined): SongMet
   }
 
   const parts: string[] = [];
-  if (key) parts.push(`Key: ${key}`);
-  if (capo) parts.push(`Capo ${capo}`);
+  if (capo) parts.push(`capo ${capo}`);
+  if (key) parts.push(key);
 
   return {
     key,
     capo,
     parts,
-    label: parts.join(' · '),
+    label: parts.length > 0 ? `(${parts.join(', ')})` : '',
   };
 }
 

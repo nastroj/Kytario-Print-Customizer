@@ -45,7 +45,7 @@ describe('buildStandaloneHtmlSongbook', () => {
     const html = buildStandaloneHtmlSongbook(sampleData, DEFAULT_PRINT_SETTINGS);
     expect(html).toContain('id="song-0"');
     expect(html).toContain('id="song-1"');
-    expect(html).toContain('Key: F#m · Capo 2');
+    expect(html).toContain('(capo 2, F#m)');
     expect(html).toContain('<span class="song-chord">G</span>');
     expect(html).toContain('<span class="song-chord">C</span>');
     expect(html).toContain('class="song-section refrain"');
