@@ -243,8 +243,8 @@ export function UnappliedSettingsBanner({
       className="bg-[#FFF4CE] border-t border-[#E0E0E0] text-[#242424] px-4 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-3 shrink-0 print:hidden z-20 animate-in fade-in slide-in-from-bottom-2 duration-200"
     >
       <div className="flex items-center gap-2.5 min-w-0 flex-1">
-        <div className="w-8 h-8 rounded-md bg-white border border-[#E0E0E0] text-[#8A5100] flex items-center justify-center shrink-0">
-          <AlertIcon className="w-4 h-4" />
+        <div className="flex items-center justify-center shrink-0 text-[#8A5100]">
+          <AlertIcon size={18} />
         </div>
         <div className="min-w-0">
           <div className="flex items-center gap-2 flex-wrap">

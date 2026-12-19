@@ -27,7 +27,7 @@ export function ResetSongbookDialog({ isOpen, onCancel, onConfirm }: ResetSongbo
         className="w-[94vw] max-w-md p-4 sm:p-5 rounded-xl bg-white text-[#1f2328] border border-[#d0d7de] shadow-2xl space-y-3"
       >
         <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-md bg-[#ffebe9] text-[#cf222e] border border-[#ff8182]/50 flex items-center justify-center shrink-0">
+          <div className="flex items-center justify-center shrink-0 text-[#cf222e]">
             <AlertIcon size={20} />
           </div>
           <h3 id="reset-songbook-title" className="text-base font-semibold text-[#1f2328]">

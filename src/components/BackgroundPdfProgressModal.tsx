@@ -412,7 +412,7 @@ export const BackgroundPdfProgressModal: React.FC<BackgroundPdfProgressModalProp
           {displaySnapshot ? (
             <PdfCacheThumbnail snapshot={displaySnapshot} isOutdated={!isPdfReady} />
           ) : (
-            <div className="p-2 bg-[#dafbe1] text-[#1a7f37] rounded-md shrink-0 mt-0.5 border border-[#4ac26b]">
+            <div className="flex items-center justify-center shrink-0 mt-0.5 text-[#1a7f37]">
               <CheckCircleFillIcon size={20} />
             </div>
           )}
@@ -511,7 +511,7 @@ export const BackgroundPdfProgressModal: React.FC<BackgroundPdfProgressModalProp
           id="background-pdf-error-card"
           className="pointer-events-auto w-full bg-white/95 backdrop-blur-md border border-[#ff8182]/50 rounded-xl shadow-xl p-4 flex items-start gap-3 animate-in fade-in slide-in-from-top-2 duration-200"
         >
-          <div className="p-2 bg-[#ffebe9] text-[#cf222e] rounded-md shrink-0 mt-0.5 border border-[#ff8182]/40">
+          <div className="flex items-center justify-center shrink-0 mt-0.5 text-[#cf222e]">
             <AlertIcon size={18} />
           </div>
 
