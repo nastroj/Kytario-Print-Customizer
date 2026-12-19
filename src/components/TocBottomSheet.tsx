@@ -92,6 +92,7 @@ export const TocBottomSheet = memo(function TocBottomSheet({
         }}
         aria-label="Search songs in Table of Contents"
         block
+        className="[&_input]:text-base sm:[&_input]:text-sm"
       />
     </div>
   );
@@ -168,6 +169,7 @@ export const TocBottomSheet = memo(function TocBottomSheet({
       footer={footerContent}
       bodyRef={bodyRef}
       bodyClassName="space-y-1"
+      fillHeightOnMobile
       closeLabel="Close Table of Contents"
     >
       {songs.length === 0 ? (

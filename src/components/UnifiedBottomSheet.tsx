@@ -22,6 +22,8 @@ export interface UnifiedBottomSheetProps {
   closeLabel?: string;
   hideMobileClose?: boolean;
   maxWidthClass?: string;
+  /** Keep sheet pinned near max height on mobile so filtering search results never collapses the input behind the keyboard. */
+  fillHeightOnMobile?: boolean;
   children: React.ReactNode;
 }
 
@@ -44,6 +46,7 @@ export const UnifiedBottomSheet: React.FC<UnifiedBottomSheetProps> = ({
   closeLabel = 'Close',
   hideMobileClose = false,
   maxWidthClass = 'max-w-3xl',
+  fillHeightOnMobile = false,
   children,
 }) => {
   const sheetRef = useRef<HTMLDivElement>(null);
@@ -66,25 +69,75 @@ export const UnifiedBottomSheet: React.FC<UnifiedBottomSheetProps> = ({
     initialFocusRef,
   });
 
-  // Viewport height listener for dynamic sheet max-height
-  const [viewportHeight, setViewportHeight] = useState(() =>
-    typeof window !== 'undefined' ? window.innerHeight : 800,
-  );
+  // Track visualViewport (height + offsetTop) so bottom sheets stay above the mobile virtual keyboard
+  const [viewport, setViewport] = useState<{
+    width: number;
+    height: number;
+    offsetTop: number;
+    layoutHeight: number;
+  }>(() => {
+    if (typeof window === 'undefined') {
+      return { width: 1024, height: 800, offsetTop: 0, layoutHeight: 800 };
+    }
+    const vv = window.visualViewport;
+    return {
+      width: vv?.width ?? window.innerWidth,
+      height: vv?.height ?? window.innerHeight,
+      offsetTop: vv?.offsetTop ?? 0,
+      layoutHeight: window.innerHeight,
+    };
+  });
+
   useEffect(() => {
-    const handleResize = () => setViewportHeight(window.innerHeight);
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, []);
+    const updateViewport = () => {
+      const vv = window.visualViewport;
+      setViewport({
+        width: vv?.width ?? window.innerWidth,
+        height: vv?.height ?? window.innerHeight,
+        offsetTop: vv?.offsetTop ?? 0,
+        layoutHeight: window.innerHeight,
+      });
+    };
+
+    updateViewport();
+    window.addEventListener('resize', updateViewport);
+    const vv = window.visualViewport;
+    if (vv) {
+      vv.addEventListener('resize', updateViewport);
+      vv.addEventListener('scroll', updateViewport);
+    }
+    return () => {
+      window.removeEventListener('resize', updateViewport);
+      if (vv) {
+        vv.removeEventListener('resize', updateViewport);
+        vv.removeEventListener('scroll', updateViewport);
+      }
+    };
+  }, [isOpen]);
+
+  const viewportHeight = viewport.height;
+  const isMobileWidth = viewport.width < 768;
+  const isKeyboardOpen =
+    isMobileWidth &&
+    (viewport.height < viewport.layoutHeight - 100 || viewport.height <= 540);
+  const isCompactVertical = isMobileWidth && viewport.height <= 560;
 
   const dynamicMaxHeight = useMemo(() => {
+    if (viewportHeight <= 560) {
+      return Math.max(240, Math.round(viewportHeight - 8));
+    }
     if (viewportHeight <= 700) {
-      return Math.max(280, viewportHeight - 12);
+      return Math.max(280, Math.round(viewportHeight - 12));
     }
     if (viewportHeight <= 900) {
-      return Math.max(280, viewportHeight - 20);
+      return Math.max(280, Math.round(viewportHeight - 20));
     }
     return Math.round(viewportHeight * 0.96);
   }, [viewportHeight]);
+
+  // Lock sheet height when filtering on mobile (or whenever keyboard is open on a searchable sheet)
+  // so shrinking results never drop the search input behind the soft keyboard.
+  const shouldFillHeight = fillHeightOnMobile && (isMobileWidth || isKeyboardOpen);
 
   // Swipe-down to dismiss gesture state
   const touchStartYRef = useRef<number | null>(null);
@@ -197,9 +250,13 @@ export const UnifiedBottomSheet: React.FC<UnifiedBottomSheetProps> = ({
 
   return (
     <div
-      className={`fixed inset-0 z-50 flex items-end justify-center print:hidden transition-[visibility] duration-250 ${
+      className={`fixed left-0 right-0 z-50 flex items-end justify-center print:hidden transition-[visibility] duration-250 ${
         isOpen ? 'visible pointer-events-auto' : 'invisible pointer-events-none'
       }`}
+      style={{
+        top: `${viewport.offsetTop}px`,
+        height: `${viewport.height}px`,
+      }}
       aria-hidden={!isOpen}
     >
       {/* GitHub Primer Backdrop Scrim */}
@@ -219,11 +276,14 @@ export const UnifiedBottomSheet: React.FC<UnifiedBottomSheetProps> = ({
         aria-modal="true"
         aria-labelledby={titleId}
         onClick={(e) => e.stopPropagation()}
-        className={`relative w-[98vw] sm:w-[95vw] ${maxWidthClass} h-auto bg-white text-[#1f2328] border border-[#d0d7de] rounded-t-xl shadow-[0_8px_32px_rgba(31,35,40,0.18)] z-50 flex flex-col min-h-0 overflow-hidden will-change-transform ${
+        className={`relative w-[98vw] sm:w-[95vw] ${maxWidthClass} bg-white text-[#1f2328] border border-[#d0d7de] rounded-t-xl shadow-[0_8px_32px_rgba(31,35,40,0.18)] z-50 flex flex-col min-h-0 overflow-hidden will-change-transform ${
+          shouldFillHeight ? '' : 'h-auto'
+        } ${
           isDragging ? '' : 'transition-transform duration-250 ease-[cubic-bezier(0.2,0,0,1)]'
         }`}
         style={{
           maxHeight: `${dynamicMaxHeight}px`,
+          ...(shouldFillHeight ? { height: `${dynamicMaxHeight}px` } : {}),
           transform:
             dragOffset > 0
               ? `translateY(${dragOffset}px)`
@@ -234,7 +294,9 @@ export const UnifiedBottomSheet: React.FC<UnifiedBottomSheetProps> = ({
       >
         {/* Drag Handle */}
         <div
-          className="w-full pt-3 pb-1.5 shrink-0 select-none touch-pan-y cursor-grab active:cursor-grabbing flex justify-center items-center"
+          className={`w-full shrink-0 select-none touch-pan-y cursor-grab active:cursor-grabbing flex justify-center items-center ${
+            isCompactVertical ? 'pt-2 pb-1' : 'pt-3 pb-1.5'
+          }`}
           {...dragHandlers}
           onClick={() => {
             if (didDragRef.current) {
@@ -251,7 +313,11 @@ export const UnifiedBottomSheet: React.FC<UnifiedBottomSheetProps> = ({
         {shouldRenderContent && (
           <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
             {/* Primer Sheet Header */}
-            <div className="px-4 sm:px-6 pb-3 pt-1 border-b border-[#d0d7de] shrink-0 flex items-center justify-between gap-3 bg-white">
+            <div
+              className={`px-4 sm:px-6 border-b border-[#d0d7de] shrink-0 flex items-center justify-between gap-3 bg-white ${
+                isCompactVertical ? 'pb-2 pt-0.5' : 'pb-3 pt-1'
+              }`}
+            >
               <div
                 className="flex items-center gap-3 min-w-0 flex-1 cursor-grab active:cursor-grabbing select-none touch-pan-y"
                 {...dragHandlers}
@@ -297,37 +363,45 @@ export const UnifiedBottomSheet: React.FC<UnifiedBottomSheetProps> = ({
             {/* Scrollable Body */}
             <div
               ref={bodyRef}
-              className={`flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-6 py-4 bg-[#f6f8fa] ${bodyClassName}`}
+              className={`flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-6 bg-[#f6f8fa] ${
+                isCompactVertical ? 'py-2.5' : 'py-4'
+              } ${bodyClassName}`}
             >
               {children}
             </div>
 
-            {/* Sticky Bottom Footer: renders on desktop when `footer` exists, and on mobile for footer or Close */}
-            <div
-              className={`${
-                footer ? 'flex flex-col md:flex-row' : 'flex md:hidden'
-              } px-4 sm:px-6 py-3 border-t border-[#d0d7de] bg-white shrink-0 items-stretch md:items-center justify-between gap-2.5 ${footerClassName}`}
-              style={{
-                paddingBottom: 'max(0.75rem, calc(0.5rem + env(safe-area-inset-bottom, 0px)))',
-              }}
-            >
-              <div className="flex-1 min-w-0">{footer}</div>
+            {/* Sticky Bottom Footer: renders on desktop when `footer` exists, and on mobile for footer or Close (hidden while mobile keyboard is open to maximize visible results unless footer has actions) */}
+            {(footer || !isKeyboardOpen) && (
+              <div
+                className={`${
+                  footer ? 'flex flex-col md:flex-row' : 'flex md:hidden'
+                } px-4 sm:px-6 border-t border-[#d0d7de] bg-white shrink-0 items-stretch md:items-center justify-between gap-2 ${
+                  isCompactVertical ? 'py-2' : 'py-3'
+                } ${footerClassName}`}
+                style={{
+                  paddingBottom: isCompactVertical
+                    ? '0.5rem'
+                    : 'max(0.75rem, calc(0.5rem + env(safe-area-inset-bottom, 0px)))',
+                }}
+              >
+                <div className="flex-1 min-w-0">{footer}</div>
 
-              {/* Mobile-only Bottom Close Button (< 768px) unless sheet renders its own single-row footer */}
-              {!hideMobileClose && (
-                <div className="flex md:hidden justify-end shrink-0">
-                  <Button
-                    variant="default"
-                    size="medium"
-                    leadingVisual={XIcon}
-                    onClick={onClose}
-                    aria-label={closeLabel}
-                  >
-                    Close
-                  </Button>
-                </div>
-              )}
-            </div>
+                {/* Mobile-only Bottom Close Button (< 768px) unless sheet renders its own single-row footer or keyboard is open */}
+                {!hideMobileClose && !isKeyboardOpen && (
+                  <div className="flex md:hidden justify-end shrink-0">
+                    <Button
+                      variant="default"
+                      size="medium"
+                      leadingVisual={XIcon}
+                      onClick={onClose}
+                      aria-label={closeLabel}
+                    >
+                      Close
+                    </Button>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
       </div>

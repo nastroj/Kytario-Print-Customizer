@@ -179,6 +179,7 @@ export const SongSelectionModal = React.memo(function SongSelectionModal({
           }}
           aria-label="Search visible songs"
           block
+          className="[&_input]:text-base sm:[&_input]:text-sm"
         />
 
         <Select
@@ -295,6 +296,7 @@ export const SongSelectionModal = React.memo(function SongSelectionModal({
       footer={pendingFooter}
       bodyRef={containerRef}
       bodyClassName="space-y-1.5 select-none"
+      fillHeightOnMobile
       closeLabel="Close Song Visibility"
     >
       {filteredSongs.length === 0 ? (
