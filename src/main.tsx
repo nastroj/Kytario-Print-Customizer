@@ -24,7 +24,7 @@ if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
 
   registerSW({
     immediate: true,
-    onNeedReload() {
+    onNeedRefresh() {
       updateController.triggerReloadOnce();
     },
     onRegisteredSW(_swUrl, registration) {

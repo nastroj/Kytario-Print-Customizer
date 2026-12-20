@@ -1933,6 +1933,7 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
         setVisibleRange((prev) =>
           prev.start === start && prev.end === end ? prev : { start, end },
         );
+        setActivePageIndex(slotIdx);
       }
 
       const scrollTarget = (behaviorOverride?: ScrollBehavior) => {
@@ -2294,8 +2295,10 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
         Math.max(start + INITIAL_EAGER_PAGES - 1, resolvedSlot.slotIdx + OVERSCAN_AFTER),
       );
       setVisibleRange((prev) => (prev.start === start && prev.end === end ? prev : { start, end }));
+      const nextPageIdx = targetIdx === 0 ? 0 : resolvedSlot.slotIdx;
+      setActivePageIndex((prev) => (prev === nextPageIdx ? prev : nextPageIdx));
       if (containerRef.current) {
-        const nextTop = targetIdx === 0 ? 0 : Math.max(0, resolvedSlot.slotIdx * pageStep);
+        const nextTop = nextPageIdx * pageStep;
         containerRef.current.scrollTop = nextTop;
         lastKnownScrollTopRef.current = nextTop;
       }
@@ -2502,6 +2505,54 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
     getEstimatedReadingHeight,
   ]);
 
+  const handleNavigatePrev = useCallback(() => {
+    if (isReadingMode) {
+      if (songs.length === 0) return;
+      const currentIdx = Math.min(Math.max(0, activeSongIndexRef.current), songs.length - 1);
+      if (currentIdx > 0) {
+        const prevIdx = currentIdx - 1;
+        activeSongIndexRef.current = prevIdx;
+        setActiveSongIndex(prevIdx);
+        handleScrollTo(`song-${prevIdx}`);
+      }
+    } else {
+      const pageIds = allPageIdsRef.current;
+      if (pageIds.length === 0) return;
+      const currentIdx = Math.min(Math.max(0, activePageIndexRef.current), pageIds.length - 1);
+      if (currentIdx > 0) {
+        const prevIdx = currentIdx - 1;
+        const prevId = pageIds[prevIdx];
+        activePageIndexRef.current = prevIdx;
+        setActivePageIndex(prevIdx);
+        handleScrollTo(prevId);
+      }
+    }
+  }, [isReadingMode, songs.length, handleScrollTo]);
+
+  const handleNavigateNext = useCallback(() => {
+    if (isReadingMode) {
+      if (songs.length === 0) return;
+      const currentIdx = Math.min(Math.max(0, activeSongIndexRef.current), songs.length - 1);
+      if (currentIdx < songs.length - 1) {
+        const nextIdx = currentIdx + 1;
+        activeSongIndexRef.current = nextIdx;
+        setActiveSongIndex(nextIdx);
+        handleScrollTo(`song-${nextIdx}`);
+      }
+    } else {
+      const pageIds = allPageIdsRef.current;
+      if (pageIds.length === 0) return;
+      const currentIdx = Math.min(Math.max(0, activePageIndexRef.current), pageIds.length - 1);
+      if (currentIdx < pageIds.length - 1) {
+        const nextIdx = currentIdx + 1;
+        const nextId = pageIds[nextIdx];
+        activePageIndexRef.current = nextIdx;
+        setActivePageIndex(nextIdx);
+        handleScrollTo(nextId);
+      }
+    }
+  }, [isReadingMode, songs.length, handleScrollTo]);
+
   // Keyboard shortcuts: Ctrl/Cmd + Plus, Ctrl/Cmd + Minus, Ctrl/Cmd + 0
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -2531,24 +2582,10 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
         });
       } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
         e.preventDefault();
-        if (isReadingMode) {
-          if (activeSongIndexRef.current > 0) {
-            handleScrollTo(`song-${activeSongIndexRef.current - 1}`);
-          }
-        } else if (activePageIndexRef.current > 0) {
-          const prevId = allPageIdsRef.current[activePageIndexRef.current - 1];
-          handleScrollTo(prevId);
-        }
+        handleNavigatePrev();
       } else if (e.key === 'ArrowRight' || e.key === 'PageDown') {
         e.preventDefault();
-        if (isReadingMode) {
-          if (activeSongIndexRef.current < songs.length - 1) {
-            handleScrollTo(`song-${activeSongIndexRef.current + 1}`);
-          }
-        } else if (activePageIndexRef.current < allPageIdsRef.current.length - 1) {
-          const nextId = allPageIdsRef.current[activePageIndexRef.current + 1];
-          handleScrollTo(nextId);
-        }
+        handleNavigateNext();
       }
     };
 
@@ -2559,9 +2596,9 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
     handleZoomOut,
     setPresetZoom,
     isDebugFeatureEnabled,
-    handleScrollTo,
     isReadingMode,
-    songs.length,
+    handleNavigatePrev,
+    handleNavigateNext,
   ]);
 
   const scrollToTop = useCallback(() => {
@@ -2579,36 +2616,48 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
     return () => onScrollToTopActionChange?.(null);
   }, [onScrollToTopActionChange, scrollToTop]);
 
-  const handlePrevSong = useCallback(() => {
-    if (songs.length === 0) return;
-    const targetIdx = Math.max(0, activeSongIndex - 1);
-    setActiveSongIndex(targetIdx);
-    handleScrollTo(`song-${targetIdx}`);
-  }, [songs.length, activeSongIndex, handleScrollTo]);
-
-  const handleNextSong = useCallback(() => {
-    if (songs.length === 0) return;
-    const targetIdx = Math.min(songs.length - 1, activeSongIndex + 1);
-    setActiveSongIndex(targetIdx);
-    handleScrollTo(`song-${targetIdx}`);
-  }, [songs.length, activeSongIndex, handleScrollTo]);
-
   useEffect(() => {
     if (!onSongNavigationChange) return;
-    if (songs.length === 0) {
-      onSongNavigationChange(null);
-      return;
+    if (isReadingMode) {
+      if (songs.length === 0) {
+        onSongNavigationChange(null);
+        return;
+      }
+      const clampedSongIdx = Math.min(Math.max(0, activeSongIndex), songs.length - 1);
+      onSongNavigationChange({
+        onPrevSong: handleNavigatePrev,
+        onNextSong: handleNavigateNext,
+        canPrevSong: clampedSongIdx > 0,
+        canNextSong: clampedSongIdx < songs.length - 1,
+        currentSongNumber: clampedSongIdx + 1,
+        totalSongs: songs.length,
+      });
+    } else {
+      if (allPageIds.length === 0) {
+        onSongNavigationChange(null);
+        return;
+      }
+      const clampedPageIdx = Math.min(Math.max(0, activePageIndex), allPageIds.length - 1);
+      onSongNavigationChange({
+        onPrevSong: handleNavigatePrev,
+        onNextSong: handleNavigateNext,
+        canPrevSong: clampedPageIdx > 0,
+        canNextSong: clampedPageIdx < allPageIds.length - 1,
+        currentSongNumber: clampedPageIdx + 1,
+        totalSongs: allPageIds.length,
+      });
     }
-    onSongNavigationChange({
-      onPrevSong: handlePrevSong,
-      onNextSong: handleNextSong,
-      canPrevSong: activeSongIndex > 0,
-      canNextSong: activeSongIndex < songs.length - 1,
-      currentSongNumber: activeSongIndex + 1,
-      totalSongs: songs.length,
-    });
     return () => onSongNavigationChange(null);
-  }, [onSongNavigationChange, songs.length, activeSongIndex, handlePrevSong, handleNextSong]);
+  }, [
+    onSongNavigationChange,
+    isReadingMode,
+    songs.length,
+    activeSongIndex,
+    allPageIds.length,
+    activePageIndex,
+    handleNavigatePrev,
+    handleNavigateNext,
+  ]);
 
   // Keep visible window synchronized when page count, zoom, or viewport height changes
   useEffect(() => {

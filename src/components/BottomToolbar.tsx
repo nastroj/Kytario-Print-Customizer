@@ -99,6 +99,7 @@ export function BottomToolbar({
   onToggleFullscreen,
 }: BottomToolbarProps) {
   const isReading = viewMode === 'reading';
+  const navUnit = isReading ? 'Song' : 'Page';
   const renderModeToggleButton = (compact: boolean) => (
     <button
       id="floating-view-mode-toggle-btn"
@@ -148,10 +149,10 @@ export function BottomToolbar({
               className="flex h-11 w-11 shrink-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-md text-[#424a53] transition-colors duration-150 hover:bg-[#f6f8fa] hover:text-[#1f2328] active:bg-[#eaeef2] disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#0969da]"
               title={
                 songNavigation
-                  ? `Previous Song (${Math.max(1, songNavigation.currentSongNumber - 1)} of ${songNavigation.totalSongs})`
-                  : 'Previous Song'
+                  ? `Previous ${navUnit} (${Math.max(1, songNavigation.currentSongNumber - 1)} of ${songNavigation.totalSongs})`
+                  : `Previous ${navUnit}`
               }
-              aria-label="Previous Song"
+              aria-label={`Previous ${navUnit}`}
             >
               <ChevronLeftIcon size={16} aria-hidden="true" />
             </button>
@@ -163,10 +164,10 @@ export function BottomToolbar({
               className="flex h-11 w-11 shrink-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-md text-[#424a53] transition-colors duration-150 hover:bg-[#f6f8fa] hover:text-[#1f2328] active:bg-[#eaeef2] disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#0969da]"
               title={
                 songNavigation
-                  ? `Next Song (${Math.min(songNavigation.totalSongs, songNavigation.currentSongNumber + 1)} of ${songNavigation.totalSongs})`
-                  : 'Next Song'
+                  ? `Next ${navUnit} (${Math.min(songNavigation.totalSongs, songNavigation.currentSongNumber + 1)} of ${songNavigation.totalSongs})`
+                  : `Next ${navUnit}`
               }
-              aria-label="Next Song"
+              aria-label={`Next ${navUnit}`}
             >
               <ChevronRightIcon size={16} aria-hidden="true" />
             </button>
@@ -314,10 +315,10 @@ export function BottomToolbar({
                 className="flex h-10 w-9 sm:w-10 shrink-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-md text-[#424a53] transition-colors duration-150 hover:bg-[#f6f8fa] hover:text-[#1f2328] active:bg-[#eaeef2] disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#0969da]"
                 title={
                   songNavigation
-                    ? `Previous Song (${Math.max(1, songNavigation.currentSongNumber - 1)} of ${songNavigation.totalSongs})`
-                    : 'Previous Song'
+                    ? `Previous ${navUnit} (${Math.max(1, songNavigation.currentSongNumber - 1)} of ${songNavigation.totalSongs})`
+                    : `Previous ${navUnit}`
                 }
-                aria-label="Previous Song"
+                aria-label={`Previous ${navUnit}`}
               >
                 <ChevronLeftIcon size={16} aria-hidden="true" />
               </button>
@@ -329,10 +330,10 @@ export function BottomToolbar({
                 className="flex h-10 w-9 sm:w-10 shrink-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-md text-[#424a53] transition-colors duration-150 hover:bg-[#f6f8fa] hover:text-[#1f2328] active:bg-[#eaeef2] disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#0969da]"
                 title={
                   songNavigation
-                    ? `Next Song (${Math.min(songNavigation.totalSongs, songNavigation.currentSongNumber + 1)} of ${songNavigation.totalSongs})`
-                    : 'Next Song'
+                    ? `Next ${navUnit} (${Math.min(songNavigation.totalSongs, songNavigation.currentSongNumber + 1)} of ${songNavigation.totalSongs})`
+                    : `Next ${navUnit}`
                 }
-                aria-label="Next Song"
+                aria-label={`Next ${navUnit}`}
               >
                 <ChevronRightIcon size={16} aria-hidden="true" />
               </button>

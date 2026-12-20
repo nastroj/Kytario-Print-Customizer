@@ -99,6 +99,10 @@ describe('BottomToolbar', () => {
     expect(html).toContain('flex-wrap items-center justify-center');
     expect(html).toContain('aria-label="Zoom Out"');
     expect(html).toContain('aria-label="Zoom In"');
+    expect(html).toContain('aria-label="Previous Page"');
+    expect(html).toContain('title="Previous Page (1 of 10)"');
+    expect(html).toContain('aria-label="Next Page"');
+    expect(html).toContain('title="Next Page (3 of 10)"');
     expect(html).toContain('>Import<');
     expect(html).toContain('>Settings<');
     expect(html).toContain('>ToC<');

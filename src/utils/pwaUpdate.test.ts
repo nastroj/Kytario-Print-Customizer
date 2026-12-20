@@ -23,7 +23,7 @@ describe('createPwaUpdateController', () => {
     expect(onReload).toHaveBeenCalledTimes(1);
   });
 
-  it('reloads once when an existing controller is replaced (or Workbox calls onNeedReload)', () => {
+  it('reloads once when an existing controller is replaced (or Workbox calls onNeedRefresh)', () => {
     const onReload = vi.fn();
     const controller = createPwaUpdateController({
       hasInitialController: true,
