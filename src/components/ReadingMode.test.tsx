@@ -5,10 +5,9 @@ import { renderToStaticMarkup } from 'react-dom/server';
 vi.mock('@primer/react', () => ({
   Button: ({ children, ...props }: any) => React.createElement('button', props, children),
   IconButton: ({ children, ...props }: any) => React.createElement('button', props, children),
-  TextInput: Object.assign(
-    (props: any) => React.createElement('input', props),
-    { Action: (props: any) => React.createElement('button', props) },
-  ),
+  TextInput: Object.assign((props: any) => React.createElement('input', props), {
+    Action: (props: any) => React.createElement('button', props),
+  }),
   Spinner: () => React.createElement('span', null, 'spinner'),
 }));
 
@@ -30,7 +29,11 @@ import { DEFAULT_PRINT_SETTINGS } from '../config/constants';
 import type { PrintSettings, SongbookData } from '../types';
 import { computeReadingLayoutMetrics } from '../utils/readingLayout';
 import { SongDisplay } from './SongDisplay';
-import { SongbookPreview, computeZoomAnchoredScrollTop } from './SongbookPreview';
+import {
+  SongbookPreview,
+  computeReadingWindowFromOffsets,
+  computeZoomAnchoredScrollTop,
+} from './SongbookPreview';
 
 const sampleSongs = [
   {
@@ -39,7 +42,8 @@ const sampleSongs = [
     artist: 'Neznámý',
     key: 'Am',
     capo: 2,
-    content: '[1] [Am]Hoří oheň [G]plamenem\n[C]zpíváme pod [E]hvězdami\n\n[R] [Am]Zpívej [G]dál\n[C]noc je [E]mladá\n\n[2] [Am]Kytara zní [G]potichu\n[C]večer jde už [E]spát',
+    content:
+      '[1] [Am]Hoří oheň [G]plamenem\n[C]zpíváme pod [E]hvězdami\n\n[R] [Am]Zpívej [G]dál\n[C]noc je [E]mladá\n\n[2] [Am]Kytara zní [G]potichu\n[C]večer jde už [E]spát',
   },
   {
     id: 2,
@@ -55,6 +59,20 @@ const sampleData: SongbookData = {
 };
 
 describe('Reading Mode rendering', () => {
+  it('uses offset prefixes to calculate the reading window', () => {
+    const offsets = [218, 418, 618];
+    expect(computeReadingWindowFromOffsets(offsets, 220, 240, 3)).toEqual({
+      start: 0,
+      end: 2,
+      firstVisible: 0,
+    });
+    expect(computeReadingWindowFromOffsets(offsets, 500, 240, 3)).toEqual({
+      start: 0,
+      end: 2,
+      firstVisible: 2,
+    });
+  });
+
   it('renders SongDisplay in single column with compact single-line header without key or divider', () => {
     const printSettings: PrintSettings = {
       ...DEFAULT_PRINT_SETTINGS,
@@ -112,11 +130,7 @@ describe('Reading Mode rendering', () => {
 
   it('renders capo and key inline in Print mode heading unless hidden', () => {
     const html = renderToStaticMarkup(
-      <SongDisplay
-        song={sampleSongs[0]}
-        index={0}
-        settings={DEFAULT_PRINT_SETTINGS}
-      />,
+      <SongDisplay song={sampleSongs[0]} index={0} settings={DEFAULT_PRINT_SETTINGS} />,
     );
 
     expect(html).toContain('Táborový oheň');
@@ -296,7 +310,8 @@ describe('Reading Mode rendering', () => {
     );
 
     const wrappers = html.match(/song-page-outer-wrapper/g) ?? [];
-    const mountedSongsOrPages = html.match(/print-cover-container|print-index-container|print-page-container/g) ?? [];
+    const mountedSongsOrPages =
+      html.match(/print-cover-container|print-index-container|print-page-container/g) ?? [];
     expect(wrappers.length).toBeGreaterThan(30);
     expect(mountedSongsOrPages.length).toBeGreaterThanOrEqual(4);
   });
@@ -372,5 +387,3 @@ describe('Reading Mode rendering', () => {
     ).toBe(0);
   });
 });
-
-

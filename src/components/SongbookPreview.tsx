@@ -264,11 +264,7 @@ const SongPage = memo(function SongPage({
 }: SongPageProps) {
   if (!isMounted) {
     return (
-      <VirtualPage
-        id={`song-${i}`}
-        defaultHeight={cssHeight}
-        shouldCenter={shouldCenter}
-      >
+      <VirtualPage id={`song-${i}`} defaultHeight={cssHeight} shouldCenter={shouldCenter}>
         <PagePlaceholder
           cssWidth={cssWidth}
           cssHeight={cssHeight}
@@ -285,11 +281,7 @@ const SongPage = memo(function SongPage({
   const m = getPageMargins(settings, songDocPageIndex);
 
   return (
-    <VirtualPage
-      id={`song-${i}`}
-      defaultHeight={cssHeight}
-      shouldCenter={shouldCenter}
-    >
+    <VirtualPage id={`song-${i}`} defaultHeight={cssHeight} shouldCenter={shouldCenter}>
       <div
         className={`${pageContainerClass} print-page-container flex flex-col overflow-hidden origin-top-left`}
         style={{
@@ -423,12 +415,7 @@ interface ReadingSongFeedProps {
     columns: 1 | 2,
     minCardHeight?: number,
   ) => number;
-  onSongHeightMeasured: (
-    index: number,
-    height: number,
-    fontSize: number,
-    columns: 1 | 2,
-  ) => void;
+  onSongHeightMeasured: (index: number, height: number, fontSize: number, columns: 1 | 2) => void;
 }
 
 const ReadingSongFeed = memo(function ReadingSongFeed({
@@ -1320,14 +1307,46 @@ export function computeZoomAnchoredScrollTop(params: {
   return Math.max(0, Math.round(nextAnchorY + padTop - Math.max(0, viewportHeight) * 0.5));
 }
 
+export function computeReadingWindowFromOffsets(
+  offsets: readonly number[],
+  scrollTop: number,
+  viewportHeight: number,
+  totalCount: number,
+): { start: number; end: number; firstVisible: number } {
+  if (totalCount <= 0) return { start: 0, end: -1, firstVisible: 0 };
+
+  const viewTop = Math.max(0, scrollTop);
+  const viewBottom = viewTop + Math.max(240, viewportHeight);
+
+  const lowerBound = (target: number): number => {
+    let lo = 0;
+    let hi = offsets.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (offsets[mid] >= target) hi = mid;
+      else lo = mid + 1;
+    }
+    return lo;
+  };
+
+  const firstCardIndex = Math.min(totalCount - 1, Math.max(0, lowerBound(viewTop - 40)));
+  const lastCardIndex = Math.min(
+    totalCount - 1,
+    Math.max(firstCardIndex, lowerBound(viewBottom + 40) - 1),
+  );
+  const start = Math.max(0, firstCardIndex - OVERSCAN_BEFORE);
+  const end = Math.min(
+    totalCount - 1,
+    Math.max(start + INITIAL_READING_PAGES - 1, lastCardIndex + OVERSCAN_AFTER),
+  );
+  return { start, end, firstVisible: firstCardIndex };
+}
+
 const areSettingsEquivalent = (prev: PrintSettings, next: PrintSettings): boolean => {
   if (prev === next) return true;
   if (!prev || !next) return false;
 
-  const keys = new Set([
-    ...Object.keys(prev),
-    ...Object.keys(next),
-  ]) as Set<keyof PrintSettings>;
+  const keys = new Set([...Object.keys(prev), ...Object.keys(next)]) as Set<keyof PrintSettings>;
 
   for (const key of keys) {
     const fontFallback = FONT_SIZE_FALLBACKS[key];
@@ -1424,7 +1443,6 @@ const songbookPreviewComparator = (
 
   return true;
 };
-
 
 const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
   data,
@@ -1529,8 +1547,7 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
   const readingVisibleRangeRef = useRef(readingVisibleRange);
   readingVisibleRangeRef.current = readingVisibleRange;
   const readingLayout = useMemo(
-    () =>
-      computeReadingLayoutMetrics(containerSize.width, containerSize.height, readingFontSize),
+    () => computeReadingLayoutMetrics(containerSize.width, containerSize.height, readingFontSize),
     [containerSize.width, containerSize.height, readingFontSize],
   );
   const readingLayoutRef = useRef(readingLayout);
@@ -1553,13 +1570,26 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
   songLineCountsRef.current = songLineCounts;
 
   const measuredReadingHeightsRef = useRef<Map<number, ReadingHeightEntry>>(new Map());
+  const [readingMeasurementsRevision, setReadingMeasurementsRevision] = useState(0);
   useEffect(() => {
     measuredReadingHeightsRef.current.clear();
+    setReadingMeasurementsRevision((revision) => revision + 1);
   }, [songs]);
 
   const handleReadingSongHeightMeasured = useCallback(
     (index: number, height: number, fontSize: number, columns: 1 | 2) => {
-      measuredReadingHeightsRef.current.set(index, { height, fontSize, columns });
+      const next = { height, fontSize, columns };
+      const current = measuredReadingHeightsRef.current.get(index);
+      if (
+        current &&
+        current.height === next.height &&
+        current.fontSize === next.fontSize &&
+        current.columns === next.columns
+      ) {
+        return;
+      }
+      measuredReadingHeightsRef.current.set(index, next);
+      setReadingMeasurementsRevision((revision) => revision + 1);
     },
     [],
   );
@@ -1587,15 +1617,31 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
     [],
   );
 
+  const readingOffsets = useMemo(() => {
+    const topPad = readingLayout.mode === 'mobile-portrait' ? 8 : 18;
+    const starts = new Array<number>(songs.length);
+    const ends = new Array<number>(songs.length);
+    let y = topPad;
+    for (let i = 0; i < songs.length; i++) {
+      starts[i] = y;
+      y += getEstimatedReadingHeight(
+        i,
+        readingLayout.lyricsFontSize,
+        readingLayout.columns,
+        readingLayout.targetSpreadHeightPx,
+      );
+      ends[i] = y;
+      y += readingLayout.feedGap;
+    }
+    return { starts, ends };
+  }, [songs.length, readingLayout, readingMeasurementsRevision, getEstimatedReadingHeight]);
+
   const idToSlotIndexRef = useRef<Map<string, number>>(new Map());
   const totalSlotsRef = useRef<number>(0);
-  const handleSlotMapChange = useCallback(
-    (map: Map<string, number>, totalSlots: number) => {
-      idToSlotIndexRef.current = map;
-      totalSlotsRef.current = totalSlots;
-    },
-    [],
-  );
+  const handleSlotMapChange = useCallback((map: Map<string, number>, totalSlots: number) => {
+    idToSlotIndexRef.current = map;
+    totalSlotsRef.current = totalSlots;
+  }, []);
 
   // Throttled ResizeObserver using requestAnimationFrame for immediate frame-synchronized measurement
   useLayoutEffect(() => {
@@ -1823,10 +1869,7 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
     (scrollTop: number, viewportHeight: number, step: number, totalCount: number) => {
       if (totalCount <= 0) return { start: 0, end: -1 };
       const safeStep = Math.max(1, step);
-      const firstVisible = Math.min(
-        totalCount - 1,
-        Math.max(0, Math.floor(scrollTop / safeStep)),
-      );
+      const firstVisible = Math.min(totalCount - 1, Math.max(0, Math.floor(scrollTop / safeStep)));
       const lastVisible = Math.min(
         totalCount - 1,
         Math.ceil((scrollTop + Math.max(200, viewportHeight)) / safeStep),
@@ -1845,47 +1888,17 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
     (
       scrollTop: number,
       viewportHeight: number,
-      layout: ReadingLayoutMetrics,
+      _layout: ReadingLayoutMetrics,
       totalCount: number,
     ) => {
-      if (totalCount <= 0) return { start: 0, end: -1, firstVisible: 0 };
-      const gapPx = layout.feedGap;
-      const topPad = layout.mode === 'mobile-portrait' ? 8 : 18;
-      const viewTop = Math.max(0, scrollTop - topPad);
-      const viewBottom = viewTop + Math.max(240, viewportHeight);
-
-      let y = 0;
-      let firstVisible = 0;
-      let foundFirst = false;
-      let lastVisible = totalCount - 1;
-
-      for (let i = 0; i < totalCount; i++) {
-        const h = getEstimatedReadingHeight(
-          i,
-          layout.lyricsFontSize,
-          layout.columns,
-          layout.targetSpreadHeightPx,
-        );
-        const cardBottom = y + h;
-        if (!foundFirst && cardBottom >= viewTop - 40) {
-          firstVisible = i;
-          foundFirst = true;
-        }
-        if (y > viewBottom + 40) {
-          lastVisible = Math.max(firstVisible, i - 1);
-          break;
-        }
-        y = cardBottom + gapPx;
-      }
-
-      const start = Math.max(0, firstVisible - OVERSCAN_BEFORE);
-      const end = Math.min(
-        totalCount - 1,
-        Math.max(start + INITIAL_READING_PAGES - 1, lastVisible + OVERSCAN_AFTER),
+      return computeReadingWindowFromOffsets(
+        readingOffsets.ends,
+        scrollTop,
+        viewportHeight,
+        totalCount,
       );
-      return { start, end, firstVisible };
     },
-    [getEstimatedReadingHeight],
+    [readingOffsets],
   );
 
   const handleScrollTo = useCallback(
@@ -1948,7 +1961,10 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
       };
 
       scrollTarget();
-      if ((isReadingMode || !document.getElementById(id)) && typeof requestAnimationFrame === 'function') {
+      if (
+        (isReadingMode || !document.getElementById(id)) &&
+        typeof requestAnimationFrame === 'function'
+      ) {
         requestAnimationFrame(() => {
           requestAnimationFrame(() => scrollTarget('auto'));
         });
@@ -1990,8 +2006,17 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
       if (settings.tocAlphabeticalGrouping) {
         let currentLetter = '';
         const letterMap: Record<string, string> = {
-          Á: 'A', É: 'E', Í: 'I', Ó: 'O', Ú: 'U', Ý: 'Y', Ů: 'U',
-          Ä: 'A', Ö: 'O', Ü: 'U', Ë: 'E',
+          Á: 'A',
+          É: 'E',
+          Í: 'I',
+          Ó: 'O',
+          Ú: 'U',
+          Ý: 'Y',
+          Ů: 'U',
+          Ä: 'A',
+          Ö: 'O',
+          Ü: 'U',
+          Ë: 'E',
         };
         for (const item of items) {
           const cleanTitle = item.sortKey!;
@@ -2152,7 +2177,13 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
   const shouldCenter = scaledWidth <= containerSize.width;
   // Match Tailwind's viewport-based `mb-6 sm:mb-10` margin classes accurately even when a sidebar narrows the pane.
   const pageMarginPx =
-    typeof window !== 'undefined' ? (window.innerWidth < 640 ? 24 : 40) : containerSize.width < 640 ? 24 : 40;
+    typeof window !== 'undefined'
+      ? window.innerWidth < 640
+        ? 24
+        : 40
+      : containerSize.width < 640
+        ? 24
+        : 40;
   const pageStep = scaledHeight + pageMarginPx;
 
   const resolvePrintSlotForSong = useCallback(
@@ -2197,23 +2228,11 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
   );
 
   const getReadingOffsetForSong = useCallback(
-    (songIdx: number, layout: ReadingLayoutMetrics): number => {
-      if (songIdx <= 0) return 0;
-      const topPad = layout.mode === 'mobile-portrait' ? 8 : 18;
-      let y = topPad;
-      const limit = Math.min(songs.length, songIdx);
-      for (let i = 0; i < limit; i++) {
-        y +=
-          getEstimatedReadingHeight(
-            i,
-            layout.lyricsFontSize,
-            layout.columns,
-            layout.targetSpreadHeightPx,
-          ) + layout.feedGap;
-      }
-      return Math.max(0, y - 12);
+    (songIdx: number, _layout: ReadingLayoutMetrics): number => {
+      const clamped = Math.max(0, Math.min(songs.length, songIdx));
+      return Math.max(0, (readingOffsets.starts[clamped] ?? 0) - 12);
     },
-    [songs.length, getEstimatedReadingHeight],
+    [songs.length, readingOffsets],
   );
 
   // Synchronously align the mounted window BEFORE committing when toggling Print <-> Reading
@@ -2274,9 +2293,7 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
         Math.max(0, resolvedSlot.totalSlots - 1),
         Math.max(start + INITIAL_EAGER_PAGES - 1, resolvedSlot.slotIdx + OVERSCAN_AFTER),
       );
-      setVisibleRange((prev) =>
-        prev.start === start && prev.end === end ? prev : { start, end },
-      );
+      setVisibleRange((prev) => (prev.start === start && prev.end === end ? prev : { start, end }));
       if (containerRef.current) {
         const nextTop = targetIdx === 0 ? 0 : Math.max(0, resolvedSlot.slotIdx * pageStep);
         containerRef.current.scrollTop = nextTop;
@@ -2378,10 +2395,7 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
     }
 
     if (isReadingMode) {
-      if (
-        prev.readingLayout.lyricsFontSize !== readingLayout.lyricsFontSize &&
-        songs.length > 0
-      ) {
+      if (prev.readingLayout.lyricsFontSize !== readingLayout.lyricsFontSize && songs.length > 0) {
         const prevScrollTop = lastKnownScrollTopRef.current;
         if (prevScrollTop > 1) {
           const targetIdx = Math.max(0, Math.min(songs.length - 1, activeSongIndexRef.current));
@@ -2393,9 +2407,7 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
             prev.readingLayout.targetSpreadHeightPx,
           );
           const frac =
-            prevSongH > 0
-              ? Math.max(0, Math.min(1, (prevScrollTop - prevSongTop) / prevSongH))
-              : 0;
+            prevSongH > 0 ? Math.max(0, Math.min(1, (prevScrollTop - prevSongTop) / prevSongH)) : 0;
           const nextSongTop = getReadingOffsetForSong(targetIdx, readingLayout);
           const nextSongH = getEstimatedReadingHeight(
             targetIdx,
@@ -2623,9 +2635,7 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
       pageStep,
       allPageIds.length,
     );
-    setVisibleRange((prev) =>
-      prev.start === next.start && prev.end === next.end ? prev : next,
-    );
+    setVisibleRange((prev) => (prev.start === next.start && prev.end === next.end ? prev : next));
   }, [
     isReadingMode,
     computeWindowForScroll,
@@ -2645,7 +2655,11 @@ const SongbookPreviewComponent: React.FC<SongbookPreviewProps> = ({
     let ticking = false;
     const handleScroll = () => {
       // Capture scroll offset synchronously before any zoom-induced layout clamping runs.
-      if (!isPrintingRef.current && !isTransitioningViewModeRef.current && !isZoomSyncingRef.current) {
+      if (
+        !isPrintingRef.current &&
+        !isTransitioningViewModeRef.current &&
+        !isZoomSyncingRef.current
+      ) {
         lastKnownScrollTopRef.current = el.scrollTop;
         lastKnownScrollLeftRef.current = el.scrollLeft;
       }
