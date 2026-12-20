@@ -263,56 +263,131 @@ describe('computeSmartColumnBalance greedy fill-left-first', () => {
   });
 });
 
-describe('solveSongLayout unified exact-fit solver', () => {
+describe('solveSongLayout line-margin auto-fit solver', () => {
   const happyXmasSections = parseSongContent(HAPPY_XMAS_TEXT);
 
-  it('fits Happy Xmas (War Is Over) on one page across A4/A5 portrait and landscape with Smart Auto-scale on and off', () => {
-    const formats = ['A4', 'A5'] as const;
-    const orientations = ['portrait', 'landscape'] as const;
+  it('keeps user font sizes strictly unchanged across A4/A5 portrait and landscape with Smart Auto-scale on and off', () => {
+    const cases = [
+      { pageFormat: 'A4' as const, orientation: 'portrait' as const, lyricsFontSize: 12, chordsFontSize: 11 },
+      { pageFormat: 'A4' as const, orientation: 'landscape' as const, lyricsFontSize: 12, chordsFontSize: 11 },
+      { pageFormat: 'A5' as const, orientation: 'portrait' as const, lyricsFontSize: 9, chordsFontSize: 8 },
+      { pageFormat: 'A5' as const, orientation: 'landscape' as const, lyricsFontSize: 9, chordsFontSize: 8 },
+    ];
 
-    for (const pageFormat of formats) {
-      for (const orientation of orientations) {
-        for (const smartFit of [false, true]) {
-          for (const sectionMarginCap of [28, 120]) {
-            const solved = solveSongLayout(
-              happyXmasSections,
-              {
-                ...DEFAULT_PRINT_SETTINGS,
-                pageFormat,
-                orientation,
-                smartFit,
-                sectionMarginCap,
-              },
-              {
-                heading: {
-                  title: 'Happy Xmas (War Is Over)',
-                  inlineSuffix: ' - John Lennon',
-                  metaLabel: '(A)',
-                  hasTitle: true,
-                  hasArtist: true,
-                },
-              },
-            );
+    for (const { pageFormat, orientation, lyricsFontSize, chordsFontSize } of cases) {
+      for (const smartFit of [false, true]) {
+        const solved = solveSongLayout(
+          happyXmasSections,
+          {
+            ...DEFAULT_PRINT_SETTINGS,
+            pageFormat,
+            orientation,
+            smartFit,
+            lyricsFontSize,
+            chordsFontSize,
+          },
+          {
+            heading: {
+              title: 'Happy Xmas (War Is Over)',
+              inlineSuffix: ' - John Lennon',
+              metaLabel: '(A)',
+              hasTitle: true,
+              hasArtist: true,
+            },
+          },
+        );
 
-            expect(solved.fits).toBe(true);
-            expect(solved.maxColHeight).toBeLessThanOrEqual(solved.safeAvailColH + 0.5);
-            for (const col of solved.columnDetails) {
-              expect(col.finalHeight).toBeLessThanOrEqual(solved.safeAvailColH + 1);
-            }
-          }
+        expect(solved.scale).toBe(1);
+        expect(solved.chosenLyricsFontSize).toBe(lyricsFontSize);
+        expect(solved.chosenChordsFontSize).toBe(chordsFontSize);
+        expect(solved.wasDownscaled).toBe(false);
+        expect(solved.wasUpscaled).toBe(false);
+        expect(solved.fits).toBe(true);
+        expect(solved.maxColHeight).toBeLessThanOrEqual(solved.safeAvailColH + 0.5);
+        for (const col of solved.columnDetails) {
+          expect(col.finalHeight).toBeLessThanOrEqual(solved.safeAvailColH + 1);
         }
       }
     }
   });
 
-  it('keeps shrinking past 9px when Smart Auto-scale is off so oversized songs never overflow', () => {
-    const solved = solveSongLayout(
+  it('subtracts desired page margins and heading height from paper dimensions', () => {
+    const shortSections = parseSongContent(
+      '[1] [C]Line one\n[G]Line two\n[Am]Line three\n[F]Line four\n\n[R] [C]Chorus one\n[G]Chorus two\n[Am]Chorus three\n[F]Chorus four',
+    );
+    const smallMarginSolved = solveSongLayout(shortSections, {
+      ...DEFAULT_PRINT_SETTINGS,
+      pageFormat: 'A4',
+      orientation: 'portrait',
+      pageMarginTop: 10,
+      pageMarginBottom: 10,
+      smartFit: true,
+    });
+    const largeMarginSolved = solveSongLayout(shortSections, {
+      ...DEFAULT_PRINT_SETTINGS,
+      pageFormat: 'A4',
+      orientation: 'portrait',
+      pageMarginTop: 35,
+      pageMarginBottom: 35,
+      smartFit: true,
+    });
+
+    expect(largeMarginSolved.availColH).toBeLessThan(smallMarginSolved.availColH);
+    expect(largeMarginSolved.lineMargin).toBeLessThan(smallMarginSolved.lineMargin);
+    expect(largeMarginSolved.chosenLyricsFontSize).toBe(smallMarginSolved.chosenLyricsFontSize);
+  });
+
+  it('increases line margins (and proportional section gaps) to fill page height without changing font size', () => {
+    const shortSections = parseSongContent(
+      '[1] [C]Short line one\n[G]Short line two\n[Am]Short line three\n[F]Short line four\n\n[R] [Am]Chorus line\n[F]Chorus line two\n[C]Chorus line three',
+    );
+
+    const solvedAuto = solveSongLayout(shortSections, {
+      ...DEFAULT_PRINT_SETTINGS,
+      pageFormat: 'A4',
+      orientation: 'portrait',
+      smartFit: true,
+      smartSectionFilling: true,
+      lyricsFontSize: 12,
+      chordsFontSize: 12,
+    });
+
+    const solvedOff = solveSongLayout(shortSections, {
+      ...DEFAULT_PRINT_SETTINGS,
+      pageFormat: 'A4',
+      orientation: 'portrait',
+      smartFit: false,
+      lyricsFontSize: 12,
+      chordsFontSize: 12,
+    });
+
+    expect(solvedAuto.fits).toBe(true);
+    expect(solvedAuto.scale).toBe(1);
+    expect(solvedAuto.chosenLyricsFontSize).toBe(12);
+    expect(solvedAuto.chosenChordsFontSize).toBe(12);
+    expect(solvedAuto.wasUpscaled).toBe(false);
+    // Exceeds the old 1.6x line-height cap (~7.2px) and expands beyond baseLineMargin
+    expect(solvedAuto.lineMargin).toBeGreaterThan(solvedAuto.baseLineMargin);
+    expect(solvedAuto.lineMargin).toBeGreaterThan(10);
+    expect(solvedAuto.sectionFillingPlan.columns[0].lineMargin).toBe(solvedAuto.lineMargin);
+    expect(solvedAuto.sectionFillingPlan.columns[0].extraSectionGap).toBeGreaterThan(0);
+
+    // When disabled, keeps default baseLineMargin and baseSectionGap
+    expect(solvedOff.lineMargin).toBe(solvedOff.baseLineMargin);
+    expect(solvedOff.sectionFillingPlan.columns[0].extraLineSpacing).toBe(0);
+    expect(solvedOff.sectionFillingPlan.columns[0].extraSectionGap).toBe(0);
+  });
+
+  it('never alters font size even on oversized pages and tightens line margins when slightly tight', () => {
+    const solvedA6 = solveSongLayout(
       happyXmasSections,
       {
         ...DEFAULT_PRINT_SETTINGS,
         pageFormat: 'A6',
         orientation: 'landscape',
-        smartFit: false,
+        smartFit: true,
+        lyricsFontSize: 14,
+        chordsFontSize: 13,
       },
       {
         heading: {
@@ -325,32 +400,11 @@ describe('solveSongLayout unified exact-fit solver', () => {
       },
     );
 
-    expect(solved.fits).toBe(true);
-    expect(solved.wasDownscaled).toBe(true);
-    expect(solved.chosenLyricsFontSize).toBeLessThan(9.0);
-    expect(solved.maxColHeight).toBeLessThanOrEqual(solved.safeAvailColH + 0.5);
-  });
-
-  it('expands font size first before expanding section spacing on short songs', () => {
-    const shortSections = parseSongContent(
-      '[1] [C]Short line one\n[G]Short line two\n\n[R] [Am]Chorus line\n[F]Chorus line two',
-    );
-
-    const solved = solveSongLayout(shortSections, {
-      ...DEFAULT_PRINT_SETTINGS,
-      pageFormat: 'A4',
-      orientation: 'portrait',
-      smartFit: true,
-      smartSectionFilling: true,
-      lyricsFontSize: 12,
-      maxFontSizePx: 18,
-      sectionMarginCap: 80,
-    });
-
-    expect(solved.fits).toBe(true);
-    expect(solved.wasUpscaled).toBe(true);
-    expect(solved.chosenLyricsFontSize).toBeGreaterThanOrEqual(17.5);
-    expect(solved.sectionFillingPlan.columns[0].extraSectionGap).toBeGreaterThan(0);
+    expect(solvedA6.scale).toBe(1);
+    expect(solvedA6.chosenLyricsFontSize).toBe(14);
+    expect(solvedA6.chosenChordsFontSize).toBe(13);
+    expect(solvedA6.wasDownscaled).toBe(false);
+    expect(solvedA6.lineMargin).toBeLessThanOrEqual(solvedA6.baseLineMargin);
   });
 
   it('reserves extra heading height when a long title and metadata wrap onto multiple lines', () => {

@@ -73,7 +73,7 @@ export function getChangedSettingsList(
   if ((draft.showSongMeta ?? true) !== (applied.showSongMeta ?? true))
     changes.push({ key: 'showSongMeta', label: 'Key & Capo Visibility', section: 'layout' });
   if (draft.smartFit !== applied.smartFit)
-    changes.push({ key: 'smartFit', label: 'Auto-fit Scaling', section: 'layout' });
+    changes.push({ key: 'smartFit', label: 'Auto Line Spacing', section: 'layout' });
   if (draft.maxFontSizePx !== applied.maxFontSizePx)
     changes.push({ key: 'maxFontSizePx', label: 'Max Font Cap', section: 'layout' });
   if (draft.maxLineHeight !== applied.maxLineHeight)

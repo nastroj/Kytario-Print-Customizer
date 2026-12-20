@@ -1,9 +1,12 @@
 /**
  * Unified Song Layout Solver
  *
- * Single source of truth for font scaling, wrapped heading measurement,
- * exact word-group line wrapping, greedy fill-left-first column partitioning,
- * and priority-ordered extra-space expansion (font first → section gaps → line height).
+ * Paper-first, fixed-font layout solver:
+ * 1. Reads logical paper dimensions and subtracts desired page margins and heading height.
+ * 2. Keeps user-configured font sizes strictly unchanged (scale = 1.0).
+ * 3. Measures exact word-group line wrapping via `FontMetricsProvider`.
+ * 4. Partitions sections cleanly across columns (1 column when it fits, balanced multi-column when needed).
+ * 5. Increases space between lines (`lineMargin`, plus proportional `sectionGap`) to fill available height.
  *
  * Shared by on-screen Preview (SongDisplay / SongbookPreview), the background
  * PDF worker (pdfWorker.ts), and unit tests via the pluggable `FontMetricsProvider`.
@@ -23,7 +26,6 @@ import {
   type ParsedLine,
   type ChordChunk,
   MIN_READABLE_LYRICS_FONT_SIZE,
-  MIN_READABLE_CHORDS_FONT_SIZE,
   markerBracketsRegex,
 } from './layoutConstants';
 import { parseSongContent, getLyricsTextLength } from './songParser';
@@ -549,7 +551,10 @@ function measureLineWrapAndBox(
 
 /**
  * Computes exact rendered height of a single song line given its visual row count.
- * Matches SongDisplay.tsx CSS rules: leading-none chord/lyric tracks + minHeight + bottom margin.
+ * Matches SongDisplay.tsx & index.css rules:
+ * - `.song-chord`: `min-height: cSize; margin-bottom: 0.30em; line-height: 1` => `1.30 * cSize`
+ * - `.song-lyric`: `min-height: lSize; line-height: 1` => `lSize`
+ * - `.song-repetition-line .song-chord`: `margin-bottom: 0; min-height: auto`
  */
 function exactLineHeightPx(
   lineData: ParsedLine,
@@ -575,41 +580,33 @@ function exactLineHeightPx(
 
   if (lineData.hasChords && showChords) {
     const minH = cSize + lSize + 4;
-    const contentH = visualRows * (cSize + lSize) * 1.05;
-    return Math.max(minH, contentH) + margin;
+    const rowH = cSize * 1.3 + lSize * 1.04;
+    return Math.max(minH, visualRows * rowH) + margin;
   }
 
   const minH = lSize + 4;
-  const contentH = visualRows * lSize * 1.1;
-  return Math.max(minH, contentH) + margin;
+  const rowH = lSize * 1.08;
+  return Math.max(minH, visualRows * rowH) + margin;
 }
 
 /**
- * Computes proportional base line margin and base section gap at scale `s`.
- * Ensures tight downscaled pages never keep oversized fixed gaps while preserving
- * exact user settings when `s >= 1.0`.
+ * Computes base line margin and base section gap directly from user typography settings.
  */
 function computeEffectiveBaseSpacing(
   settings: LayoutSettingsInput,
   baseLyricsSize: number,
-  scale: number,
+  scale: number = 1,
 ): { baseLineMargin: number; baseSectionGap: number } {
   const lHeightMult = typeof settings.lineHeight === 'number' ? settings.lineHeight : 1.3;
   const lSize = baseLyricsSize * scale;
   const rawLineMargin = lSize * Math.max(0, lHeightMult - 1);
-  const baseLineMargin = Math.max(
-    scale < 1 ? 1.5 : 3,
-    Math.round(rawLineMargin * 10) / 10,
-  );
+  const baseLineMargin = Math.max(2, Math.round(rawLineMargin * 10) / 10);
 
   const userSectionMargin =
     typeof settings.sectionMargin === 'number'
       ? settings.sectionMargin
-      : Math.max(12, Math.round(baseLyricsSize * 1.0));
-  const baseSectionGap =
-    scale < 1
-      ? Math.max(6, Math.round(userSectionMargin * scale))
-      : Math.round(userSectionMargin * 10) / 10;
+      : Math.max(12, Math.round(lSize * 1.0));
+  const baseSectionGap = Math.max(6, Math.round(userSectionMargin * 10) / 10);
 
   return { baseLineMargin, baseSectionGap };
 }
@@ -626,10 +623,14 @@ interface LayoutEvaluation {
   baseLineMargin: number;
   baseSectionGap: number;
   sectionHeights: number[];
+  sectionFixedHeights: number[];
+  sectionMarginSlots: number[];
   lineWrapCounts: number[][];
   cuts: number[];
   columns: { columnSections: SongSection[]; startIndex: number }[];
   colHeights: number[];
+  colFixedHeights: number[];
+  colMarginSlots: number[];
   colLineCounts: number[];
   colVisualLines: number[];
   maxColHeight: number;
@@ -641,8 +642,9 @@ interface LayoutEvaluation {
 }
 
 /**
- * Evaluates exact full-page layout for one candidate scale `s` using greedy
- * fill-left-first column partitioning and exact font-metric line wrapping.
+ * Evaluates full-page layout at exact user font sizes (`scale = 1` or supplied `s`)
+ * for a specific column count, supporting either greedy fill-left-first or balanced
+ * multi-column partitioning.
  */
 function evaluateLayoutAtScale(
   sections: SongSection[],
@@ -653,6 +655,7 @@ function evaluateLayoutAtScale(
   safeAvailColH: number,
   colCount: number,
   s: number,
+  partitionMode: 'greedy' | 'balanced' = 'greedy',
 ): LayoutEvaluation {
   const baseLyricsSize = Number(settings.lyricsFontSize) || 12;
   const baseChordsSize = Number(settings.chordsFontSize) || 12;
@@ -676,6 +679,8 @@ function evaluateLayoutAtScale(
   let hasHorizontalOverflow = false;
   const lineWrapCounts: number[][] = [];
   const sectionLineCounts: number[] = [];
+  const sectionFixedHeights: number[] = [];
+  const sectionMarginSlots: number[] = [];
 
   const sectionHeights = sections.map((sec) => {
     const pLines = sec.parsedLines || [];
@@ -688,8 +693,12 @@ function evaluateLayoutAtScale(
       nonEmptyIndices.length > 0 ? nonEmptyIndices[nonEmptyIndices.length - 1] : -1;
 
     let secH = 0;
+    let secFixedH = 0;
+    let secSlots = 0;
     if (sec.marker && nonEmptyIndices.length === 0) {
-      secH += Math.max(lSize + 4, Math.round(lSize + 6));
+      const markerH = Math.max(lSize + 4, Math.round(lSize + 6));
+      secH += markerH;
+      secFixedH += markerH;
     }
 
     for (let i = 0; i < pLines.length; i++) {
@@ -698,6 +707,7 @@ function evaluateLayoutAtScale(
         wraps.push(1);
         totalVisualLines += 1;
         secH += EMPTY_LINE_HEIGHT_PX;
+        secFixedH += EMPTY_LINE_HEIGHT_PX;
         continue;
       }
 
@@ -717,27 +727,35 @@ function evaluateLayoutAtScale(
       if (measured.maxBoxWidth > contentWidthPx + 0.5) hasHorizontalOverflow = true;
 
       const isLastInSection = i === lastNonEmptyIdx;
-      secH += exactLineHeightPx(
+      const carriesMargin = !isLastInSection && !measured.isChordsOnly;
+      if (carriesMargin) secSlots++;
+
+      const lineFixedH = exactLineHeightPx(
         line,
         measured.visualRows,
         measured.isChordsOnly,
         lSize,
         cSize,
         showChords,
-        baseLineMargin,
-        !isLastInSection,
+        0,
+        false,
       );
+      secFixedH += lineFixedH;
+      secH += lineFixedH + (carriesMargin ? baseLineMargin : 0);
     }
 
     lineWrapCounts.push(wraps);
     sectionLineCounts.push(Math.max(1, nonEmptyIndices.length));
+    sectionFixedHeights.push(secFixedH);
+    sectionMarginSlots.push(secSlots);
     return secH;
   });
 
-  // Greedy fill-left-first column partitioning with zero trailing margin under last section
   const cuts: number[] = [];
   let columns: { columnSections: SongSection[]; startIndex: number }[];
   const colHeights: number[] = [];
+  const colFixedHeights: number[] = [];
+  const colMarginSlots: number[] = [];
   const colLineCounts: number[] = [];
   const colVisualLines: number[] = [];
 
@@ -754,22 +772,28 @@ function evaluateLayoutAtScale(
       const nonEmpties = sliced.filter((l) => !l.isEmpty);
       const lastNonEmpty = sliced.reduce((acc, l, idx) => (!l.isEmpty ? idx : acc), -1);
       let h = 0;
+      let fixedH = 0;
+      let slots = 0;
       let vLines = 0;
       for (let idx = 0; idx < sliced.length; idx++) {
         const line = sliced[idx];
         const wRows = slicedWraps[idx] || 1;
         vLines += wRows;
         const isChordsOnly = line.isRepetitionLine === true || isChunksOnlyChords(line.chunks);
-        h += exactLineHeightPx(
+        const carriesMargin = !line.isEmpty && !isChordsOnly && idx !== lastNonEmpty;
+        if (carriesMargin) slots++;
+        const lfH = exactLineHeightPx(
           line,
           wRows,
           isChordsOnly,
           lSize,
           cSize,
           showChords,
-          baseLineMargin,
-          idx !== lastNonEmpty,
+          0,
+          false,
         );
+        fixedH += lfH;
+        h += lfH + (carriesMargin ? baseLineMargin : 0);
       }
       columns.push({
         columnSections: [
@@ -783,182 +807,135 @@ function evaluateLayoutAtScale(
         startIndex: 0,
       });
       colHeights.push(h);
+      colFixedHeights.push(fixedH);
+      colMarginSlots.push(slots);
       colLineCounts.push(Math.max(1, nonEmpties.length));
       colVisualLines.push(vLines);
     }
-  } else {
-    // First try greedy fill-left-first: pack as many sections into col 0 as fit inside safeAvailColH
-    let greedyColumns: { columnSections: SongSection[]; startIndex: number }[] = [];
-    let greedyHeights: number[] = [];
-    let greedyLines: number[] = [];
-    let greedyVLines: number[] = [];
-    let greedyCuts: number[] = [];
-    let greedyFitsAllInCol0 = false;
+  } else if (colCount <= 1 || sections.length <= 1) {
+    let colH = 0;
+    let colFixedH = 0;
+    let colSlots = 0;
+    let colLines = 0;
+    let colVLines = 0;
+    for (let i = 0; i < sections.length; i++) {
+      const secH = sectionHeights[i];
+      colH += i === 0 ? secH : baseSectionGap + secH;
+      colFixedH += sectionFixedHeights[i];
+      colSlots += sectionMarginSlots[i];
+      colLines += sectionLineCounts[i];
+      colVLines += lineWrapCounts[i].reduce((sum, w) => sum + w, 0);
+    }
+    columns = [{ columnSections: sections, startIndex: 0 }];
+    colHeights.push(colH);
+    colFixedHeights.push(colFixedH);
+    colMarginSlots.push(colSlots);
+    colLineCounts.push(colLines);
+    colVisualLines.push(colVLines);
+  } else if (partitionMode === 'greedy') {
+    let currentCol = 0;
+    let colStart = 0;
+    let colH = 0;
+    let colFixedH = 0;
+    let colSlots = 0;
+    let colLines = 0;
+    let colVLines = 0;
+    let hasSectionInCol = false;
+    const tmpCuts: number[] = [];
+    const tmpCols: { columnSections: SongSection[]; startIndex: number }[] = [];
+    const tmpHeights: number[] = [];
+    const tmpFixedHeights: number[] = [];
+    const tmpSlots: number[] = [];
+    const tmpLines: number[] = [];
+    const tmpVLines: number[] = [];
 
-    if (colCount <= 1 || sections.length <= 1) {
-      let colH = 0;
-      let colLines = 0;
-      let colVLines = 0;
-      for (let i = 0; i < sections.length; i++) {
-        const secH = sectionHeights[i];
-        colH += i === 0 ? secH : baseSectionGap + secH;
-        colLines += sectionLineCounts[i];
-        colVLines += lineWrapCounts[i].reduce((sum, w) => sum + w, 0);
-      }
-      greedyColumns.push({ columnSections: sections, startIndex: 0 });
-      greedyHeights.push(colH);
-      greedyLines.push(colLines);
-      greedyVLines.push(colVLines);
-      greedyFitsAllInCol0 = colH <= safeAvailColH;
-    } else {
-      let currentCol = 0;
-      let colStart = 0;
-      let colH = 0;
-      let colLines = 0;
-      let colVLines = 0;
-      let hasSectionInCol = false;
-      const tmpCuts: number[] = [];
-      const tmpCols: { columnSections: SongSection[]; startIndex: number }[] = [];
-      const tmpHeights: number[] = [];
-      const tmpLines: number[] = [];
-      const tmpVLines: number[] = [];
+    for (let i = 0; i < sections.length; i++) {
+      const secH = sectionHeights[i];
+      const addedH = hasSectionInCol ? baseSectionGap + secH : secH;
+      const secVLines = lineWrapCounts[i].reduce((sum, w) => sum + w, 0);
 
-      for (let i = 0; i < sections.length; i++) {
-        const secH = sectionHeights[i];
-        const addedH = hasSectionInCol ? baseSectionGap + secH : secH;
-        const secVLines = lineWrapCounts[i].reduce((sum, w) => sum + w, 0);
-
-        if (hasSectionInCol && currentCol < colCount - 1 && colH + addedH > safeAvailColH) {
-          tmpCols.push({ columnSections: sections.slice(colStart, i), startIndex: colStart });
-          tmpHeights.push(colH);
-          tmpLines.push(colLines);
-          tmpVLines.push(colVLines);
-
-          tmpCuts.push(i);
-          currentCol++;
-          colStart = i;
-          colH = secH;
-          colLines = sectionLineCounts[i];
-          colVLines = secVLines;
-          hasSectionInCol = true;
-        } else {
-          colH += addedH;
-          colLines += sectionLineCounts[i];
-          colVLines += secVLines;
-          hasSectionInCol = true;
-        }
-      }
-
-      if (colStart < sections.length) {
-        tmpCols.push({ columnSections: sections.slice(colStart), startIndex: colStart });
+      if (hasSectionInCol && currentCol < colCount - 1 && colH + addedH > safeAvailColH) {
+        tmpCols.push({ columnSections: sections.slice(colStart, i), startIndex: colStart });
         tmpHeights.push(colH);
+        tmpFixedHeights.push(colFixedH);
+        tmpSlots.push(colSlots);
         tmpLines.push(colLines);
         tmpVLines.push(colVLines);
-      }
 
-      greedyColumns = tmpCols;
-      greedyHeights = tmpHeights;
-      greedyLines = tmpLines;
-      greedyVLines = tmpVLines;
-      greedyCuts = tmpCuts;
-      greedyFitsAllInCol0 = tmpHeights.length === 1 && tmpHeights[0] <= safeAvailColH;
-    }
-
-    // If everything fits in column 0 (or greedy worked without overflowing), use it.
-    // Otherwise, use balanced partitioning to prevent 1st column overflow when 2nd has space.
-    if (greedyFitsAllInCol0 || greedyHeights.every((h) => h <= safeAvailColH)) {
-      cuts.push(...greedyCuts);
-      columns = greedyColumns;
-      colHeights.push(...greedyHeights);
-      colLineCounts.push(...greedyLines);
-      colVisualLines.push(...greedyVLines);
-    } else {
-      let bestCuts: number[] = [];
-      let bestMaxH = Infinity;
-      let bestPartition: { columnSections: SongSection[]; startIndex: number }[] = [];
-      let bestHeights: number[] = [];
-      let bestLines: number[] = [];
-      let bestVLines: number[] = [];
-
-      const totalSections = sections.length;
-      const getCutsCombos = (startIdx: number, remainingCols: number, currentCuts: number[]) => {
-        if (remainingCols === 1) {
-          if (startIdx < totalSections) {
-            evaluateAndCheck(currentCuts);
-          }
-          return;
-        }
-        const minSectionsPerCol = 1;
-        const maxCut = totalSections - (remainingCols - 1);
-        for (let c = startIdx + minSectionsPerCol; c <= maxCut; c++) {
-          getCutsCombos(c, remainingCols - 1, [...currentCuts, c]);
-        }
-      };
-
-      const evaluateAndCheck = (testCuts: number[]) => {
-        const parts: { columnSections: SongSection[]; startIndex: number }[] = [];
-        const heights: number[] = [];
-        const lines: number[] = [];
-        const vLines: number[] = [];
-        let prev = 0;
-        let valid = true;
-
-        for (let k = 0; k <= testCuts.length; k++) {
-          const cut = k < testCuts.length ? testCuts[k] : totalSections;
-          if (cut <= prev || cut > totalSections) {
-            valid = false;
-            break;
-          }
-          const slice = sections.slice(prev, cut);
-          let h = 0;
-          let lCount = 0;
-          let vCount = 0;
-          for (let sIdx = 0; sIdx < slice.length; sIdx++) {
-            const globalIdx = prev + sIdx;
-            const secH = sectionHeights[globalIdx];
-            h += sIdx === 0 ? secH : baseSectionGap + secH;
-            lCount += sectionLineCounts[globalIdx];
-            vCount += lineWrapCounts[globalIdx].reduce((sum, w) => sum + w, 0);
-          }
-          parts.push({ columnSections: slice, startIndex: prev });
-          heights.push(h);
-          lines.push(lCount);
-          vLines.push(vCount);
-          prev = cut;
-        }
-
-        if (!valid) return;
-        const maxH = Math.max(...heights);
-        const maxAllowed = safeAvailColH * 1.02;
-        const penalty = heights.some((h) => h > maxAllowed) ? 100000 : 0;
-        const score = maxH + penalty;
-
-        if (score < bestMaxH) {
-          bestMaxH = score;
-          bestCuts = testCuts;
-          bestPartition = parts;
-          bestHeights = heights;
-          bestLines = lines;
-          bestVLines = vLines;
-        }
-      };
-
-      getCutsCombos(0, colCount, []);
-
-      if (bestPartition.length > 0) {
-        cuts.push(...bestCuts);
-        columns = bestPartition;
-        colHeights.push(...bestHeights);
-        colLineCounts.push(...bestLines);
-        colVisualLines.push(...bestVLines);
+        tmpCuts.push(i);
+        currentCol++;
+        colStart = i;
+        colH = secH;
+        colFixedH = sectionFixedHeights[i];
+        colSlots = sectionMarginSlots[i];
+        colLines = sectionLineCounts[i];
+        colVLines = secVLines;
+        hasSectionInCol = true;
       } else {
-        cuts.push(...greedyCuts);
-        columns = greedyColumns;
-        colHeights.push(...greedyHeights);
-        colLineCounts.push(...greedyLines);
-        colVisualLines.push(...greedyVLines);
+        colH += addedH;
+        colFixedH += sectionFixedHeights[i];
+        colSlots += sectionMarginSlots[i];
+        colLines += sectionLineCounts[i];
+        colVLines += secVLines;
+        hasSectionInCol = true;
       }
     }
+
+    if (colStart < sections.length) {
+      tmpCols.push({ columnSections: sections.slice(colStart), startIndex: colStart });
+      tmpHeights.push(colH);
+      tmpFixedHeights.push(colFixedH);
+      tmpSlots.push(colSlots);
+      tmpLines.push(colLines);
+      tmpVLines.push(colVLines);
+    }
+
+    if (tmpHeights.every((h) => h <= safeAvailColH)) {
+      cuts.push(...tmpCuts);
+      columns = tmpCols;
+      colHeights.push(...tmpHeights);
+      colFixedHeights.push(...tmpFixedHeights);
+      colMarginSlots.push(...tmpSlots);
+      colLineCounts.push(...tmpLines);
+      colVisualLines.push(...tmpVLines);
+    } else {
+      // Fall through to balanced partitioning below when greedy overflows column 0
+      const balanced = findBalancedColumnPartition(
+        sections,
+        sectionHeights,
+        sectionFixedHeights,
+        sectionMarginSlots,
+        sectionLineCounts,
+        lineWrapCounts,
+        baseSectionGap,
+        colCount,
+      );
+      cuts.push(...balanced.cuts);
+      columns = balanced.columns;
+      colHeights.push(...balanced.colHeights);
+      colFixedHeights.push(...balanced.colFixedHeights);
+      colMarginSlots.push(...balanced.colMarginSlots);
+      colLineCounts.push(...balanced.colLineCounts);
+      colVisualLines.push(...balanced.colVisualLines);
+    }
+  } else {
+    const balanced = findBalancedColumnPartition(
+      sections,
+      sectionHeights,
+      sectionFixedHeights,
+      sectionMarginSlots,
+      sectionLineCounts,
+      lineWrapCounts,
+      baseSectionGap,
+      colCount,
+    );
+    cuts.push(...balanced.cuts);
+    columns = balanced.columns;
+    colHeights.push(...balanced.colHeights);
+    colFixedHeights.push(...balanced.colFixedHeights);
+    colMarginSlots.push(...balanced.colMarginSlots);
+    colLineCounts.push(...balanced.colLineCounts);
+    colVisualLines.push(...balanced.colVisualLines);
   }
 
   const maxColHeight = colHeights.length > 0 ? Math.max(...colHeights) : 0;
@@ -969,7 +946,7 @@ function evaluateLayoutAtScale(
     scale: s,
     lSize,
     cSize,
-    colCount,
+    colCount: columns.length,
     colWidthPx,
     markerColEm,
     markerColWidthPx,
@@ -977,10 +954,14 @@ function evaluateLayoutAtScale(
     baseLineMargin,
     baseSectionGap,
     sectionHeights,
+    sectionFixedHeights,
+    sectionMarginSlots,
     lineWrapCounts,
     cuts,
     columns,
     colHeights,
+    colFixedHeights,
+    colMarginSlots,
     colLineCounts,
     colVisualLines,
     maxColHeight,
@@ -990,6 +971,128 @@ function evaluateLayoutAtScale(
     hasHorizontalOverflow,
     fits,
   };
+}
+
+function findBalancedColumnPartition(
+  sections: SongSection[],
+  sectionHeights: number[],
+  sectionFixedHeights: number[],
+  sectionMarginSlots: number[],
+  sectionLineCounts: number[],
+  lineWrapCounts: number[][],
+  baseSectionGap: number,
+  colCount: number,
+): {
+  cuts: number[];
+  columns: { columnSections: SongSection[]; startIndex: number }[];
+  colHeights: number[];
+  colFixedHeights: number[];
+  colMarginSlots: number[];
+  colLineCounts: number[];
+  colVisualLines: number[];
+} {
+  const totalSections = sections.length;
+  const effectiveCols = Math.min(colCount, totalSections);
+
+  const buildFromCuts = (testCuts: number[]) => {
+    const parts: { columnSections: SongSection[]; startIndex: number }[] = [];
+    const heights: number[] = [];
+    const fixedHeights: number[] = [];
+    const slots: number[] = [];
+    const lines: number[] = [];
+    const vLines: number[] = [];
+    let prev = 0;
+
+    for (let k = 0; k <= testCuts.length; k++) {
+      const cut = k < testCuts.length ? testCuts[k] : totalSections;
+      if (cut <= prev || cut > totalSections) return null;
+      const slice = sections.slice(prev, cut);
+      let h = 0;
+      let fixedH = 0;
+      let sSlots = 0;
+      let lCount = 0;
+      let vCount = 0;
+      for (let sIdx = 0; sIdx < slice.length; sIdx++) {
+        const globalIdx = prev + sIdx;
+        const secH = sectionHeights[globalIdx];
+        h += sIdx === 0 ? secH : baseSectionGap + secH;
+        fixedH += sectionFixedHeights[globalIdx];
+        sSlots += sectionMarginSlots[globalIdx];
+        lCount += sectionLineCounts[globalIdx];
+        vCount += lineWrapCounts[globalIdx].reduce((sum, w) => sum + w, 0);
+      }
+      parts.push({ columnSections: slice, startIndex: prev });
+      heights.push(h);
+      fixedHeights.push(fixedH);
+      slots.push(sSlots);
+      lines.push(lCount);
+      vLines.push(vCount);
+      prev = cut;
+    }
+    return { cuts: testCuts, columns: parts, colHeights: heights, colFixedHeights: fixedHeights, colMarginSlots: slots, colLineCounts: lines, colVisualLines: vLines };
+  };
+
+  let bestScore = Infinity;
+  let bestResult: ReturnType<typeof buildFromCuts> = null;
+
+  const evaluateCandidate = (testCuts: number[]) => {
+    const res = buildFromCuts(testCuts);
+    if (!res) return;
+    const maxH = Math.max(...res.colHeights);
+    const minH = Math.min(...res.colHeights);
+    // Minimize tallest column height first, then spread, with slight preference for fuller left column
+    const leftBias = res.colHeights[0] < res.colHeights[res.colHeights.length - 1] ? 0.5 : 0;
+    const score = maxH * 1000 + (maxH - minH) + leftBias;
+    if (score < bestScore) {
+      bestScore = score;
+      bestResult = res;
+    }
+  };
+
+  if (effectiveCols <= 1) {
+    return buildFromCuts([])!;
+  }
+
+  if (effectiveCols === 2 || totalSections > 22) {
+    if (effectiveCols === 2) {
+      for (let c = 1; c < totalSections; c++) {
+        evaluateCandidate([c]);
+      }
+    } else {
+      // Greedy balanced cut for very large 3+ column songs
+      const totalH = sectionHeights.reduce((a, b) => a + b, 0) + baseSectionGap * (totalSections - 1);
+      const target = totalH / effectiveCols;
+      const greedyCuts: number[] = [];
+      let curH = 0;
+      for (let i = 0; i < totalSections - 1; i++) {
+        curH += curH === 0 ? sectionHeights[i] : baseSectionGap + sectionHeights[i];
+        const remainingCols = effectiveCols - greedyCuts.length - 1;
+        if (remainingCols > 0 && curH >= target && totalSections - (i + 1) >= remainingCols) {
+          greedyCuts.push(i + 1);
+          curH = 0;
+        }
+      }
+      if (greedyCuts.length === effectiveCols - 1) {
+        evaluateCandidate(greedyCuts);
+      }
+    }
+  } else {
+    const getCutsCombos = (startIdx: number, remainingCols: number, currentCuts: number[]) => {
+      if (remainingCols === 1) {
+        if (startIdx < totalSections) {
+          evaluateCandidate(currentCuts);
+        }
+        return;
+      }
+      const maxCut = totalSections - (remainingCols - 1);
+      for (let c = startIdx + 1; c <= maxCut; c++) {
+        getCutsCombos(c, remainingCols - 1, [...currentCuts, c]);
+      }
+    };
+    getCutsCombos(0, effectiveCols, []);
+  }
+
+  return bestResult ?? buildFromCuts([])!;
 }
 
 /**
@@ -1161,11 +1264,215 @@ function buildSectionFillingPlanFromEval(
 }
 
 /**
- * Computes the complete, verified single-page layout for a song.
- * Guaranteed invariants:
- * - Always shrinks down to fit on one page (even when Smart Auto-scale is OFF).
- * - Uses shared exact font metrics and identical greedy fill-left-first partitioning.
- * - When Smart Auto-scale is ON, grows font size FIRST, then section gaps, then line height.
+ * Solves uniform line-margin (and proportional section-gap) auto-fit for a chosen
+ * fixed-font layout evaluation without ever changing font sizes (`scale = 1.0`).
+ *
+ * 1. When the song fits within `safeAvailColH` with room to spare, increases `lineMargin`
+ *    (and keeps `sectionGap >= lineMargin * 1.4 + 3` so sections stay clearly grouped)
+ *    to fill the available height inside page margins.
+ * 2. When the song slightly overflows at `baseLineMargin`, tightens `lineMargin` down
+ *    toward 0px (still keeping user font sizes fixed!) to avoid unnecessary overflow.
+ */
+function solveLineMarginFillingPlan(
+  evaluation: LayoutEvaluation,
+  settings: LayoutSettingsInput,
+  availColH: number,
+  safeAvailColH: number,
+): {
+  plan: SmartSectionFillingPlan;
+  chosenLineMargin: number;
+  chosenSectionGap: number;
+  finalColHeights: number[];
+  finalMaxColHeight: number;
+  finalMinColHeight: number;
+  fits: boolean;
+} {
+  const {
+    baseLineMargin,
+    baseSectionGap,
+    lSize,
+    columns,
+    colFixedHeights,
+    colMarginSlots,
+    colLineCounts,
+  } = evaluation;
+
+  const evalHeights = (lm: number, sg: number): number[] =>
+    columns.map((col, idx) => {
+      const fixedH = colFixedHeights[idx] || 0;
+      const slots = colMarginSlots[idx] || 0;
+      const gaps = Math.max(0, col.columnSections.length - 1);
+      return fixedH + slots * lm + gaps * sg;
+    });
+
+  const maxHAt = (lm: number, sg: number): number => {
+    const hs = evalHeights(lm, sg);
+    return hs.length > 0 ? Math.max(...hs) : 0;
+  };
+
+  let chosenLineMargin = baseLineMargin;
+  let chosenSectionGap = baseSectionGap;
+
+  const smartFitEnabled = settings.smartFit !== false;
+  const expandSectionGaps = settings.smartSectionFilling !== false;
+
+  if (smartFitEnabled && columns.length > 0) {
+    const totalSlots = colMarginSlots.reduce((a, b) => a + b, 0);
+    const totalGaps = columns.reduce((a, col) => a + Math.max(0, col.columnSections.length - 1), 0);
+    const baseMaxH = maxHAt(baseLineMargin, baseSectionGap);
+
+    const userMaxLineMargin =
+      typeof settings.maxLineHeight === 'number' && settings.maxLineHeight > 4
+        ? lSize * (settings.maxLineHeight - 1)
+        : 0;
+    const maxLineMargin = Math.max(
+      baseLineMargin,
+      Math.max(72, Math.round(lSize * 10.0 * 10) / 10),
+      userMaxLineMargin,
+    );
+    const userMaxSectionGap =
+      typeof settings.sectionMarginCap === 'number' && settings.sectionMarginCap > 60
+        ? settings.sectionMarginCap
+        : 0;
+    const maxSectionGap = Math.max(
+      baseSectionGap,
+      Math.round(maxLineMargin * 1.6 * 10) / 10,
+      userMaxSectionGap,
+    );
+
+    const sectionGapFor = (lm: number): number => {
+      if (!expandSectionGaps) return baseSectionGap;
+      return Math.min(
+        maxSectionGap,
+        Math.max(baseSectionGap, Math.round((lm * 1.4 + 3) * 10) / 10),
+      );
+    };
+
+    if (baseMaxH <= safeAvailColH) {
+      if (totalSlots > 0) {
+        let lo = baseLineMargin;
+        let hi = maxLineMargin;
+        let bestLm = baseLineMargin;
+        for (let i = 0; i < 24; i++) {
+          const mid = (lo + hi) / 2;
+          const sg = sectionGapFor(mid);
+          if (maxHAt(mid, sg) <= safeAvailColH) {
+            bestLm = mid;
+            lo = mid;
+          } else {
+            hi = mid;
+          }
+        }
+        chosenLineMargin = Math.max(baseLineMargin, Math.floor(bestLm * 10) / 10);
+        chosenSectionGap = sectionGapFor(chosenLineMargin);
+        while (
+          chosenLineMargin > baseLineMargin &&
+          maxHAt(chosenLineMargin, chosenSectionGap) > safeAvailColH
+        ) {
+          chosenLineMargin = Math.round((chosenLineMargin - 0.1) * 10) / 10;
+          chosenSectionGap = sectionGapFor(chosenLineMargin);
+        }
+      } else if (expandSectionGaps && totalGaps > 0) {
+        let lo = baseSectionGap;
+        let hi = maxSectionGap;
+        let bestSg = baseSectionGap;
+        for (let i = 0; i < 20; i++) {
+          const mid = (lo + hi) / 2;
+          if (maxHAt(baseLineMargin, mid) <= safeAvailColH) {
+            bestSg = mid;
+            lo = mid;
+          } else {
+            hi = mid;
+          }
+        }
+        chosenSectionGap = Math.max(baseSectionGap, Math.floor(bestSg * 10) / 10);
+      }
+    } else {
+      // Slightly over: tighten line margins toward 0 (still keeping font sizes strictly untouched)
+      const minLineMargin = 0;
+      const minSectionGap = Math.min(baseSectionGap, Math.max(4, Math.round(lSize * 0.4)));
+      if (maxHAt(minLineMargin, minSectionGap) <= safeAvailColH) {
+        let lo = 0;
+        let hi = 1;
+        let bestT = 0;
+        for (let i = 0; i < 24; i++) {
+          const mid = (lo + hi) / 2;
+          const lm = minLineMargin + mid * (baseLineMargin - minLineMargin);
+          const sg = minSectionGap + mid * (baseSectionGap - minSectionGap);
+          if (maxHAt(lm, sg) <= safeAvailColH) {
+            bestT = mid;
+            lo = mid;
+          } else {
+            hi = mid;
+          }
+        }
+        chosenLineMargin =
+          Math.floor((minLineMargin + bestT * (baseLineMargin - minLineMargin)) * 10) / 10;
+        chosenSectionGap =
+          Math.floor((minSectionGap + bestT * (baseSectionGap - minSectionGap)) * 10) / 10;
+      } else {
+        chosenLineMargin = minLineMargin;
+        chosenSectionGap = minSectionGap;
+      }
+    }
+  }
+
+  const finalColHeights = evalHeights(chosenLineMargin, chosenSectionGap);
+  const finalMaxColHeight = finalColHeights.length > 0 ? Math.max(...finalColHeights) : 0;
+  const finalMinColHeight = finalColHeights.length > 0 ? Math.min(...finalColHeights) : 0;
+  const fits = finalMaxColHeight <= safeAvailColH && !evaluation.hasHorizontalOverflow;
+  const heightUtilization = Math.round((finalMaxColHeight / Math.max(1, availColH)) * 100);
+  const isSongShort =
+    evaluation.maxColHeight < safeAvailColH - 0.5 &&
+    (Math.round((evaluation.maxColHeight / Math.max(1, availColH)) * 100) < 90 ||
+      safeAvailColH - evaluation.maxColHeight > 24);
+  const hasUnevenColumns = columns.length > 1 && finalMaxColHeight - finalMinColHeight > 15;
+
+  const extraLineSpacing = Math.round((chosenLineMargin - baseLineMargin) * 10) / 10;
+  const extraSectionGap = Math.round((chosenSectionGap - baseSectionGap) * 10) / 10;
+
+  const planColumns: ColumnFillingInfo[] = columns.map((col, idx) => ({
+    columnIndex: idx,
+    sectionCount: col.columnSections.length,
+    lineCount: colLineCounts[idx] || 0,
+    marginLineSlots: colMarginSlots[idx] || 0,
+    estimatedHeight: Math.round(finalColHeights[idx] || 0),
+    extraLineSpacing,
+    lineMargin: chosenLineMargin,
+    extraSectionGap,
+    sectionGap: chosenSectionGap,
+    extraWhitespacePerGap: extraSectionGap,
+    showDecorativeSpacer: false,
+  }));
+
+  return {
+    plan: {
+      isSongShort,
+      hasUnevenColumns,
+      maxColHeight: Math.round(finalMaxColHeight),
+      minColHeight: Math.round(finalMinColHeight),
+      targetColHeight: Math.round(safeAvailColH),
+      availColH: Math.round(availColH),
+      heightUtilization,
+      baseSectionGap,
+      columns: planColumns,
+    },
+    chosenLineMargin,
+    chosenSectionGap,
+    finalColHeights,
+    finalMaxColHeight,
+    finalMinColHeight,
+    fits,
+  };
+}
+
+/**
+ * Computes the complete, verified single-page layout for a song using fixed user font sizes:
+ * 1. Computes printable dimensions by subtracting page margins and heading height from paper size.
+ * 2. Keeps font sizes strictly as configured (`scale = 1.0`).
+ * 3. Uses 1 column when the song fits cleanly in 1 column, or balanced multi-column layout when needed.
+ * 4. When Smart Auto-scale is ON, increases space between lines (`lineMargin` and proportional
+ *    `sectionGap`) to fit/fill the available page height.
  */
 export function solveSongLayout(
   sections: SongSection[],
@@ -1178,8 +1485,14 @@ export function solveSongLayout(
 
   const pageMetrics = getLogicalPageMetrics(settings);
   const margins = getPageMargins(settings, options.docPageIndex);
-  const usableW = Math.max(200, pageMetrics.logicalWidthPx - (margins.left + margins.right) * MM_TO_PX);
-  const usableH = Math.max(200, pageMetrics.logicalHeightPx - (margins.top + margins.bottom) * MM_TO_PX);
+  const usableW = Math.max(
+    200,
+    pageMetrics.logicalWidthPx - (margins.left + margins.right) * MM_TO_PX - 2,
+  );
+  const usableH = Math.max(
+    200,
+    pageMetrics.logicalHeightPx - (margins.top + margins.bottom) * MM_TO_PX - 2,
+  );
 
   const headingMeasure = measureHeadingBlock(settings, usableW, options.heading, metrics);
   const availColH = Math.max(
@@ -1189,9 +1502,14 @@ export function solveSongLayout(
       : usableH - headingMeasure.heightPx,
   );
   const safeAvailColH = availColH * SAFE_PAGE_FILL_RATIO;
-  const colCount = getOptimalColumnCount(sections, settings);
+  const optColCount = getOptimalColumnCount(sections, settings);
 
   if (!sections?.length) {
+    const { baseLineMargin, baseSectionGap } = computeEffectiveBaseSpacing(
+      settings,
+      baseLyricsSize,
+      1,
+    );
     const emptyFilling: SmartSectionFillingPlan = {
       isSongShort: true,
       hasUnevenColumns: false,
@@ -1200,7 +1518,7 @@ export function solveSongLayout(
       targetColHeight: Math.round(safeAvailColH),
       availColH: Math.round(availColH),
       heightUtilization: 0,
-      baseSectionGap: 12,
+      baseSectionGap,
       columns: [],
     };
     return {
@@ -1213,14 +1531,14 @@ export function solveSongLayout(
       headingLines: headingMeasure.lines,
       availColH,
       safeAvailColH,
-      colCount,
+      colCount: optColCount,
       colWidthPx: usableW,
       markerColEm: 0,
       markerColWidthPx: 0,
       contentWidthPx: usableW,
-      baseLineMargin: 3.6,
-      baseSectionGap: 12,
-      lineMargin: 3.6,
+      baseLineMargin,
+      baseSectionGap,
+      lineMargin: baseLineMargin,
       fits: true,
       wasDownscaled: false,
       wasUpscaled: false,
@@ -1245,109 +1563,82 @@ export function solveSongLayout(
     };
   }
 
-  const evalAt = (s: number) =>
-    evaluateLayoutAtScale(sections, settings, metrics, usableW, availColH, safeAvailColH, colCount, s);
+  const evalCols = (cols: number, mode: 'greedy' | 'balanced') =>
+    evaluateLayoutAtScale(
+      sections,
+      settings,
+      metrics,
+      usableW,
+      availColH,
+      safeAvailColH,
+      cols,
+      1.0,
+      mode,
+    );
 
-  const minTechScale = Math.max(0.2, Math.min(1, MIN_TECHNICAL_LYRICS_FONT_SIZE / baseLyricsSize));
-  const baseEval = evalAt(1.0);
-  let chosenEval = baseEval;
-  let wasDownscaled = false;
-  let wasUpscaled = false;
+  // Step 1: Evaluate 1-column layout at user's fixed font size and base spacing
+  const singleColEval = evalCols(1, 'greedy');
+  let chosenEval = singleColEval;
 
-  if (!baseEval.fits) {
-    // ALWAYS shrink until it fits on one page — even when Smart Auto-scale is OFF.
-    wasDownscaled = true;
-    const floorEval = evalAt(minTechScale);
-    if (!floorEval.fits) {
-      chosenEval = floorEval;
-    } else {
-      let lo = minTechScale;
-      let hi = 1.0;
-      let best = floorEval;
-      for (let i = 0; i < 18; i++) {
-        const mid = (lo + hi) / 2;
-        const candidate = evalAt(mid);
-        if (candidate.fits) {
-          best = candidate;
-          lo = mid;
-        } else {
-          hi = mid;
-        }
+  // Step 2: If 1 column overflows (or has horizontal constraints), partition cleanly across columns
+  if (!singleColEval.fits) {
+    const multiColCount = Math.max(2, optColCount);
+    let candidate = evalCols(multiColCount, 'balanced');
+
+    // On wide landscape pages, allow 3 balanced columns if 2 columns still overflow
+    if (
+      !candidate.fits &&
+      multiColCount === 2 &&
+      pageMetrics.logicalOrientation === 'landscape' &&
+      sections.length >= 3
+    ) {
+      const threeColCandidate = evalCols(3, 'balanced');
+      if (
+        threeColCandidate.fits ||
+        (threeColCandidate.maxColHeight < candidate.maxColHeight &&
+          !threeColCandidate.hasHorizontalOverflow)
+      ) {
+        candidate = threeColCandidate;
       }
-      // Floor to 0.005 precision so rounding never pushes height back past safeAvailColH
-      let rounded = Math.max(minTechScale, Math.floor(best.scale * 200) / 200);
-      let verified = evalAt(rounded);
-      let guard = 0;
-      while (!verified.fits && rounded > minTechScale && guard < 10) {
-        rounded = Math.max(minTechScale, Math.round((rounded - 0.005) * 1000) / 1000);
-        verified = evalAt(rounded);
-        guard++;
-      }
-      chosenEval = verified;
     }
-  } else if (settings.smartFit) {
-    // Priority 1: Grow font size up to maxFontSizePx while keeping verified single-page fit
-    const maxPx = Number(settings.maxFontSizePx) || 16;
-    const upscaleLimit = Math.max(1.0, Math.min(3.5, maxPx / baseLyricsSize));
-    if (upscaleLimit > 1.005) {
-      let lo = 1.0;
-      let hi = upscaleLimit;
-      let best = baseEval;
-      for (let i = 0; i < 16; i++) {
-        const mid = (lo + hi) / 2;
-        const candidate = evalAt(mid);
-        if (candidate.fits) {
-          best = candidate;
-          lo = mid;
-        } else {
-          hi = mid;
-        }
-      }
-      let rounded = Math.max(1.0, Math.floor(best.scale * 200) / 200);
-      let verified = rounded > 1.0 ? evalAt(rounded) : baseEval;
-      if (!verified.fits) {
-        rounded = Math.max(1.0, Math.round((rounded - 0.005) * 1000) / 1000);
-        verified = evalAt(rounded);
-      }
-      if (verified.fits && verified.scale > 1.0) {
-        chosenEval = verified;
-        wasUpscaled = true;
-      }
+
+    if (
+      candidate.fits ||
+      candidate.maxColHeight < singleColEval.maxColHeight
+    ) {
+      chosenEval = candidate;
     }
   }
 
-  // Priority 2 & 3: Section gaps then line height (only when Smart Auto-scale ON & room left)
-  const sectionFillingPlan = buildSectionFillingPlanFromEval(
+  // Step 3: Solve line margins (and proportional section gaps) to fill/fit available height
+  const fillingResult = solveLineMarginFillingPlan(
     chosenEval,
     settings,
     availColH,
     safeAvailColH,
   );
+  const sectionFillingPlan = fillingResult.plan;
   const columnPlan = buildColumnBalancePlan(sections, chosenEval, availColH);
-
-  const chosenLyricsFontSize = Math.round(baseLyricsSize * chosenEval.scale * 10) / 10;
-  const chosenChordsFontSize = Math.round(baseChordsSize * chosenEval.scale * 10) / 10;
 
   const columnDetails: SolvedColumnDetail[] = chosenEval.columns.map((col, idx) => {
     const fill = sectionFillingPlan.columns[idx];
-    const extraSec = fill ? fill.extraSectionGap * Math.max(0, col.columnSections.length - 1) : 0;
-    const extraLine = fill ? fill.extraLineSpacing * fill.marginLineSlots : 0;
+    const finalH = fillingResult.finalColHeights[idx] ?? chosenEval.colHeights[idx] ?? 0;
     return {
       columnIndex: idx,
       startIndex: col.startIndex,
       sections: col.columnSections,
       baseHeight: Math.round(chosenEval.colHeights[idx] || 0),
-      finalHeight: Math.round((chosenEval.colHeights[idx] || 0) + extraSec + extraLine),
-      sectionGap: fill?.sectionGap ?? chosenEval.baseSectionGap,
-      lineMargin: fill?.lineMargin ?? chosenEval.baseLineMargin,
+      finalHeight: Math.round(finalH),
+      sectionGap: fill?.sectionGap ?? fillingResult.chosenSectionGap,
+      lineMargin: fill?.lineMargin ?? fillingResult.chosenLineMargin,
       visualLines: chosenEval.colVisualLines[idx] || 0,
     };
   });
 
   return {
-    scale: chosenEval.scale,
-    chosenLyricsFontSize,
-    chosenChordsFontSize,
+    scale: 1,
+    chosenLyricsFontSize: baseLyricsSize,
+    chosenChordsFontSize: baseChordsSize,
     baseLyricsFontSize: baseLyricsSize,
     baseChordsFontSize: baseChordsSize,
     headingHeightPx: headingMeasure.heightPx,
@@ -1361,15 +1652,15 @@ export function solveSongLayout(
     contentWidthPx: chosenEval.contentWidthPx,
     baseLineMargin: chosenEval.baseLineMargin,
     baseSectionGap: chosenEval.baseSectionGap,
-    lineMargin: chosenEval.baseLineMargin,
-    fits: chosenEval.fits,
-    wasDownscaled,
-    wasUpscaled,
-    belowReadableTarget: chosenLyricsFontSize < MIN_READABLE_LYRICS_FONT_SIZE,
-    maxColHeight: Math.round(chosenEval.maxColHeight),
+    lineMargin: fillingResult.chosenLineMargin,
+    fits: fillingResult.fits,
+    wasDownscaled: false,
+    wasUpscaled: false,
+    belowReadableTarget: baseLyricsSize < MIN_READABLE_LYRICS_FONT_SIZE,
+    maxColHeight: Math.round(fillingResult.finalMaxColHeight),
     maxWrapLines: chosenEval.maxWrapLines,
     totalVisualLines: chosenEval.totalVisualLines,
-    heightUtilization: Math.round((chosenEval.maxColHeight / Math.max(1, availColH)) * 100),
+    heightUtilization: sectionFillingPlan.heightUtilization,
     columnPlan,
     columns: chosenEval.columns,
     columnDetails,
@@ -1456,6 +1747,14 @@ export function partitionSectionsIntoColumns(
   colCount: number = 1,
 ): { columnSections: SongSection[]; startIndex: number }[] {
   if (!sections || sections.length === 0) return [];
+  if (
+    plan &&
+    plan.strategy === 'single-column' &&
+    plan.colCount <= 1 &&
+    (!plan.cuts || plan.cuts.length === 0)
+  ) {
+    return [{ columnSections: sections, startIndex: 0 }];
+  }
   const count = Math.max(1, colCount);
   if (count <= 1) {
     return [{ columnSections: sections, startIndex: 0 }];
@@ -1663,10 +1962,14 @@ export function computeSmartSectionFilling(
     baseLineMargin,
     baseSectionGap,
     sectionHeights: [],
+    sectionFixedHeights: [],
+    sectionMarginSlots: [],
     lineWrapCounts: [],
     cuts: [],
     columns,
     colHeights,
+    colFixedHeights: [],
+    colMarginSlots: [],
     colLineCounts,
     colVisualLines,
     maxColHeight,

@@ -1764,7 +1764,7 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
       lyricsPt = effLyricsPt;
       chordsPt = effChordsPt;
 
-      const colCount = solvedLayout.colCount;
+      const colCount = Math.max(1, solvedLayout.columns.length || solvedLayout.colCount);
       const colGap = colCount > 1 ? 24 * ptPerPx : 0;
       const colWidth = (printableWidth - (colCount - 1) * colGap) / colCount;
       const columnPlan = solvedLayout.columnPlan;
@@ -1801,7 +1801,7 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
       const chordHeightPt = effChordsPt;
       const lyricHeightPt = effLyricsPt;
       const chordSpacingPt = 2 * ptPerPx;
-      const pdfLineMarginPx = solvedLayout.baseLineMargin;
+      const pdfLineMarginPx = solvedLayout.lineMargin ?? solvedLayout.baseLineMargin;
 
       const colStartY = currentY;
       let currentCol = 0;
@@ -1823,7 +1823,7 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
 
         const colFill = sectionFillingPlan?.columns?.[currentCol];
         const currentLineMarginPx = colFill?.lineMargin ?? pdfLineMarginPx;
-        const currentSectionGapPx = colFill?.sectionGap ?? Math.max(12, lyricsPt / ptPerPx);
+        const currentSectionGapPx = colFill?.sectionGap ?? solvedLayout.baseSectionGap;
         const lineMarginBottomPt = currentLineMarginPx * ptPerPx;
         const colSectionGapPt = currentSectionGapPx * ptPerPx;
 
@@ -1850,16 +1850,16 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
             secEstimatedH += lyricHeightPt + lmPt;
           }
         }
-        const isNotLastInSection = secIdx < sections.length - 1;
-        const nextBreaksColumn = columnPlan?.sections?.[secIdx + 1]?.breakBeforeColumn === true;
-        if (isNotLastInSection && !nextBreaksColumn) {
-          secEstimatedH += colSectionGapPt;
-        }
 
-        // If plan says avoidBreakInside and section doesn't fit in current column, advance
+        const isFirstInThisColBeforeCheck =
+          currentCol !== lastCol || Math.abs(colY - colStartY) <= 2;
+        const precedingGapPt = isFirstInThisColBeforeCheck ? 0 : colSectionGapPt;
+
+        // If plan says avoidBreakInside and section (after preceding gap) doesn't fit in current column, advance
         if (
+          !isFirstInThisColBeforeCheck &&
           plan?.avoidBreakInside &&
-          colY - secEstimatedH < songMarginPtBottom &&
+          colY - precedingGapPt - secEstimatedH < songMarginPtBottom &&
           currentCol < colCount - 1
         ) {
           currentCol++;
@@ -2005,7 +2005,7 @@ self.onmessage = async (e: MessageEvent<WorkerInMessage>) => {
 
           // Case 1: Empty line spacer
           if (lineData.isEmpty) {
-            colY -= 9 * ptPerPx;
+            colY -= 12 * ptPerPx;
             continue;
           }
 

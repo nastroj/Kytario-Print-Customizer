@@ -619,14 +619,14 @@ export const PageLayoutSection = React.memo(function PageLayoutSection({
       <div
         onClick={() => onSettingChange('smartFit', !(draftSettings.smartFit ?? true))}
         className="min-h-[44px] px-2.5 sm:px-3 py-2 bg-white rounded-md border border-[#d0d7de] hover:bg-[#f6f8fa] flex items-center justify-between gap-2 cursor-pointer transition-colors select-none"
-        title="Automatically scale and fit songs to one page"
+        title="Automatically adjust line spacing to fit songs within page margins without changing font sizes"
       >
         <div className="flex items-center gap-2 min-w-0">
           <SparkleIcon size={16} className="text-[#0969da] shrink-0" />
           <div className="min-w-0">
             <div className="text-xs font-semibold text-[#1f2328] leading-snug">Smart Auto-scale</div>
             <div className="text-[11px] text-[#656d76] leading-snug">
-              {draftSettings.smartFit !== false ? 'Active · Fits songs to one page' : 'Disabled · Fixed font sizes'}
+              {draftSettings.smartFit !== false ? 'Active · Adjusts line spacing to fit page' : 'Disabled · Default line spacing'}
             </div>
           </div>
         </div>

@@ -531,7 +531,7 @@ export const SongDisplay = memo(function SongDisplay({
     if (readingMode) {
       return Math.max(6, Math.round(safeReadingSize * 0.35));
     }
-    return solvedLayout?.baseLineMargin ?? 3.6;
+    return solvedLayout?.lineMargin ?? solvedLayout?.baseLineMargin ?? 3.6;
   }, [readingMode, safeReadingSize, solvedLayout]);
 
   const dynamicStyles = useMemo(() => {
@@ -659,7 +659,7 @@ export const SongDisplay = memo(function SongDisplay({
       return (
         <div
           key={i}
-          className={`relative song-line ${readingMode ? 'block' : 'grid items-end'} ${omitBottomMargin ? 'mb-0' : 'mb-[var(--line-margin)]'}`}
+          className={`relative song-line ${isRep ? 'song-repetition-line ' : ''}${readingMode ? 'block' : 'grid items-end'} ${omitBottomMargin ? 'mb-0' : 'mb-[var(--line-margin)]'}`}
           style={lineStyle}
         >
           {!readingMode && hasAnyMarkers && (
@@ -990,7 +990,7 @@ export const SongDisplay = memo(function SongDisplay({
           )}
         </header>
       ) : (
-        <div className="text-center mb-5 sm:mb-6 px-8 shrink-0 song-title-block">
+        <div className="text-center mb-6 px-8 shrink-0 song-title-block">
           <h2
             className="font-bold leading-tight song-title-text"
             style={{ color: 'var(--title-color)', fontSize: 'var(--title-size)' }}
