@@ -50,7 +50,7 @@
 - **Title Extraction & Locale Route Hardening**: Extended `isPageForKytarioToken` and slug parsing to support `/songbook(s)/`, `/zpevnik(y)/`, `/pisnicka|pisnicky/`, `/projects/`, `/cs/projekty/`, `/song/`, and `/cs/skladba/` after locale segments (`cs`, `sk`, `en`, `de`, `pl`); added browser `User-Agent` headers, full HTML metadata fallback (`<h1>`, `og:title`, `twitter:title`, `<title>`, JSON-LD), and `no-store` Cache-Control on unresolved fallback titles.
 - **Title Fetch Diagnostics**: Added `X-Kytario-Title-Source` and `X-Kytario-Title-Debug` CORS-exposed headers, `?debug=1` probe breakdown in the Cloudflare Worker, and `[Kytario Title Debug]` DevTools console logging on fallback titles.
 - **Complete "Forget" Cache Cleanup**: Updated the "Forget" action on the remembered-songbook prompt to clear `localStorage`, IndexedDB cached songbook/PDF entries, and the corresponding IndexedDB offline library record.
-- **Deployment & Build Stability**: Added `render.yaml` Blueprint with `engines.node >= 22.18.0` for Render deployment and deduplicated React in Vite (`resolve.dedupe` & `optimizeDeps.include`).
+- **Deployment & Build Stability**: Configured production Vercel deployment with serverless API proxies and deduplicated React in Vite (`resolve.dedupe` & `optimizeDeps.include`).
 
 ---
 

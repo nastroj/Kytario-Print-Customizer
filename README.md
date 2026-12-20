@@ -32,8 +32,7 @@ A modern, high-performance web application designed to transform Kytario songboo
 
 - **Project Page Songbook Discovery & Chooser Modal**: When `kytario.com/<token>` does not exist or a `/projects/<token>` URL is imported, scans the project page's songbook links (even without embedded JSON) and opens a selection dialog when multiple songbooks are found.
 - **Playlist Support (`?playlist=` & `/playlists/<token>`)**: Full playlist extraction, ordering, capo, transposition merging, and combined titles across the Cloudflare Worker, Express proxy, and client relays.
-- **Extended Locale & Route Title Extraction + Diagnostics**: Accepts locale-redirected routes (`/songbook(s)/`, `/zpevnik(y)/`, `/pisnicka|pisnicky/`, `/projects/`, `/cs/projekty/`, `/song/`, `/cs/skladba/`), prevents caching fallback `"Songbook"` titles, and adds `?debug=1` / `X-Kytario-Title-*` diagnostics.
-- **Complete "Forget" Cache Eviction & Render Blueprint**: Clicking **Forget** removes the songbook from localStorage, IndexedDB, and the offline library; added `render.yaml` for 1-click full-stack Render deployment.
+- **Complete "Forget" Cache Eviction & Deployment Optimization**: Clicking **Forget** removes the songbook from localStorage, IndexedDB, and the offline library; configured production Vercel deployment with serverless API proxies.
 
 ### Carried over from v1.9.4
 
@@ -196,7 +195,7 @@ This project is deployed to [Vercel](https://kytario-print-customizer.vercel.app
 - **Project Fallback Discovery & Songbook Picker**: Tries `kytario.com/<token>` first and falls back to `kytario.com/projects/<token>` (plus localized `/projekty/` routes), parses songbook anchor links directly from project HTML without requiring embedded JSON, and prompts with a chooser modal when a project lists multiple songbooks.
 - **Playlist Support**: Added `?playlist=` and `/playlists/<token>` resolution with song ordering, capo/transposition overrides, and combined titles in `cloudflare-worker.js`, `server.ts`, and client fallback relays.
 - **Extended Route Prefix & Title Extraction Fixes**: Updated `isPageForKytarioToken` and slug parsing for `/songbook(s)/`, `/zpevnik(y)/`, `/pisnicka|pisnicky/`, `/projects/`, `/cs/projekty/`, `/song/`, and `/cs/skladba/`, added Next.js HTML metadata title fallbacks and `no-store` caching on fallback titles, plus `X-Kytario-Title-Source` / `X-Kytario-Title-Debug` / `?debug=1` diagnostics.
-- **Cache Eviction & Deployment**: Fixed **Forget** to delete cached songbooks from localStorage, IndexedDB, and the offline library; added `render.yaml` and Vite React deduplication for `qrcode`.
+- **Cache Eviction & Deployment**: Fixed **Forget** to delete cached songbooks from localStorage, IndexedDB, and the offline library; configured production Vercel deployment with serverless proxy and Vite React deduplication for `qrcode`.
 
 ### v1.9.4 (2026-11-12)
 
