@@ -312,29 +312,66 @@ describe('solveSongLayout line-margin auto-fit solver', () => {
   });
 
   it('subtracts desired page margins and heading height from paper dimensions', () => {
-    const shortSections = parseSongContent(
-      '[1] [C]Line one\n[G]Line two\n[Am]Line three\n[F]Line four\n\n[R] [C]Chorus one\n[G]Chorus two\n[Am]Chorus three\n[F]Chorus four',
+    const mediumSections = parseSongContent(
+      Array.from(
+        { length: 5 },
+        (_, i) =>
+          `[${i + 1}]\n[C]Verse ${i + 1} line [G]one\n[Am]Verse ${i + 1} line [F]two\n[C]Verse ${i + 1} line [G]three\n[Am]Verse ${i + 1} line [F]four`,
+      ).join('\n\n'),
     );
-    const smallMarginSolved = solveSongLayout(shortSections, {
+    const smallMarginSolved = solveSongLayout(mediumSections, {
       ...DEFAULT_PRINT_SETTINGS,
-      pageFormat: 'A4',
-      orientation: 'portrait',
-      pageMarginTop: 10,
-      pageMarginBottom: 10,
+      pageFormat: 'A5',
+      orientation: 'landscape',
+      pageMarginTop: 6,
+      pageMarginBottom: 6,
       smartFit: true,
     });
-    const largeMarginSolved = solveSongLayout(shortSections, {
+    const largeMarginSolved = solveSongLayout(mediumSections, {
       ...DEFAULT_PRINT_SETTINGS,
-      pageFormat: 'A4',
-      orientation: 'portrait',
-      pageMarginTop: 35,
-      pageMarginBottom: 35,
+      pageFormat: 'A5',
+      orientation: 'landscape',
+      pageMarginTop: 14,
+      pageMarginBottom: 14,
       smartFit: true,
     });
 
+    expect(largeMarginSolved.colCount).toBe(smallMarginSolved.colCount);
     expect(largeMarginSolved.availColH).toBeLessThan(smallMarginSolved.availColH);
     expect(largeMarginSolved.lineMargin).toBeLessThan(smallMarginSolved.lineMargin);
     expect(largeMarginSolved.chosenLyricsFontSize).toBe(smallMarginSolved.chosenLyricsFontSize);
+  });
+
+  it('caps maximum line spacing so short songs do not stretch across the whole page height', () => {
+    const shortSections = parseSongContent(
+      '[1]\n[C]Line one\n[G]Line two\n[Am]Line three\n[F]Line four\n\n[R]\n[C]Chorus one\n[G]Chorus two\n[Am]Chorus three',
+    );
+    const solved = solveSongLayout(shortSections, {
+      ...DEFAULT_PRINT_SETTINGS,
+      pageFormat: 'A4',
+      orientation: 'portrait',
+      smartFit: true,
+      lyricsFontSize: 12,
+      chordsFontSize: 11,
+    });
+
+    expect(solved.fits).toBe(true);
+    expect(solved.scale).toBe(1);
+    expect(solved.lineMargin).toBe(24);
+    expect(solved.sectionFillingPlan.columns[0].sectionGap).toBeLessThanOrEqual(38.4);
+    expect(solved.heightUtilization).toBeLessThan(50);
+
+    // Explicit higher maxLineHeight override is respected
+    const overridden = solveSongLayout(shortSections, {
+      ...DEFAULT_PRINT_SETTINGS,
+      pageFormat: 'A4',
+      orientation: 'portrait',
+      smartFit: true,
+      lyricsFontSize: 12,
+      chordsFontSize: 11,
+      maxLineHeight: 4.0,
+    });
+    expect(overridden.lineMargin).toBe(36);
   });
 
   it('increases line margins (and proportional section gaps) to fill page height without changing font size', () => {
@@ -405,6 +442,110 @@ describe('solveSongLayout line-margin auto-fit solver', () => {
     expect(solvedA6.chosenChordsFontSize).toBe(13);
     expect(solvedA6.wasDownscaled).toBe(false);
     expect(solvedA6.lineMargin).toBeLessThanOrEqual(solvedA6.baseLineMargin);
+  });
+
+  it('splits multi-section songs that fit in 1 column into 2 balanced columns with larger line and section spacing', () => {
+    const makeSong = (count: number) =>
+      Array.from(
+        { length: count },
+        (_, i) =>
+          `[${i + 1}]\n[C]Verse ${i + 1} line [G]one\n[Am]Verse ${i + 1} line [F]two\n[C]Verse ${i + 1} line [G]three\n[Am]Verse ${i + 1} line [F]four`,
+      ).join('\n\n');
+
+    const fourSectionSections = parseSongContent(makeSong(4));
+    const sixSectionSections = parseSongContent(makeSong(6));
+
+    // A4 landscape: 4 sections fit in 1 column, yet 2x2 balanced columns give much better spacing
+    const landscapeAuto = solveSongLayout(fourSectionSections, {
+      ...DEFAULT_PRINT_SETTINGS,
+      pageFormat: 'A4',
+      orientation: 'landscape',
+      smartFit: true,
+      lyricsFontSize: 12,
+      chordsFontSize: 11,
+    });
+    const landscapeOff = solveSongLayout(fourSectionSections, {
+      ...DEFAULT_PRINT_SETTINGS,
+      pageFormat: 'A4',
+      orientation: 'landscape',
+      smartFit: false,
+      lyricsFontSize: 12,
+      chordsFontSize: 11,
+    });
+
+    expect(landscapeOff.colCount).toBe(1);
+    expect(landscapeAuto.colCount).toBe(2);
+    expect(landscapeAuto.columns.map((c) => c.columnSections.length)).toEqual([2, 2]);
+    expect(landscapeAuto.fits).toBe(true);
+    expect(landscapeAuto.scale).toBe(1);
+    expect(landscapeAuto.maxWrapLines).toBe(1);
+    expect(landscapeAuto.lineMargin).toBeGreaterThan(landscapeOff.lineMargin * 2);
+    expect(landscapeAuto.sectionFillingPlan.columns[0].sectionGap).toBeGreaterThan(
+      landscapeOff.sectionFillingPlan.columns[0].sectionGap * 2,
+    );
+
+    // A4 portrait: 6 sections fit in 1 column tightly, yet 3+3 columns give generous spacing
+    const portraitAuto = solveSongLayout(sixSectionSections, {
+      ...DEFAULT_PRINT_SETTINGS,
+      pageFormat: 'A4',
+      orientation: 'portrait',
+      smartFit: true,
+      lyricsFontSize: 12,
+      chordsFontSize: 11,
+    });
+    const portraitOff = solveSongLayout(sixSectionSections, {
+      ...DEFAULT_PRINT_SETTINGS,
+      pageFormat: 'A4',
+      orientation: 'portrait',
+      smartFit: false,
+      lyricsFontSize: 12,
+      chordsFontSize: 11,
+    });
+
+    expect(portraitOff.colCount).toBe(1);
+    expect(portraitAuto.colCount).toBe(2);
+    expect(portraitAuto.columns.map((c) => c.columnSections.length)).toEqual([3, 3]);
+    expect(portraitAuto.fits).toBe(true);
+    expect(portraitAuto.maxWrapLines).toBe(1);
+    expect(portraitAuto.lineMargin).toBeGreaterThan(portraitOff.lineMargin * 2);
+  });
+
+  it('keeps long-line songs in 1 column when splitting into 2 columns would introduce awkward wrapping', () => {
+    const longLineSong = Array.from(
+      { length: 5 },
+      (_, i) =>
+        `[${i + 1}]\n[C]This is a much longer lyric line that would wrap awkwardly inside narrow columns [G]today\n[Am]Another very long line with chords placed all across the wide single column [F]here\n[C]One more long line to verify that wrapping protection keeps it readable [G]now\n[Am]Ending the verse with a similarly extended lyric phrase and chord [F]change`,
+    ).join('\n\n');
+
+    const solved = solveSongLayout(parseSongContent(longLineSong), {
+      ...DEFAULT_PRINT_SETTINGS,
+      pageFormat: 'A4',
+      orientation: 'portrait',
+      smartFit: true,
+      lyricsFontSize: 12,
+      chordsFontSize: 11,
+    });
+
+    expect(solved.fits).toBe(true);
+    expect(solved.colCount).toBe(1);
+    expect(solved.maxWrapLines).toBe(1);
+  });
+
+  it('keeps very short 2-section songs in 1 column instead of awkwardly splitting one verse per column', () => {
+    const tinySections = parseSongContent(
+      '[1]\n[C]Line one\n[G]Line two\n[Am]Line three\n[F]Line four\n\n[R]\n[Am]Chorus line\n[F]Chorus line two\n[C]Chorus line three',
+    );
+    const solved = solveSongLayout(tinySections, {
+      ...DEFAULT_PRINT_SETTINGS,
+      pageFormat: 'A4',
+      orientation: 'landscape',
+      smartFit: true,
+      lyricsFontSize: 12,
+      chordsFontSize: 11,
+    });
+
+    expect(solved.fits).toBe(true);
+    expect(solved.colCount).toBe(1);
   });
 
   it('reserves extra heading height when a long title and metadata wrap onto multiple lines', () => {

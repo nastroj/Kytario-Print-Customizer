@@ -1321,23 +1321,26 @@ function solveLineMarginFillingPlan(
     const totalGaps = columns.reduce((a, col) => a + Math.max(0, col.columnSections.length - 1), 0);
     const baseMaxH = maxHAt(baseLineMargin, baseSectionGap);
 
+    const defaultMaxLineMargin = Math.max(18, Math.round(lSize * 2.0 * 10) / 10);
     const userMaxLineMargin =
-      typeof settings.maxLineHeight === 'number' && settings.maxLineHeight > 4
-        ? lSize * (settings.maxLineHeight - 1)
+      typeof settings.maxLineHeight === 'number' && settings.maxLineHeight > 1.6
+        ? Math.round(lSize * (settings.maxLineHeight - 1) * 10) / 10
         : 0;
     const maxLineMargin = Math.max(
       baseLineMargin,
-      Math.max(72, Math.round(lSize * 10.0 * 10) / 10),
-      userMaxLineMargin,
+      userMaxLineMargin > 0 ? userMaxLineMargin : defaultMaxLineMargin,
+    );
+    const defaultMaxSectionGap = Math.max(
+      baseSectionGap,
+      Math.round(maxLineMargin * 1.6 * 10) / 10,
     );
     const userMaxSectionGap =
-      typeof settings.sectionMarginCap === 'number' && settings.sectionMarginCap > 60
+      typeof settings.sectionMarginCap === 'number' && settings.sectionMarginCap > 28
         ? settings.sectionMarginCap
         : 0;
     const maxSectionGap = Math.max(
       baseSectionGap,
-      Math.round(maxLineMargin * 1.6 * 10) / 10,
-      userMaxSectionGap,
+      userMaxSectionGap > 0 ? userMaxSectionGap : defaultMaxSectionGap,
     );
 
     const sectionGapFor = (lm: number): number => {
@@ -1350,27 +1353,33 @@ function solveLineMarginFillingPlan(
 
     if (baseMaxH <= safeAvailColH) {
       if (totalSlots > 0) {
-        let lo = baseLineMargin;
-        let hi = maxLineMargin;
-        let bestLm = baseLineMargin;
-        for (let i = 0; i < 24; i++) {
-          const mid = (lo + hi) / 2;
-          const sg = sectionGapFor(mid);
-          if (maxHAt(mid, sg) <= safeAvailColH) {
-            bestLm = mid;
-            lo = mid;
-          } else {
-            hi = mid;
+        const cappedSectionGap = sectionGapFor(maxLineMargin);
+        if (maxHAt(maxLineMargin, cappedSectionGap) <= safeAvailColH) {
+          chosenLineMargin = maxLineMargin;
+          chosenSectionGap = cappedSectionGap;
+        } else {
+          let lo = baseLineMargin;
+          let hi = maxLineMargin;
+          let bestLm = baseLineMargin;
+          for (let i = 0; i < 24; i++) {
+            const mid = (lo + hi) / 2;
+            const sg = sectionGapFor(mid);
+            if (maxHAt(mid, sg) <= safeAvailColH) {
+              bestLm = mid;
+              lo = mid;
+            } else {
+              hi = mid;
+            }
           }
-        }
-        chosenLineMargin = Math.max(baseLineMargin, Math.floor(bestLm * 10) / 10);
-        chosenSectionGap = sectionGapFor(chosenLineMargin);
-        while (
-          chosenLineMargin > baseLineMargin &&
-          maxHAt(chosenLineMargin, chosenSectionGap) > safeAvailColH
-        ) {
-          chosenLineMargin = Math.round((chosenLineMargin - 0.1) * 10) / 10;
+          chosenLineMargin = Math.max(baseLineMargin, Math.floor(bestLm * 10) / 10);
           chosenSectionGap = sectionGapFor(chosenLineMargin);
+          while (
+            chosenLineMargin > baseLineMargin &&
+            maxHAt(chosenLineMargin, chosenSectionGap) > safeAvailColH
+          ) {
+            chosenLineMargin = Math.round((chosenLineMargin - 0.1) * 10) / 10;
+            chosenSectionGap = sectionGapFor(chosenLineMargin);
+          }
         }
       } else if (expandSectionGaps && totalGaps > 0) {
         let lo = baseSectionGap;
@@ -1467,10 +1476,84 @@ function solveLineMarginFillingPlan(
 }
 
 /**
+ * Decides whether splitting a song that technically fits in 1 column into 2 balanced
+ * columns gives users a meaningfully better layout (more space between lines and sections,
+ * better page balance, and clean unbroken lines).
+ */
+function shouldPreferTwoColumnsOverOne(
+  sections: SongSection[],
+  singleEval: LayoutEvaluation,
+  singleFilling: ReturnType<typeof solveLineMarginFillingPlan>,
+  twoEval: LayoutEvaluation,
+  twoFilling: ReturnType<typeof solveLineMarginFillingPlan>,
+  isLandscape: boolean,
+  safeAvailColH: number,
+): boolean {
+  if (sections.length < 2 || twoEval.columns.length !== 2 || !twoFilling.fits) {
+    return false;
+  }
+
+  const totalNonEmptyLines = singleEval.colLineCounts.reduce((a, b) => a + b, 0);
+  const minSectionsForSplit = isLandscape ? 2 : 3;
+  const minLinesForSplit = isLandscape ? 10 : 12;
+  if (sections.length < minSectionsForSplit || totalNonEmptyLines < minLinesForSplit) {
+    return false;
+  }
+
+  // Avoid extreme lopsided splits (e.g., one tiny outro stranded in column 2)
+  const colBalanceRatio = twoEval.minColHeight / Math.max(1, twoEval.maxColHeight);
+  if (colBalanceRatio < 0.35) {
+    return false;
+  }
+
+  const lSize = singleEval.lSize;
+  const lineMarginGain = twoFilling.chosenLineMargin - singleFilling.chosenLineMargin;
+  const sectionGapGain = twoFilling.chosenSectionGap - singleFilling.chosenSectionGap;
+
+  // Must meaningfully increase spacing between lines and sections
+  if (lineMarginGain < 3 && sectionGapGain < 5) {
+    return false;
+  }
+
+  // Keep lines unbroken unless 1 column is genuinely cramped and 2 columns adds minimal wrap
+  const extraVisualLines = twoEval.totalVisualLines - singleEval.totalVisualLines;
+  const allowsMinimalWrap =
+    singleFilling.chosenLineMargin < Math.max(10, lSize * 0.85) &&
+    twoEval.maxWrapLines <= 2 &&
+    extraVisualLines <= Math.max(1, Math.floor(singleEval.totalVisualLines * 0.08)) &&
+    lineMarginGain >= 6;
+  if (extraVisualLines > 0 && !allowsMinimalWrap) {
+    return false;
+  }
+
+  // 1) Moderate or tight 1-column spacing: splitting into 2 columns noticeably improves readability
+  const singleBaseFillRatio = singleEval.maxColHeight / Math.max(1, safeAvailColH);
+  const singleIsCrowded =
+    singleFilling.chosenLineMargin < Math.max(24, lSize * 2.0) || singleBaseFillRatio >= 0.62;
+  if (singleIsCrowded && lineMarginGain >= 4) {
+    return true;
+  }
+
+  // 2) Landscape pages with multiple sections: use both halves instead of leaving the right blank
+  if (
+    isLandscape &&
+    (sections.length >= 3 || totalNonEmptyLines >= 12) &&
+    (singleFilling.chosenLineMargin < Math.max(36, lSize * 3.0) || singleBaseFillRatio >= 0.55) &&
+    lineMarginGain >= 4
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
+/**
  * Computes the complete, verified single-page layout for a song using fixed user font sizes:
  * 1. Computes printable dimensions by subtracting page margins and heading height from paper size.
  * 2. Keeps font sizes strictly as configured (`scale = 1.0`).
- * 3. Uses 1 column when the song fits cleanly in 1 column, or balanced multi-column layout when needed.
+ * 3. Uses 1 column for short/airy songs, or splits sections into 2 balanced columns when 1 column
+ *    overflows or when 2 columns yields noticeably better line & section spacing without bad wrapping
+ *    (and 3 balanced columns on landscape when 2 columns still overflow).
  * 4. When Smart Auto-scale is ON, increases space between lines (`lineMargin` and proportional
  *    `sectionGap`) to fit/fill the available page height.
  */
@@ -1579,6 +1662,8 @@ export function solveSongLayout(
   // Step 1: Evaluate 1-column layout at user's fixed font size and base spacing
   const singleColEval = evalCols(1, 'greedy');
   let chosenEval = singleColEval;
+  let precomputedFilling: ReturnType<typeof solveLineMarginFillingPlan> | null = null;
+  const isLandscape = pageMetrics.logicalOrientation === 'landscape';
 
   // Step 2: If 1 column overflows (or has horizontal constraints), partition cleanly across columns
   if (!singleColEval.fits) {
@@ -1589,7 +1674,7 @@ export function solveSongLayout(
     if (
       !candidate.fits &&
       multiColCount === 2 &&
-      pageMetrics.logicalOrientation === 'landscape' &&
+      isLandscape &&
       sections.length >= 3
     ) {
       const threeColCandidate = evalCols(3, 'balanced');
@@ -1608,15 +1693,45 @@ export function solveSongLayout(
     ) {
       chosenEval = candidate;
     }
+  } else if (settings.smartFit !== false && sections.length >= 2) {
+    // Even when 1 column fits, prefer 2 balanced columns if it noticeably improves
+    // line & section spacing without introducing awkward line wrapping.
+    const singleFilling = solveLineMarginFillingPlan(
+      singleColEval,
+      settings,
+      availColH,
+      safeAvailColH,
+    );
+    const twoColEval = evalCols(2, 'balanced');
+    const twoFilling = solveLineMarginFillingPlan(
+      twoColEval,
+      settings,
+      availColH,
+      safeAvailColH,
+    );
+
+    if (
+      shouldPreferTwoColumnsOverOne(
+        sections,
+        singleColEval,
+        singleFilling,
+        twoColEval,
+        twoFilling,
+        isLandscape,
+        safeAvailColH,
+      )
+    ) {
+      chosenEval = twoColEval;
+      precomputedFilling = twoFilling;
+    } else {
+      precomputedFilling = singleFilling;
+    }
   }
 
   // Step 3: Solve line margins (and proportional section gaps) to fill/fit available height
-  const fillingResult = solveLineMarginFillingPlan(
-    chosenEval,
-    settings,
-    availColH,
-    safeAvailColH,
-  );
+  const fillingResult =
+    precomputedFilling ??
+    solveLineMarginFillingPlan(chosenEval, settings, availColH, safeAvailColH);
   const sectionFillingPlan = fillingResult.plan;
   const columnPlan = buildColumnBalancePlan(sections, chosenEval, availColH);
 
